@@ -1,5 +1,18 @@
 # Changelog
 
+## 9.23.2 - A cut-off answer gets one brief retry (2026-11-28)
+
+Approved by the owner on 2026-11-28 ("add the cut-off retry too").
+
+### Changed
+- A voter's answer that stops at the output limit is still refused, but the voter now gets one second
+  chance on the same model, told to answer again much more briefly, as a badly formatted answer already
+  does. A voter has one second chance in total per answer; after that the next backup model is tried, as
+  before. Online voters get the same retry, and the cut-off call counts against the online token budget.
+  A content-filter stop is not retried.
+- The desktop window's model call now says why it stopped ("stopped: length" or "stopped: content_filter"),
+  like the background path.
+
 ## 9.23.1 - Voters have room to finish their answers (2026-11-28)
 
 ### Fixed

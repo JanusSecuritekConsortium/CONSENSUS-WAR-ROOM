@@ -66,7 +66,7 @@ async def _read_response(client, url, payload, control):
             choices = data.get("choices", [])
             stopped = data.get("done_reason") if "response" in data else (choices[0].get("finish_reason") if choices else None)
             if stopped in {"length", "content_filter"}:
-                raise ProviderRequestError("Provider did not complete the requested response")
+                raise ProviderRequestError(f"Provider did not complete the requested response (stopped: {stopped})")
             text = data.get("response") if "response" in data else (choices[0].get("message", {}).get("content") if choices else None)
             if not isinstance(text, str) or not text.strip():
                 raise ProviderRequestError("Provider returned no completed response")
@@ -98,7 +98,8 @@ async def _read_response(client, url, payload, control):
             if choices:
                 chunk = choices[0].get("delta", {}).get("content") or ""
                 if choices[0].get("finish_reason") in {"length", "content_filter"}:
-                    raise ProviderRequestError("Provider did not complete the requested response")
+                    raise ProviderRequestError("Provider did not complete the requested response "
+                                               f"(stopped: {choices[0]['finish_reason']})")
                 if choices[0].get("finish_reason") is not None:
                     finished = True
             if data.get("done") is True:

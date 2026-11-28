@@ -35,6 +35,20 @@ def correction_request(problems: str) -> str:
             + " Every peer in the latest completed round must appear in PEER_RESPONSES, quoting that peer's claim word for word.")
 
 
+def _cut_off(exc: BaseException) -> bool:
+    """True when an answer stopped at the output limit; a content filter or any other failure is not one."""
+    text = str(exc)
+    return ("(stopped: length)" in text or "stopped at the output limit" in text
+            or "did not finish its answer (length)" in text)
+
+
+def cut_off_request() -> str:
+    """What a voter is told when its answer was cut off at the output limit (owner, 28 Nov 2026)."""
+    return ("\n\nYOUR PREVIOUS ANSWER WAS CUT OFF at the output limit before it was complete, so it was refused."
+            " Answer again in full but much more briefly: start directly with VOTE:, use the required FIELD: value"
+            " format, keep every field short, and add no introduction, commentary or code block.")
+
+
 @dataclass
 class MstySession:
     session_id: str
@@ -241,12 +255,28 @@ class MstyRuntime:
                 if deliberation_id:
                     self._online_tokens[deliberation_id] = used + estimated_total
             started = time.perf_counter()
-            result = online.complete(
-                route, system_prompt, call_prompt,
-                temperature=float(context.get("temperature", configured_node.temperature if configured_node else 0.2)),
-                max_tokens=max_tokens,
-                control=self.generation_control,
-            )
+            try:
+                result = online.complete(
+                    route, system_prompt, call_prompt,
+                    temperature=float(context.get("temperature", configured_node.temperature if configured_node else 0.2)),
+                    max_tokens=max_tokens,
+                    control=self.generation_control,
+                )
+            except online.OnlineModelError as exc:
+                if correction or not context.get("require_real_model") or not _cut_off(exc):
+                    raise
+                # A cut-off answer gets the one second chance too (owner, 28 Nov 2026). The provider gave no usage,
+                # so the cut-off call counts as its input plus the whole output allowance.
+                if deliberation_id and not reserve_usage:
+                    self._online_tokens[deliberation_id] = (
+                        used + len(system_prompt.encode("utf-8")) + len(call_prompt.encode("utf-8")) + max_tokens)
+                attempts.append({"model": route.label, "backend": route.backend, "status": "failed",
+                                 "error_type": type(exc).__name__, "error": str(exc),
+                                 "response_time": time.perf_counter() - started})
+                log_event("online_model_correction", {"agent_id": session.agent_id, "online_model": route.label,
+                                                      "problems": "cut off at the output limit"}, level="WARNING")
+                correction = cut_off_request()
+                continue
             input_tokens, output_tokens = result.input_tokens, result.output_tokens
             estimate_usage = reserve_usage and input_tokens + output_tokens == 0
             if estimate_usage:
@@ -365,6 +395,11 @@ class MstyRuntime:
                     corrected = True
                     problems = str(exc).split(": ", 1)[1]
                     queue.insert(0, (model, correction_request(problems)))
+                elif real_tribunal and not corrected and _cut_off(exc):
+                    # A cut-off answer gets the same one second chance, asked to be brief (owner, 28 Nov 2026):
+                    # in the 9.23.0 test vote BELLATOR's long first answer stopped the whole vote.
+                    corrected = True
+                    queue.insert(0, (model, cut_off_request()))
         assert last_error is not None
         raise last_error
 
