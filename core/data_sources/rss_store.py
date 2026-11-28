@@ -226,6 +226,8 @@ class RssIntelligenceStore:
                 ).fetchall()
         ranked: List[Dict[str, Any]] = []
         seen: set[str] = set()
+        from core.data_sources.source_config import news_max_age_days
+        max_age = news_max_age_days()
         for row in rows:
             item = dict(row)
             tags = [str(tag).upper() for tag in json.loads(item["taxonomy_tags"])]
@@ -246,6 +248,8 @@ class RssIntelligenceStore:
                     "freshness_seconds": freshness,
                     "taxonomy_tags": tags,
                     "excerpt": item["excerpt"],
+                    # Dated news gets a maximum age, so ARBITER's freshness gate can refuse stale news.
+                    **({"max_age_days": max_age} if item.get("published_at") else {}),
                     **(
                         {
                             "sentiment_label": item["sentiment_label"],

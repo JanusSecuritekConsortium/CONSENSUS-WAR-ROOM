@@ -5,7 +5,7 @@ from statistics import mean
 from typing import Dict, List
 
 from core.models import NOT_ASKED, FinalVerdict, TribunalResult, Vote, VoteValue
-from core.voting.classifier import assign_critical_domain_relevance, classify_proposal
+from core.voting.classifier import ClassificationResult, assign_critical_domain_relevance, classify_with_fallback
 from core.voting.rules import (
     ConsensusRules,
     average_confidence,
@@ -21,6 +21,14 @@ class ConsensusEngine:
     def __init__(self, rules: ConsensusRules, theme_key: str) -> None:
         self.rules = rules
         self.theme_key = theme_key
+
+    def classify(self, query: str) -> ClassificationResult:
+        """The proposal's topic; a question no topic word matches gets the general topic (owner, 28 Nov 2026)."""
+        return classify_with_fallback(
+            query,
+            taxonomy=self.rules.proposal_taxonomy,
+            confidence_threshold=self.rules.classification_confidence_threshold,
+        )
 
     def rerun_check(self, query: str):
         """The test that ends reruns: a confident majority that ARBITER would also accept.
@@ -69,11 +77,7 @@ class ConsensusEngine:
         review_triggers.extend(f"review_requested:{key}" for key in requested_reviews)
         review_triggers.extend(f"review_noted:{vote.node_key}" for vote in voting_votes
                                if vote.review_required and vote.node_key not in requested_reviews)
-        classification_result = classify_proposal(
-            query,
-            taxonomy=self.rules.proposal_taxonomy,
-            confidence_threshold=self.rules.classification_confidence_threshold,
-        )
+        classification_result = self.classify(query)
 
         if not classification_result.ok:
             has_critical_risk = any(v.critical_risk for v in voting_votes)
@@ -97,6 +101,8 @@ class ConsensusEngine:
 
         classification = classification_result.classification
         classification_payload = classification.to_dict() if classification else {}
+        if classification and classification.fallback_reason:
+            review_triggers.append(f"classification_fallback:{classification.fallback_reason}")
         assign_critical_domain_relevance(
             voting_votes,
             classification.proposal_classes if classification else (),

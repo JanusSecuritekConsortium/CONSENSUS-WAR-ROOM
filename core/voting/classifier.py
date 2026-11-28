@@ -11,6 +11,8 @@ from core.models import Vote
 
 DEFAULT_KEYWORD_MAP: Dict[str, tuple[str, ...]] = {
     # English stems, then Spanish; matched after accents are removed ("análisis" -> "analisis").
+    # A stem matches the start of a word. One ending in "$" must be the whole word: "compro$" matches
+    # "compro" but not "comprobar", so conjugated Spanish verbs can be listed safely (owner check, 27 Nov).
     "logic": ("logic", "reason", "consisten", "premise", "fallacy", "infer",
               "razon", "coheren", "premisa", "falacia", "deduc"),
     "governance": ("governance", "policy", "regulat", "compliance", "charter", "mandate", "legal", "contract",
@@ -21,15 +23,19 @@ DEFAULT_KEYWORD_MAP: Dict[str, tuple[str, ...]] = {
     "analysis": ("analy", "evaluat", "assess", "breakdown", "diagnos", "review", "validat", "approv", "proposal", "test",
                  "should", "whether", "decide", "decision", "option", "choose", "change", "switch",
                  "analis", "evalu", "revis", "valid", "aprob", "propuesta", "prueba",
-                 "deber", "debo", "debe", "decid", "elegir", "cambiar", "opin", "opcion", "conviene", "vale la pena"),
+                 "deber", "debo", "debe", "decid", "elegir", "cambiar", "opin", "opcion", "conviene", "vale la pena",
+                 "worth", "merece$", "merece la pena", "cambio$", "cambia$", "cambias$", "cambiamos$"),
     "finance": ("financ", "budget", "cost", "revenue", "capital", "invest", "funding",
                 "money", "price", "pay", "salary", "spend", "saving", "afford", "buy", "loan", "debt", "mortgage", "rent",
                 "presupuest", "ingreso", "invers", "invert", "dinero", "precio", "pagar", "ahorr", "gasto",
-                "sueldo", "salario", "comprar", "prestamo", "deuda", "hipoteca", "alquiler"),
+                "sueldo", "salario", "comprar", "prestamo", "deuda", "hipoteca", "alquiler",
+                "sell", "compro$", "compra$", "compras$", "compramos$", "compre$", "vender", "vendo$", "vende$",
+                "vendes$", "vendemos$", "venta$", "ventas$", "pago$", "pagas$", "pagamos$", "pague$"),
     "forecasting": ("forecast", "predict", "projection", "outlook", "trend", "future",
                     "pronostic", "predic", "proyeccion", "perspectiva", "tendencia", "futuro"),
     "economics": ("econom", "market", "inflation", "supply", "demand", "gdp", "trade",
-                  "mercado", "inflac", "oferta", "pib", "comercio"),
+                  "mercado", "inflac", "oferta", "pib", "comercio",
+                  "import$", "imports$", "importing", "imported", "importer", "export", "importar$", "importo$", "importac"),
     "historical_patterns": ("histor", "precedent", "pattern", "prior", "past", "legacy",
                             "patron", "previo", "pasado", "legado"),
     "security": ("secur", "vulnerab", "threat", "breach", "attack", "exploit", "intrusion",
@@ -37,13 +43,15 @@ DEFAULT_KEYWORD_MAP: Dict[str, tuple[str, ...]] = {
                  "seguridad", "amenaza", "brecha", "ataque", "explot", "intrus", "privacidad", "contrasena",
                  "estafa", "fraude"),
     "geopolitics": ("geopolit", "nation", "sovereign", "treaty", "border", "diplom", "alliance",
-                    "nacion", "soberan", "tratado", "frontera", "alianza"),
+                    "nacion", "soberan", "tratado", "frontera", "alianza",
+                    "invad", "invas", "war$", "wars$", "warfare", "guerra", "conflict", "militar", "missile", "misil",
+                    "nuclear", "sanction", "sancion"),
     "risk": ("risk", "downside", "hazard", "exposure", "danger", "liabilit",
              "riesgo", "desventaja", "peligro", "exposicion", "responsabilid"),
     "operations": ("operation", "logistic", "deploy", "execution", "ops", "rollout", "runtime",
-                   "migrat", "install", "upgrade", "backup",
+                   "migrat", "install", "upgrad", "backup", "provider", "supplier",
                    "operac", "despleg", "desplieg", "ejecuc", "implement", "migra", "instal",
-                   "mover", "mudanza"),
+                   "mover", "mudanza", "proveedor"),
     "growth": ("growth", "grow", "expan", "opportunit", "scale", "scaling", "launch", "advantage", "ambiti",
                "momentum", "seize", "capture", "conquer",
                "crecim", "crecer", "oportunidad", "escalar", "lanzar", "lanzamiento", "ventaja", "ambici",
@@ -63,15 +71,20 @@ class ProposalClassification:
     classifier_confidence: float
     classifier_version: str
     classified_at: str
+    fallback_reason: str = ""  # set when no topic matched and the general topic was used instead
 
     def to_dict(self) -> dict[str, object]:
-        return {
+        payload: dict[str, object] = {
             "proposal_classes": list(self.proposal_classes),
             "primary_class": self.primary_class,
             "classifier_confidence": self.classifier_confidence,
             "classifier_version": self.classifier_version,
             "classified_at": self.classified_at,
         }
+        if self.fallback_reason:
+            payload["fallback"] = GENERIC_CLASS
+            payload["fallback_reason"] = self.fallback_reason
+        return payload
 
 
 @dataclass(frozen=True)
@@ -91,7 +104,9 @@ def _keyword_hits(text: str, taxonomy: tuple[str, ...], keyword_map: Dict[str, t
     for proposal_class in taxonomy:
         count = 0
         for stem in keyword_map.get(proposal_class, ()):
-            count += len(re.findall(r"(?<![a-z])" + re.escape(stem), lowered))
+            whole_word = stem.endswith("$")
+            pattern = r"(?<![a-z])" + re.escape(stem[:-1] if whole_word else stem) + (r"(?![a-z])" if whole_word else "")
+            count += len(re.findall(pattern, lowered))
         if count:
             hits[proposal_class] = count
     return hits
@@ -103,7 +118,7 @@ def classify_proposal(
     taxonomy: Iterable[str],
     confidence_threshold: float,
     keyword_map: Optional[Dict[str, tuple[str, ...]]] = None,
-    classifier_version: str = "1.1.0",
+    classifier_version: str = "1.2.0",
     now_fn: Callable[[], str] = _now_iso,
 ) -> ClassificationResult:
     if not isinstance(text, str) or not text.strip():
@@ -143,6 +158,40 @@ def classify_proposal(
             classifier_confidence=round(confidence, 4),
             classifier_version=classifier_version,
             classified_at=now_fn(),
+        ),
+    )
+
+
+def _no_topic_matched(reason: str) -> bool:
+    return reason == "no_taxonomy_class_matched" or reason.startswith("classifier_confidence_below_threshold")
+
+
+def classify_with_fallback(
+    text: str,
+    *,
+    taxonomy: Iterable[str],
+    confidence_threshold: float,
+    now_fn: Callable[[], str] = _now_iso,
+) -> ClassificationResult:
+    """ARBITER's topic, falling back to the general "analysis" topic when no topic word matches.
+
+    Owner decision (28 Nov 2026): a question the word list does not know is still deliberated, instead of
+    failing after the whole vote and its reruns. An empty proposal or a taxonomy outside the closed set
+    still fails, and so does a taxonomy without the general topic.
+    """
+    ordered_taxonomy = tuple(taxonomy)
+    result = classify_proposal(text, taxonomy=ordered_taxonomy, confidence_threshold=confidence_threshold, now_fn=now_fn)
+    if result.ok or not _no_topic_matched(result.failure_reason) or GENERIC_CLASS not in ordered_taxonomy:
+        return result
+    return ClassificationResult(
+        True,
+        ProposalClassification(
+            proposal_classes=(GENERIC_CLASS,),
+            primary_class=GENERIC_CLASS,
+            classifier_confidence=0.0,
+            classifier_version="1.2.0",
+            classified_at=now_fn(),
+            fallback_reason=result.failure_reason,
         ),
     )
 

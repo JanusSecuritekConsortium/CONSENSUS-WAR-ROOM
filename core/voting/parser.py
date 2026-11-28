@@ -178,6 +178,11 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
                 validation_errors.append("evidence quote does not match supplied passage")
             elif audit["anchor"] == "missing_quote":
                 validation_errors.append(f"evidence from {audit['source']} needs a short exact quote from its supplied passage")
+            elif audit["anchor"] == "passage_unavailable":
+                # Owner decision (28 Nov 2026): a quote from a source CONSENSUS never supplied cannot be checked,
+                # so it is refused like a wrong quote (one correction, then the answer fails).
+                validation_errors.append(f"evidence quotes {audit['source'] or 'an unnamed source'}, but no passage from that "
+                                         "source was supplied; quote only supplied passages, or cite without a quote")
     if validation_errors:
         return Vote(
             node_key=node.codename,

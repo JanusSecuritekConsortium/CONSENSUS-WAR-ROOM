@@ -82,6 +82,15 @@ class Tribunal:
             },
         )
         started = time.perf_counter()
+        # The topic is checked before any voter is asked. A question no topic word matches is deliberated under
+        # the general topic (owner, 28 Nov 2026); one that cannot be classified at all (empty, or a taxonomy
+        # outside the closed set in the settings) stops here instead of after the whole vote and its reruns.
+        if not self.consensus_engine.classify(query).ok:
+            result = self.consensus_engine.calculate_result(query, {}, session_id)
+            log_event("verdict", {"session_id": session_id, "verdict": result.verdict.value, "confidence": result.confidence,
+                                  "review_triggers": result.review_triggers, "terminal_branch": result.terminal_branch,
+                                  "elapsed": round(time.perf_counter() - started, 6), "voters_asked": 0})
+            return result
         # A guest gets no data packets either: they come from the owner's configured sources (one is a brokerage).
         rules = self.consensus_engine.rules
         votes = self.orchestrator.cast_votes(query, session_id, self.theme_key, sequential, memory_context,
@@ -91,8 +100,7 @@ class Tribunal:
         result = self.consensus_engine.calculate_result(query, votes, session_id)
         self.orchestrator.attach_audit(result)
         if not guest:
-            record_result(result)
-            log_decision_trace(result)
+            self._save_verdict(result)
             self._record_session_memory(result, memory_context, provider_context)
         log_event(
             "verdict",
@@ -109,6 +117,21 @@ class Tribunal:
             self._announce_verdict(result)
             self._queue_verdict_note(result)
         return result
+
+    def _save_verdict(self, result: TribunalResult) -> None:
+        """Save to history and the decision log; a save error never throws away a finished verdict.
+
+        Owner decision (28 Nov 2026): a locked or damaged history file used to turn hours of voting into a
+        failed ticket with no verdict. The verdict is now returned, marked as not saved, and the error logged.
+        """
+        for store, save in (("history", record_result), ("decision log", log_decision_trace)):
+            try:
+                save(result)
+            except Exception as exc:
+                log_event("verdict_not_saved", {"session_id": result.session_id, "store": store,
+                                                "error": f"{type(exc).__name__}: {str(exc)[:300]}"}, level="WARN")
+                result.review_triggers.append("verdict_not_saved:" + store.replace(" ", "_"))
+                result.reason += f" Not saved to {store} ({type(exc).__name__})."
 
     def _queue_verdict_note(self, result: TribunalResult) -> None:
         """ARBITER's spoken verdict as a voice note, in its own process; off unless configured."""

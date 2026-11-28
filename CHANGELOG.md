@@ -1,5 +1,34 @@
 # Changelog
 
+## 9.23.0 - Every question gets a topic, and stricter evidence checks (2026-11-28)
+
+The five proposals of the 2026-11-26 review, approved by the owner on 2026-11-28, and the two minor
+fixes of the 2026-11-28 review.
+
+### Changed
+- ARBITER checks the question's topic before any voter is asked. A question its word list does not know
+  is now deliberated under the general "analysis" topic instead of ending NO_CONSENSUS after the whole
+  vote and up to three reruns; the verdict notes the fallback. The word list now also knows conjugated
+  Spanish verbs ("compro", "vendo", "cambio", "merece") and words like "worth", "upgrading", "invade",
+  "war" and "sanction": 7 of 12 everyday questions failed on 27 November, all 12 classify now. A stem
+  ending in "$" matches the whole word only ("compro$" is not "comprobar").
+- An online voter whose answer misses a field gets one correction on the same online model, as local
+  voters already do, before moving on to the backup or the slower local model. The retry counts against
+  the online token budget.
+- Current news has a maximum age: 14 days by default, `CONSENSUS_NEWS_MAX_AGE_DAYS` in `.env` changes it.
+  Older dated news is "stale" and cannot support an approval. Archive references keep no limit.
+- A quote from a source CONSENSUS never supplied a passage for is refused like a wrong quote: one
+  correction, then the answer fails. The voters' instructions say so.
+
+### Fixed
+- A save error (a locked or damaged history file) no longer throws away a finished verdict. The verdict is
+  returned, marked "Not saved to history", and the error is logged.
+- The voter check (`python -m integrations.mcp.voter_check`) no longer unloads the models of a vote running
+  in the desktop window or on the command line; it waits for the shared vote lock.
+- Two background-vote ticket writes at the same moment no longer share one temporary file.
+- Two personal-attention tests used today's date for the brief but a fixed date for the mail, so they
+  failed once the fixture mail was 30 days old; the brief now uses the tests' date too.
+
 ## 9.22.2 - A vote no longer hangs while trimming its prompt (2026-11-27)
 
 Minor fix from the 2026-11-26 review, checked against the code first.

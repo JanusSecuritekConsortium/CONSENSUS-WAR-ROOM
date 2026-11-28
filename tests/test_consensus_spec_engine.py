@@ -114,6 +114,7 @@ def test_unresolved_high_evidence_uses_priority() -> None:
 
 
 def test_classification_failure_blocks_clean_majority() -> None:
+    # Owner decision (28 Nov 2026): a question no topic word matches is decided under the general topic.
     result = resolve(
         {
             RATIONALIS: vote(RATIONALIS, VoteValue.APPROVE),
@@ -123,8 +124,9 @@ def test_classification_failure_blocks_clean_majority() -> None:
         query="xyzzy plugh frobnicate",
     )
 
-    assert result.verdict == FinalVerdict.NO_CONSENSUS
-    assert result.terminal_branch == "classification_failure"
+    assert result.terminal_branch != "classification_failure"
+    assert result.proposal_classification["fallback"] == "analysis"
+    assert "classification_fallback:no_taxonomy_class_matched" in result.review_triggers
 
 
 def test_low_confidence_votes_do_not_satisfy_quorum() -> None:

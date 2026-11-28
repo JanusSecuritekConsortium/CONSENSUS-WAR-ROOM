@@ -40,6 +40,11 @@ class AttentionTests(unittest.TestCase):
         patcher = patch.dict(os.environ, {'PERSONAL_ATTENTION_HOME': str(self.home)})
         patcher.start()
         self.addCleanup(patcher.stop)
+        # The brief reads the clock itself; pin it to the scans' NOW, or the fixture mail ages out of the
+        # 30-day window as the real date moves on (these two tests broke on 28 Nov 2026).
+        clock = patch.object(store, 'utcnow', return_value=NOW)
+        clock.start()
+        self.addCleanup(clock.stop)
         self.settings = config.load()
         self.mail = []
         self.answers = []

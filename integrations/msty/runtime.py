@@ -28,6 +28,13 @@ def _timed_out(exc: BaseException) -> bool:
     return False
 
 
+def correction_request(problems: str) -> str:
+    """What a voter is told before its one second chance on the same model, local or online."""
+    return ("\n\nYOUR PREVIOUS ANSWER WAS REJECTED for these reasons: " + problems
+            + ". Answer again in full, in the required FIELD: value format, fixing exactly these problems."
+            + " Every peer in the latest completed round must appear in PEER_RESPONSES, quoting that peer's claim word for word.")
+
+
 @dataclass
 class MstySession:
     session_id: str
@@ -210,51 +217,68 @@ class MstyRuntime:
         from core.llm import online
 
         deliberation_id = str(context.get("session_id") or "")
-        used = self._online_tokens.get(deliberation_id, 0)
         budget = online.token_budget()
-        if deliberation_id and used >= budget:
-            raise online.OnlineModelError(f"Online token budget for this deliberation is used up ({used}/{budget}).")
         configured_node = apply_node_overrides(DEFAULT_NODES, self.config.node_overrides).get(session.agent_id)
         system_prompt = str(context.get("system_prompt") or (configured_node.prompt if configured_node else session.profile.system_prompt))
-        prompt += f"\n\nExecution model: {route.label}. Preserve your assigned monolith instructions and parameters."
+        execution_line = f"\n\nExecution model: {route.label}. Preserve your assigned monolith instructions and parameters."
         max_tokens = int(context.get("max_output_tokens", configured_node.max_output_tokens if configured_node else 900))
         reserve_usage = route.provider.name in {"codex-cli", "grok-cli"}
-        if reserve_usage:
-            # Reserve before launch in case usage is missing or the invocation fails.
-            # Use one token per UTF-8 input byte plus the requested output allowance.
-            estimated_input = len(system_prompt.encode("utf-8")) + len(prompt.encode("utf-8"))
-            estimated_output = max(max_tokens, online.MIN_OUTPUT_TOKENS)
-            estimated_total = estimated_input + estimated_output
-            if deliberation_id and used + estimated_total > budget:
-                raise online.OnlineModelError("Estimated subscription call exceeds the remaining online token budget.")
+        attempts: list[Dict[str, Any]] = []
+        correction = ""
+        while True:
+            used = self._online_tokens.get(deliberation_id, 0)
+            if deliberation_id and used >= budget:
+                raise online.OnlineModelError(f"Online token budget for this deliberation is used up ({used}/{budget}).")
+            call_prompt = prompt + correction + execution_line
+            if reserve_usage:
+                # Reserve before launch in case usage is missing or the invocation fails.
+                # Use one token per UTF-8 input byte plus the requested output allowance.
+                estimated_input = len(system_prompt.encode("utf-8")) + len(call_prompt.encode("utf-8"))
+                estimated_output = max(max_tokens, online.MIN_OUTPUT_TOKENS)
+                estimated_total = estimated_input + estimated_output
+                if deliberation_id and used + estimated_total > budget:
+                    raise online.OnlineModelError("Estimated subscription call exceeds the remaining online token budget.")
+                if deliberation_id:
+                    self._online_tokens[deliberation_id] = used + estimated_total
+            started = time.perf_counter()
+            result = online.complete(
+                route, system_prompt, call_prompt,
+                temperature=float(context.get("temperature", configured_node.temperature if configured_node else 0.2)),
+                max_tokens=max_tokens,
+                control=self.generation_control,
+            )
+            input_tokens, output_tokens = result.input_tokens, result.output_tokens
+            estimate_usage = reserve_usage and input_tokens + output_tokens == 0
+            if estimate_usage:
+                input_tokens = estimated_input
+                output_tokens = max(estimated_output, len(result.text.encode("utf-8")))
             if deliberation_id:
-                self._online_tokens[deliberation_id] = used + estimated_total
-        started = time.perf_counter()
-        result = online.complete(
-            route, system_prompt, prompt,
-            temperature=float(context.get("temperature", configured_node.temperature if configured_node else 0.2)),
-            max_tokens=max_tokens,
-            control=self.generation_control,
-        )
-        input_tokens, output_tokens = result.input_tokens, result.output_tokens
-        estimate_usage = reserve_usage and input_tokens + output_tokens == 0
-        if estimate_usage:
-            input_tokens = estimated_input
-            output_tokens = max(estimated_output, len(result.text.encode("utf-8")))
-        if deliberation_id:
-            self._online_tokens[deliberation_id] = used + input_tokens + output_tokens
-        if context.get("require_real_model") and configured_node:
-            from core.voting.parser import parse_vote
-            parsed = parse_vote(result.text, configured_node, time.perf_counter() - started, route.backend, context)
-            if parsed.validation_errors:
-                raise ValueError("Invalid deliberation response: " + ", ".join(parsed.validation_errors))
-        attempt = {"model": route.label, "backend": route.backend, "status": "completed",
-                   "response_time": time.perf_counter() - started,
-                   "input_tokens": input_tokens, "output_tokens": output_tokens,
-                   "token_usage_estimated": estimate_usage}
-        log_event("online_model_call", {"agent_id": session.agent_id, "local_model": requested_model, **attempt})
-        return result.text, {"model": route.label, "backend": route.backend, "model_fallback": False,
-                             "model_fallback_reason": "", "model_attempts": [attempt]}
+                self._online_tokens[deliberation_id] = used + input_tokens + output_tokens
+            attempt = {"model": route.label, "backend": route.backend, "status": "completed",
+                       "response_time": time.perf_counter() - started,
+                       "input_tokens": input_tokens, "output_tokens": output_tokens,
+                       "token_usage_estimated": estimate_usage}
+            if correction:
+                attempt["correction"] = True
+            if context.get("require_real_model") and configured_node:
+                from core.voting.parser import parse_vote
+                parsed = parse_vote(result.text, configured_node, time.perf_counter() - started, route.backend, context)
+                if parsed.validation_errors:
+                    problems = ", ".join(parsed.validation_errors)
+                    if correction:
+                        raise ValueError("Invalid deliberation response: " + problems)
+                    # One second chance on the same online model, told exactly what was wrong, as local voters get
+                    # (owner, 28 Nov 2026). The retry counts against the same online token budget.
+                    attempts.append({**attempt, "status": "failed", "error_type": "ValueError",
+                                     "error": "Invalid deliberation response: " + problems})
+                    log_event("online_model_correction", {"agent_id": session.agent_id, "online_model": route.label,
+                                                          "problems": problems}, level="WARNING")
+                    correction = correction_request(problems)
+                    continue
+            attempts.append(attempt)
+            log_event("online_model_call", {"agent_id": session.agent_id, "local_model": requested_model, **attempt})
+            return result.text, {"model": route.label, "backend": route.backend, "model_fallback": False,
+                                 "model_fallback_reason": "", "model_attempts": attempts}
 
     def _generate_real_response(
         self, api_module, session: MstySession, preferred: str, prompt: str,
@@ -340,9 +364,7 @@ class MstyRuntime:
                     # One second chance on the same, already loaded model, told exactly what was wrong.
                     corrected = True
                     problems = str(exc).split(": ", 1)[1]
-                    queue.insert(0, (model, "\n\nYOUR PREVIOUS ANSWER WAS REJECTED for these reasons: " + problems
-                                     + ". Answer again in full, in the required FIELD: value format, fixing exactly these problems."
-                                     + " Every peer in the latest completed round must appear in PEER_RESPONSES, quoting that peer's claim word for word."))
+                    queue.insert(0, (model, correction_request(problems)))
         assert last_error is not None
         raise last_error
 

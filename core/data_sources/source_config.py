@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from copy import deepcopy
 from pathlib import Path
@@ -50,6 +51,22 @@ def feeds_switch() -> str:
 
 
 FEEDS_OFF_VALUES = {"0", "false", "no", "off", "cache", "cache_only"}
+
+NEWS_MAX_AGE_DEFAULT_DAYS = 14.0
+
+
+def news_max_age_days() -> float:
+    """CONSENSUS_NEWS_MAX_AGE_DAYS: how many days a current-news item can still support an approval (default 14).
+
+    Owner decision (28 Nov 2026): if the feeds stop refreshing, months-old news must not back a "yes".
+    Archive references (GhostNotes) carry no such limit.
+    """
+    raw = env_setting("CONSENSUS_NEWS_MAX_AGE_DAYS", "").strip()
+    try:
+        days = float(raw) if raw else NEWS_MAX_AGE_DEFAULT_DAYS
+    except ValueError:
+        return NEWS_MAX_AGE_DEFAULT_DAYS
+    return days if math.isfinite(days) and days > 0 else NEWS_MAX_AGE_DEFAULT_DAYS
 
 
 def load_data_source_config(path: Path | None = None) -> Dict[str, Any]:

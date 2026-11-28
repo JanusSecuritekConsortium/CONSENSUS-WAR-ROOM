@@ -95,9 +95,17 @@ def main(argv=None) -> int:
     if tribunal_job.deliberation_running():
         print("A deliberation is running; check the voters after it finishes.")
         return 2
-    tribunal_job._free_local_ai()
-    print("Loading each voter's model in turn; each can take a few minutes.", flush=True)
-    rows = check(on_row=lambda row: print(render([row]), flush=True))
+    from core import vote_lock
+    try:
+        # A desktop or command-line vote holds the shared vote lock but is not a background ticket; unloading
+        # its models would break it (Codex review 2026-11-28).
+        with vote_lock.hold("the voter check"):
+            tribunal_job._free_local_ai()
+            print("Loading each voter's model in turn; each can take a few minutes.", flush=True)
+            rows = check(on_row=lambda row: print(render([row]), flush=True))
+    except vote_lock.VoteBusy as busy:
+        print(f"A vote is running ({busy}); check the voters after it finishes.")
+        return 2
     return 0 if all(row["ok"] for row in rows) else 1
 
 

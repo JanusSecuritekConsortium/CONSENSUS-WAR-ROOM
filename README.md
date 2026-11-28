@@ -379,7 +379,8 @@ data. They send nothing about you or your proposals:
 
 `BELLATOR_FEEDS_ENABLED=0` in `.env` stops the map download. Unless you add
 keys for the extra feeds below, a vote uses only news already saved on your
-PC and downloads nothing.
+PC and downloads nothing. A headline older than 14 days cannot support an
+approval (`CONSENSUS_NEWS_MAX_AGE_DAYS` in `.env` changes the number).
 
 **Only if you set them up**, these connect to an outside service:
 
