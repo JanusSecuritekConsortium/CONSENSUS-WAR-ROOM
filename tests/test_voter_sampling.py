@@ -18,6 +18,15 @@ def test_each_voter_has_its_own_sampling():
     assert DEFAULT_NODES[AETERNUM].max_output_tokens > DEFAULT_NODES[RATIONALIS].max_output_tokens
 
 
+def test_every_voter_has_room_to_finish_its_answer():
+    # 9.23.0 test vote (28 Nov 2026): BELLATOR was cut off at 900 tokens and the vote stopped.
+    from core.prompting.fit import char_budget
+    for agent in (RATIONALIS, AETERNUM, BELLATOR):
+        node = DEFAULT_NODES[agent]
+        assert node.max_output_tokens >= 1600, agent
+        assert char_budget(node.max_output_tokens, len(node.prompt or "")) >= 20000, agent  # the prompt still fits
+
+
 def test_sampling_can_be_overridden_per_voter():
     nodes = apply_node_overrides(DEFAULT_NODES, {"BELLATOR": {"top_p": 0.7, "repeat_penalty": 1.1}})
     assert nodes[BELLATOR].sampling()["top_p"] == 0.7

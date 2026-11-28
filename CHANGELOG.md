@@ -1,5 +1,14 @@
 # Changelog
 
+## 9.23.1 - Voters have room to finish their answers (2026-11-28)
+
+### Fixed
+- The 9.23.0 test vote stopped in its first round: BELLATOR's answer was cut off at its 900-token limit,
+  on Mistral Small and again on its backup, and a cut-off answer is refused. A correct answer runs about
+  450-650 tokens, so a wordy one went over. BELLATOR and RATIONALIS now have 1600 tokens and AETERNUM
+  1800 (was 1100). Every voter's prompt still fits Msty's 8192-token window with about 24,000 characters
+  to spare.
+
 ## 9.23.0 - Every question gets a topic, and stricter evidence checks (2026-11-28)
 
 The five proposals of the 2026-11-26 review, approved by the owner on 2026-11-28, and the two minor
