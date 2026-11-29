@@ -33,11 +33,30 @@ def assessment_record(vote: Vote, round_number: int, phase: str, *, simulation: 
             lines.extend(f"{label}: {public_text(value)}" for value in values)
     return {"agent_id": vote.node_key, "round": round_number, "phase": phase,
             "vote": vote.vote.value, "model": public_text(vote.model), "timestamp": vote.timestamp,
-            "body": "\n\n".join(line for line in lines if line), "simulation": simulation}
+            "body": "\n\n".join(line for line in lines if line), "simulation": simulation,
+            # For the voice buttons (10.0.0): which exact answer to read, and whether it passed validation.
+            "valid": not vote.validation_errors,
+            "record_id": f"{round_number}-{phase}-{vote.node_key}-{vote.timestamp}"}
 
 
-def build_assessments(state) -> ft.Column:
+SPEAKING = {"preparing", "playing"}
+
+
+def voice_controls(theme, key: str, status, on_speak, on_stop, label: str = "SPEAK") -> ft.Row:
+    """A SPEAK (or STOP) button and the voice's current state for one answer."""
+    state, message = status or ("", "")
+    busy = state in SPEAKING
+    button = ft.TextButton("STOP" if busy else label, on_click=(lambda _=None: on_stop()) if busy else (lambda _=None: on_speak(key)),
+                           style=ft.ButtonStyle(color=theme.accent_color), height=28,
+                           data={"role": "voice_button", "key": key})
+    note = ft.Text(message, size=10, color=theme.secondary_text or theme.text_color, selectable=True,
+                   font_family=theme.font_family, data={"role": "voice_status"})
+    return ft.Row([button, note], spacing=8, wrap=True)
+
+
+def build_assessments(state, on_speak=None, on_stop=None) -> ft.Column:
     theme = state.theme
+    voice = getattr(state, "monolith_voice_status", {}) or {}
     def text(value, color=None, size=12):
         return ft.Text(value, color=color or theme.text_color, size=size, selectable=True,
                        font_family=theme.font_family)
@@ -52,15 +71,21 @@ def build_assessments(state) -> ft.Column:
     if not records:
         controls.append(text("No completed assessments in this session."))
     for record in records:
-        controls.append(ft.Container(ft.Column([
+        card = [
             text(f"ROUND {record['round']} / {record['phase'].upper()} / {record['agent_id']} / {record['vote']}",
                  theme.accent_color),
             text(f"{record['timestamp']} · {record['model']}", size=10),
             text(record["body"]),
-        ], spacing=8), padding=12, border=ft.border.all(1, theme.secondary_color),
+        ]
+        if on_speak and record.get("record_id"):
+            card.append(voice_controls(theme, record["record_id"], voice.get(record["record_id"]), on_speak, on_stop))
+        controls.append(ft.Container(ft.Column(card, spacing=8), padding=12, border=ft.border.all(1, theme.secondary_color),
             bgcolor=theme.background_color, data={"role": "public_assessment"}))
     if state.current_result:
         controls.append(text(f"ARBITER / {state.current_result.verdict.value}\n{public_text(state.current_result.reason)}"))
+        if on_speak:
+            key = f"verdict-{getattr(state.current_result, 'session_id', '') or 'latest'}"
+            controls.append(voice_controls(theme, key, voice.get(key), on_speak, on_stop))
     # Keep this Column mounted during updates so the operator's reading position survives.
     return ft.Column(controls, scroll=ft.ScrollMode.AUTO, expand=True, spacing=12,
                      auto_scroll=False, data={"role": "deliberation_assessments"})

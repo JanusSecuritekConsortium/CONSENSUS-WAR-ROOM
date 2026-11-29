@@ -1,5 +1,37 @@
 # Changelog
 
+## 10.0.0 - The monoliths speak, and you can talk to one alone (2026-11-29)
+
+Asked by the owner on 2026-11-29 ("Start building now"); the owner counts the new voices as a major change.
+
+### Added
+- **Each monolith reads its own answer aloud in its own voice.** Every card in LIVE DELIBERATION, and
+  ARBITER's verdict there, has a SPEAK button. AETERNUM speaks as the Drake ship computer, BELLATOR as
+  Anathema Prime, RATIONALIS as Capri and ARBITER as GLaDOS. The monolith says its name and its actual
+  vote, then reads the full assessment of that exact card, never an older answer. A failed answer is read
+  as unavailable. One answer plays at a time, STOP ends it, and a new vote stops any reading from the
+  last one. Voices only read: they never change how a monolith reasons or how a vote is decided, and a
+  replay never creates or recalculates a verdict. The automatic verdict announcement is unchanged.
+- **TALK TO A MONOLITH**: a new button next to LIVE DELIBERATION opens a one-to-one conversation with
+  BELLATOR, AETERNUM or RATIONALIS. The monolith keeps its own instructions, way of thinking, model and
+  same-maker backups. It is a conversation, not a vote: its answers are never checked as votes and never
+  enter the verdict, the decision history, the decision log or AURELIUS's memory. It stays on this PC (the
+  local model only, no personal brief) and is kept only while the window is open; the system log notes
+  that a turn happened, not its words. Replies can be read aloud in the monolith's voice.
+
+### How it behaves
+- Voices are made on this PC by the private Chatterbox voice packs on the portable drive, run as a
+  separate process with an argument list and a job file. ARBITER uses the native GLaDOS voice, and no
+  other voice is ever used in its place. Audio stays in `.local/monolith-voice`, which Git ignores.
+- Voices and talks take the voters' lock while they work, so they never run beside a vote; during a vote
+  they say so. The graphics card is used when at least 5 GB is free there, the processor otherwise. The
+  first voice after a while takes about two and a half minutes to load from the drive; after that a voice
+  starts in about 15 seconds. A long answer is cut into sentences, and the first part plays while the rest
+  is made.
+- Tested for real on this PC, all four voices, from the click to speech: AETERNUM 160 s (first load;
+  6 s of speech made in 11 s on the graphics card), ARBITER as GLaDOS 30 s, BELLATOR 11 s and
+  RATIONALIS 14 s.
+
 ## 9.24.1 - The key fetch works with an empty clipboard (2026-11-29)
 
 ### Fixed

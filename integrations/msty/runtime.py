@@ -315,6 +315,8 @@ class MstyRuntime:
         context: Dict[str, Any], health: Dict[str, Any],
     ) -> tuple[str, Dict[str, Any]]:
         real_tribunal = bool(context.get("require_real_model"))
+        # A one-to-one talk uses the voter's real models, backups and memory rules, but its answer is not a vote.
+        vote_answer = real_tribunal and not context.get("conversation")
         models = health.get("models", [])
         matched, _ = api_module.match_model_alias(preferred, models)
         if real_tribunal:
@@ -361,7 +363,7 @@ class MstyRuntime:
                     self.generation_control.check()
                 if not response.strip():
                     raise RuntimeError("Provider returned an empty response")
-                if real_tribunal and configured_node:
+                if vote_answer and configured_node:
                     from core.voting.parser import parse_vote
                     parsed = parse_vote(response, configured_node, time.perf_counter() - started, str(attempt["backend"]), context)
                     if parsed.validation_errors:
@@ -390,12 +392,12 @@ class MstyRuntime:
                     break  # the provider is busy or still loading; starting another model would only add to the load
                 if "context window" in str(exc):
                     break  # every model on the server shares the same window; a backup would be refused too
-                if real_tribunal and not corrected and str(exc).startswith("Invalid deliberation response: "):
+                if vote_answer and not corrected and str(exc).startswith("Invalid deliberation response: "):
                     # One second chance on the same, already loaded model, told exactly what was wrong.
                     corrected = True
                     problems = str(exc).split(": ", 1)[1]
                     queue.insert(0, (model, correction_request(problems)))
-                elif real_tribunal and not corrected and _cut_off(exc):
+                elif vote_answer and not corrected and _cut_off(exc):
                     # A cut-off answer gets the same one second chance, asked to be brief (owner, 28 Nov 2026):
                     # in the 9.23.0 test vote BELLATOR's long first answer stopped the whole vote.
                     corrected = True
@@ -581,6 +583,8 @@ class MstyRuntime:
         prompt: str,
         context: Optional[Dict[str, Any]],
     ) -> str:
+        if context and context.get("conversation"):
+            return prompt  # a one-to-one talk (core.monolith_chat) carries only the conversation itself
         # Monolith prompts already contain the complete machine context. Repeating
         # peer rounds here can exceed the local model's context window.
         context_block = f"\n\nContext:\n{context}" if context and "Shared machine context:" not in prompt else ""

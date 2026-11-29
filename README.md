@@ -180,7 +180,10 @@ out of Git on purpose, because they are large or belong only on your machine:
 - **Voice models.** ARBITER and AURELIUS can speak through RVC voice models and
   an RVC Python environment, set in `voice/voice_config.json`. Neither is
   distributed. Without them, speech falls back to the system voice.
-  `python -m voice.voice_check` lists what is missing.
+  `python -m voice.voice_check` lists what is missing. The monolith voices use
+  private Chatterbox voice packs on the portable drive (`Tools/monolith-voices`,
+  `Runtimes/monolith-voice-env`, `AI_MODELS/Voices/Monoliths`), also not distributed;
+  without them a SPEAK button says the voices are not installed.
 - **Accounts and secrets.** Telegram, mail, calendar and data-source credentials
   go in `.env` (see [`.env.example`](.env.example)) or ignored local config.
 - **Personal context.** The optional second brain is a local Obsidian vault
@@ -247,7 +250,10 @@ The active release provides:
 - deterministic geopolitical, economic, cyber, and security scenario scaffolds;
 - cache-backed RSS intelligence with source health and freshness reporting;
 - EVA/MAGI, Arasaka, Military/EXCOMM, WH40K, Helldivers, and Janus themes;
-- optional AURELIUS and ARBITER voice integrations.
+- optional AURELIUS and ARBITER voice integrations;
+- monolith voices (10.0.0): each monolith can read its own answer aloud in its own
+  voice (SPEAK on a LIVE DELIBERATION card), and TALK TO A MONOLITH holds a one-to-one
+  conversation with one voter on its own local model that is never a vote.
 
 Generated verdicts, dossiers, screenshots, manifests, caches, and histories are
 written locally and intentionally excluded from Git.

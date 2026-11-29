@@ -27,6 +27,7 @@ def build_proposal_panel(
     watch_deliberation: bool = False,
     on_watch_change=None,
     on_open_deliberation=None,
+    on_open_talk=None,
     on_actions_hover=None,
     submission_message: str = "",
     on_cancel=None,
@@ -159,6 +160,9 @@ def build_proposal_panel(
                         on_change=on_watch_change, label_style=ft.TextStyle(color=theme.text_color, size=11)),
             ft.TextButton("LIVE DELIBERATION", on_click=on_open_deliberation,
                           style=ft.ButtonStyle(color=theme.accent_color), height=32),
+            *([ft.TextButton("TALK TO A MONOLITH", on_click=on_open_talk,
+                             style=ft.ButtonStyle(color=theme.accent_color), height=32,
+                             data={"role": "open_talk_button"})] if on_open_talk else []),
         ], spacing=8, scroll=ft.ScrollMode.AUTO, data={"role": "proposal_actions"})
         if on_actions_hover:
             controls[-1].data = {"role": "proposal_action_buttons"}

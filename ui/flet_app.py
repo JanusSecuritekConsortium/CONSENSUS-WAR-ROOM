@@ -287,6 +287,17 @@ class GuiState:
     deliberation_records: List[Dict[str, Any]] = field(default_factory=list)
     deliberation_pending: Dict[str, str] = field(default_factory=dict)
     monolith_feedback: Dict[str, tuple[str, float]] = field(default_factory=dict)
+    # 10.0.0: each monolith reads its answers aloud; TALK TO A MONOLITH holds a one-to-one conversation.
+    monolith_voice_status: Dict[str, tuple[str, str]] = field(default_factory=dict)
+    monolith_speaker: Any = field(default=None, repr=False)
+    talk_open: bool = False
+    talk_agent: str = "RATIONALIS"
+    talk_conversations: Dict[str, Any] = field(default_factory=dict, repr=False)
+    talk_busy: bool = False
+    talk_pending: str = ""
+    talk_message: str = ""
+    talk_draft: str = ""
+    talk_speak_replies: bool = True
 
     @property
     def theme(self):
@@ -731,6 +742,10 @@ def _run_window_vote(
     state.deliberation_pending = {}
     state.monolith_feedback = {}
     state.monolith_vote_details = {}
+    # A new vote ends any answer still being read aloud, so a late voice never belongs to the wrong vote.
+    if state.monolith_speaker is not None:
+        state.monolith_speaker.stop()
+    state.monolith_voice_status = {}
     state.displayed_synthesis = ""
     state.displayed_confidence = 0.0
     state.provider_warning = ""
@@ -2339,6 +2354,7 @@ def build_gui_layout(
     open_deliberation=None,
     cancel_submission=None,
     retry_submission=None,
+    open_talk=None,
 ) -> ft.Control:
     theme = state.theme
 
@@ -2465,6 +2481,7 @@ def build_gui_layout(
                         watch_deliberation=state.watch_deliberation,
                         on_watch_change=change_watch_deliberation,
                         on_open_deliberation=open_deliberation,
+                        on_open_talk=open_talk,
                         on_actions_hover=on_proposal_actions_hover,
                         submission_message=state.submission_message,
                         on_cancel=cancel_submission,
@@ -2920,6 +2937,113 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
         state.deliberation_viewer_open = False
         _render_page(page, state)
 
+    # --- 10.0.0: monolith voices and TALK TO A MONOLITH --------------------------------------------------
+    def _voice_changed(key: str, status: str, message: str) -> None:
+        state.monolith_voice_status = {**state.monolith_voice_status, key: (status, message)}
+        if not state.ui_stopped.is_set():
+            # The speaker calls from its own threads (and from stop()); refresh outside the caller.
+            page.run_thread(lambda: _refresh_live_page(page, state))
+
+    def _speaker():
+        if state.monolith_speaker is None:
+            from voice.monolith_voice import MonolithSpeaker
+            state.monolith_speaker = MonolithSpeaker(_voice_changed)
+        return state.monolith_speaker
+
+    def _speak(key: str, agent_id: str, text: str) -> None:
+        state.monolith_voice_status = {**state.monolith_voice_status, key: ("preparing", "Starting…")}
+        _speaker().speak(key, agent_id, text)
+        _refresh_live_page(page, state)
+
+    def speak_assessment(key: str) -> None:
+        from core.public_text import public_text
+        from voice.monolith_voice import speech_text_for_record
+        if key.startswith("verdict-"):
+            result = state.current_result
+            if result is not None:
+                _speak(key, ARBITER, f"ARBITER. Verdict: {result.verdict.value}. {public_text(result.reason)}")
+            return
+        # The exact card the owner pressed, never an older answer by the same monolith.
+        record = next((item for item in reversed(state.deliberation_records) if item.get("record_id") == key), None)
+        if record is not None:
+            _speak(key, record["agent_id"], speech_text_for_record(record))
+
+    def stop_speaking(_=None) -> None:
+        if state.monolith_speaker is not None:
+            state.monolith_speaker.stop()
+
+    def open_talk(_=None) -> None:
+        state.talk_open = True
+        _render_page(page, state)
+
+    def close_talk(_=None) -> None:
+        state.talk_open = False
+        _render_page(page, state)
+
+    def choose_talk_agent(agent_id: str) -> None:
+        if state.talk_busy:
+            return
+        state.talk_agent = agent_id
+        state.talk_message = ""
+        _render_page(page, state)
+
+    def change_talk_draft(event) -> None:
+        state.talk_draft = str(event.control.value or "")
+
+    def change_talk_speak_replies(event) -> None:
+        state.talk_speak_replies = bool(event.control.value)
+
+    def speak_talk_turn(key: str) -> None:
+        from ui.components.monolith_talk import talk_key
+        for agent_id, conversation in state.talk_conversations.items():
+            for index, turn in enumerate(conversation.turns):
+                if talk_key(conversation.conversation_id, index) == key and turn.speaker != "OWNER":
+                    _speak(key, agent_id, turn.text)
+                    return
+
+    def send_talk(_=None) -> None:
+        from core.monolith_chat import MonolithConversation
+        from core.vote_lock import VoteBusy
+        from ui.components.monolith_talk import talk_key
+        text = state.talk_draft.strip()
+        if not text or state.talk_busy:
+            return
+        agent_id = state.talk_agent
+        if state.config.backend == "mock":
+            state.talk_message = "Talking needs the real models, and this window is in simulation mode."
+            _render_page(page, state)
+            return
+        conversation = state.talk_conversations.get(agent_id)
+        if conversation is None:
+            conversation = MonolithConversation(agent_id, lambda: MstyRuntime(state.config))
+            state.talk_conversations[agent_id] = conversation
+        state.talk_busy = True
+        state.talk_pending = text
+        state.talk_draft = ""
+        state.talk_message = f"{agent_id} is thinking… Loading its model can take a few minutes."
+        _render_page(page, state)
+
+        def worker() -> None:
+            try:
+                answer = conversation.ask(text)
+                state.talk_message = ""
+                if state.talk_speak_replies:
+                    _speak(talk_key(conversation.conversation_id, len(conversation.turns) - 1), agent_id, answer.text)
+            except VoteBusy:
+                state.talk_message = "A vote is running. Talk again when it ends: the voters need the memory."
+                state.talk_draft = text
+            except Exception as error:
+                state.talk_message = f"{agent_id} could not answer: {error}"[:300]
+                state.talk_draft = text
+                log_error("gui_monolith_talk_error", error, {"agent": agent_id})
+            finally:
+                state.talk_busy = False
+                state.talk_pending = ""
+            if not state.ui_stopped.is_set():
+                _render_page(page, state)
+
+        page.run_thread(worker)
+
     def open_directorate_boot(_=None) -> None:
         state.diagnostics_drawer_open = False
         state.directorate_open = False
@@ -3328,6 +3452,7 @@ def _render_overlays(page: ft.Page, state: GuiState, h: SimpleNamespace) -> None
             "directorate_boot",
             "directorate_desk",
             "live_deliberation",
+            "monolith_talk",
             "world_map",
             "online_voters",
         }
@@ -3339,11 +3464,27 @@ def _render_overlays(page: ft.Page, state: GuiState, h: SimpleNamespace) -> None
                                     weight=ft.FontWeight.BOLD, expand=True),
                             ft.TextButton("CLOSE", on_click=h.close_deliberation,
                                           style=ft.ButtonStyle(color=state.theme.accent_color))]),
-                    _register_live_panel(state, "deliberation_assessments", lambda: build_assessments(state)),
+                    _register_live_panel(state, "deliberation_assessments",
+                                         lambda: build_assessments(state, h.speak_assessment, h.stop_speaking)),
                 ], expand=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
                 top=24, bottom=FOOTER_HEIGHT + 24, left=24, right=24, padding=16,
                 border=ft.border.all(2, state.theme.accent_color),
                 bgcolor=state.theme.surface_color, data="live_deliberation"))
+        if state.talk_open:
+            from ui.components.monolith_talk import build_talk_overlay, build_talk_turns
+            turns = _register_live_panel(state, "monolith_talk_turns", lambda: build_talk_turns(
+                state.theme, state.talk_conversations.get(state.talk_agent), state.talk_pending, state.talk_busy,
+                state.monolith_voice_status, h.speak_talk_turn, h.stop_speaking))
+            overlay.append(ft.Container(
+                build_talk_overlay(state.theme, agent=state.talk_agent, turns_panel=turns, draft=state.talk_draft,
+                                   busy=state.talk_busy, message=state.talk_message,
+                                   speak_replies=state.talk_speak_replies, on_choose=h.choose_talk_agent,
+                                   on_draft=h.change_talk_draft, on_send=h.send_talk,
+                                   on_speak_replies=h.change_talk_speak_replies, on_stop=h.stop_speaking,
+                                   on_close=h.close_talk),
+                top=24, bottom=FOOTER_HEIGHT + 24, left=24, right=24, padding=16,
+                border=ft.border.all(2, state.theme.accent_color),
+                bgcolor=state.theme.surface_color, data="monolith_talk"))
         if state.directorate_boot_open:
             overlay.append(ft.Container(
                 _register_live_panel(state, "directorate_boot", lambda: build_boot(
@@ -3577,6 +3718,7 @@ def _render_page_locked(page: ft.Page, state: GuiState) -> None:
             open_deliberation=h.open_deliberation,
             cancel_submission=h.cancel_submission,
             retry_submission=h.retry_submission,
+            open_talk=h.open_talk,
         )
         page.controls.clear()
         page.add(layout)
