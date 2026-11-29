@@ -164,6 +164,26 @@ def test_receiver_polls_choices_while_agent_waits(isolated,monkeypatch):
     assert health['telegram_receiver'] is True and health['msty_ready'] is False
     assert health['msty_failure']=='unreachable' and health['msty_checked_at']
 
+
+def test_receiver_checks_msty_at_once_right_after_boot(isolated,monkeypatch):
+    # time.monotonic() counts from boot; the first check must not wait until a minute after boot.
+    from contextlib import nullcontext
+    configs=iter([{'telegram_voice_relay_enabled':True},{'telegram_voice_relay_enabled':False}])
+    monkeypatch.setattr(relay.store,'load',lambda:next(configs))
+    monkeypatch.setattr(relay,'single_instance',nullcontext)
+    monkeypatch.setattr(relay,'enabled',lambda:True)
+    monkeypatch.setattr(relay,'telegram_route',lambda:{'chat_id':'42'})
+    class Client:
+        def initialize(self):raise RuntimeError()
+        def close(self):pass
+    monkeypatch.setattr(relay,'Client',Client)
+    monkeypatch.setattr(relay,'api',lambda route,method,data:[])
+    monkeypatch.setattr(relay.time,'sleep',lambda seconds:None)
+    monkeypatch.setattr(relay.time,'monotonic',lambda:5.0)
+    relay.run()
+    health=json.loads((relay.store.ROOT/'voice-relay-health.json').read_text(encoding='utf-8'))
+    assert health['msty_failure']=='unreachable' and health['msty_checked_at']
+
 def test_msty_outage_alerts_once_and_reports_recovery(isolated,monkeypatch):
     sent=[];monkeypatch.setattr(relay,'api',lambda route,method,data:sent.append(data['text']))
     route={'chat_id':'42'}
@@ -231,8 +251,20 @@ def test_unreachable_msty_is_woken_after_grace_and_throttled(isolated,monkeypatc
 def test_wake_script_presses_buttons_by_name_and_never_touches_the_token():
     from pathlib import Path
     script=Path(relay.__file__).with_name('msty_wake.ps1').read_text(encoding='utf-8')
-    for step in ("'Msty Account menu'","'Settings'","'Tools'","'Back to app'"):assert step in script
+    for step in ("'*Account menu*'","'Settings'","'Tools'","'Back to app'"):assert step in script
     assert 'Clipboard' not in script and 'ValuePattern' not in script and 'Auth' not in script
+
+
+def test_wake_script_finds_the_account_menu_signed_in_or_out():
+    # Msty Go names the button "Msty Account menu" when signed out and adds the account when signed in.
+    import fnmatch,re
+    from pathlib import Path
+    script=Path(relay.__file__).with_name('msty_wake.ps1').read_text(encoding='utf-8')
+    pattern=re.search(r"Press '(\*Account menu\*)'",script).group(1)
+    for label in ('Msty Account menu','Account menu for someone@example.com'):
+        assert fnmatch.fnmatch(label.lower(),pattern.lower())
+    assert not fnmatch.fnmatch('workspace menu',pattern.lower())
+    assert "-like $name" in script
 
 
 def test_wake_failure_is_reported_not_raised(monkeypatch):

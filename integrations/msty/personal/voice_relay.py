@@ -433,7 +433,8 @@ def should_wake(ready, reason, failures, since_last_wake):
 
 def run():
     with single_instance():
-        last_check=0;last_wake=None
+        # None, not 0: time.monotonic() counts from boot, so 0 would skip the first check for a minute after boot.
+        last_check=None;last_wake=None
         msty_ready=False
         failures=0;reason=None;msty_checked_at=None
         while store.load().get('telegram_voice_relay_enabled'):
@@ -443,7 +444,7 @@ def run():
                     time.sleep(10)
                     continue
                 route=telegram_route()
-                if time.monotonic()-last_check>60:
+                if last_check is None or time.monotonic()-last_check>60:
                     client=None
                     try:
                         client=Client()

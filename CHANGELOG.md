@@ -1,5 +1,15 @@
 # Changelog
 
+## 9.23.3 - AURELIUS wakes Msty Go again after it was renamed (2026-11-29)
+
+### Fixed
+- AURELIUS's Telegram relay could no longer wake Msty Go's built-in server, so it reported Msty as
+  unreachable. When Msty Go is signed in, its account button is now labelled "Account menu for" the
+  account instead of "Msty Account menu", and the wake step looked only for the old label. It now finds
+  either. The wake step still presses buttons by name only and never reads the key.
+- Right after Windows starts, the relay waited about a minute before its first Msty check. It now
+  checks at once.
+
 ## 9.23.2 - A cut-off answer gets one brief retry (2026-11-28)
 
 Approved by the owner on 2026-11-28 ("add the cut-off retry too").
