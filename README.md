@@ -256,7 +256,9 @@ The active release provides:
 - optional AURELIUS and ARBITER voice integrations;
 - monolith voices (10.0.0): each monolith can read its own answer aloud in its own
   voice (SPEAK on a LIVE DELIBERATION card), and TALK TO A MONOLITH holds a one-to-one
-  conversation with one voter on its own local model that is never a vote.
+  conversation with one voter on its own local model that is never a vote. When that
+  model has to wait for free memory, the window says how much it needs and how much
+  is free (10.1.2).
 
 Generated verdicts, dossiers, screenshots, manifests, caches, and histories are
 written locally and intentionally excluded from Git.

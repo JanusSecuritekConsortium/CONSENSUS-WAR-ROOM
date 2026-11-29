@@ -111,6 +111,10 @@ class MstyRuntime:
         self.last_execution: Dict[str, Dict[str, Any]] = {}
         self._deliberation_models: Dict[tuple[str, str], tuple[str, str]] = {}
         self._online_tokens: Dict[str, int] = {}
+        # Told while a voter's model waits for free memory, and again once it has room (10.1.2). The talk window
+        # uses it to say so up front: before, it only said "thinking" for up to ten minutes and the owner never
+        # knew why no answer came.
+        self.memory_notice: Optional[Callable[[Dict[str, Any]], None]] = None
 
     def send_to_agent(
         self,
@@ -405,6 +409,15 @@ class MstyRuntime:
         assert last_error is not None
         raise last_error
 
+    def _tell_memory(self, notice: Dict[str, Any]) -> None:
+        """Pass a memory-wait notice to the listener, if any. A listener's error never stops the voter."""
+        if self.memory_notice is None:
+            return
+        try:
+            self.memory_notice(dict(notice))
+        except Exception as error:
+            log_error("tribunal_memory_notice_failed", error, {"model": notice.get("model", "")})
+
     def _make_room_for(self, api_module, health: Dict[str, Any], keep: str) -> None:
         """Unload every other model the router holds, then wait until the voter's model fits beside the rest of the PC.
 
@@ -430,15 +443,20 @@ class MstyRuntime:
             resident = needed - api_module.MEMORY_HEADROOM_BYTES if keep in api_module.loaded_models(base_url) else 0
             free = api_module.free_memory_bytes() + resident
             if free >= needed:
+                if waited:
+                    self._tell_memory({"model": keep, "waiting": False})
                 return
             gb = lambda value: f"{value / 2**30:.0f} GB"
             if time.monotonic() >= deadline:
+                if waited:
+                    self._tell_memory({"model": keep, "waiting": False})
                 raise RuntimeError(f"Not enough free memory for {keep}: it needs about {gb(needed)} of RAM and graphics "
                                    f"memory, but only about {gb(free)} is free. Close other programs and run the vote again.")
+            wait = {"model": keep, "needed_gb": round(needed / 2**30, 1), "free_gb": round(free / 2**30, 1)}
             if not waited:
                 waited = True
-                log_event("tribunal_waits_for_memory", {"model": keep, "needed_gb": round(needed / 2**30, 1),
-                                                        "free_gb": round(free / 2**30, 1)})
+                log_event("tribunal_waits_for_memory", wait)
+            self._tell_memory({**wait, "waiting": True})
             self._sleep(OWN_SERVER_POLL_SECONDS)
             if self.generation_control:
                 self.generation_control.check()

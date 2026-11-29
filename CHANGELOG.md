@@ -1,5 +1,18 @@
 # Changelog
 
+## 10.1.2 - The talk window says when memory is short (2026-11-29)
+
+At the owner's request ("Yes, add it"). Nothing changes how votes are decided.
+
+### Changed
+- **TALK TO A MONOLITH says up front when its model is waiting for memory.** Before a monolith answers, its
+  model must fit in free memory. If it does not, the runtime waits up to ten minutes for room, then tries a
+  smaller same-maker backup or fails. All that time the window only said "thinking": on 29 Nov a talk with
+  RATIONALIS waited like that (it needed about 18 GB, 12 GB were free) and the owner never learnt why no answer
+  came. The window now says within seconds how much memory the model needs and how much is free, suggests
+  closing some programs, and goes back to "thinking" once there is room (`MstyRuntime.memory_notice`,
+  `core.monolith_chat.memory_message`). Votes wait and log exactly as before.
+
 ## 10.1.1 - The key form closes itself, and three smaller fixes (2026-11-29)
 
 Small fixes at the owner's request ("proceed with the small fixes"). Nothing changes how votes are decided.

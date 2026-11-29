@@ -3001,8 +3001,16 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
                     _speak(key, agent_id, turn.text)
                     return
 
+    def show_talk_notice(message: str) -> None:
+        """Say in the talk window that the monolith's model waits for free memory, and when it has room (10.1.2)."""
+        if not state.talk_busy or message == state.talk_message:
+            return
+        state.talk_message = message
+        if not state.ui_stopped.is_set():
+            _render_page(page, state)
+
     def send_talk(_=None) -> None:
-        from core.monolith_chat import MonolithConversation
+        from core.monolith_chat import MonolithConversation, thinking_message
         from core.vote_lock import VoteBusy
         from ui.components.monolith_talk import talk_key
         text = state.talk_draft.strip()
@@ -3015,12 +3023,12 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
             return
         conversation = state.talk_conversations.get(agent_id)
         if conversation is None:
-            conversation = MonolithConversation(agent_id, lambda: MstyRuntime(state.config))
+            conversation = MonolithConversation(agent_id, lambda: MstyRuntime(state.config), notice=show_talk_notice)
             state.talk_conversations[agent_id] = conversation
         state.talk_busy = True
         state.talk_pending = text
         state.talk_draft = ""
-        state.talk_message = f"{agent_id} is thinking… Loading its model can take a few minutes."
+        state.talk_message = thinking_message(agent_id)
         _render_page(page, state)
 
         def worker() -> None:
