@@ -89,6 +89,9 @@ retain their identifiers locally. Never commit the populated store.
   setup form. The relay opens this form on the PC, once per rejected token, with the
   saved URL already filled in.
   Set `open_token_form` to false in the local account store to turn that off.
+  Since 10.1.1 the form closes by itself: five seconds after a key is saved, and
+  when the saved key works again while it is open (it checks once a minute, so a
+  key the relay fetched on its own closes it). It stays open while a key is typed.
   No receiver restart is necessary. If the relay cannot reach
   Msty Go before dispatch, it returns an offline reply. Requests with an uncertain
   dispatch outcome are never retried automatically.

@@ -78,7 +78,7 @@ class TribunalJobTest(unittest.TestCase):
         with mock.patch.object(job, "_guest_local_only", return_value=True), \
                 mock.patch.object(job, "memory_note", return_value="Low memory") as check:
             response = job.start("Synthetic question?", jobs_dir=self.jobs, guest=True, launch=self.launched.append)
-        check.assert_called_once_with(local_only=True)
+        check.assert_called_once_with(local_only=True, settings=None)
         self.assertEqual(response["status"], "not_started")
         self.assertEqual(self.launched, [])
 

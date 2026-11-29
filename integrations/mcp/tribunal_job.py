@@ -215,18 +215,17 @@ def _guest_local_only() -> bool:
     return online.setting("CONSENSUS_GUEST_ONLINE", "0") != "1"
 
 
-def memory_note(*, local_only: bool = False) -> Optional[str]:
+def memory_note(*, local_only: bool = False, settings: Optional[Dict[str, Any]] = None) -> Optional[str]:
     """A warning when the largest voter model will not fit in the free RAM and graphics memory; None if it fits.
 
     A model larger than what is free makes the model server refuse it, or pushes the whole PC into swap, where
     one answer takes twenty minutes instead of two (test vote 8). The model also needs MEMORY_HEADROOM_BYTES.
+    settings are a web API vote's own settings (10.1.1), so the check measures the models that vote will use.
     """
     try:
         import psutil
-        from config.runtime import load_runtime_config
-        from core.paths import CONFIG_PATH
         from integrations.msty import api
-        config = load_runtime_config(CONFIG_PATH)
+        config = settings_config(settings)
         base_url = api.resolve_provider_base_url(config)
         sizes = api.model_file_sizes(base_url)
         from core.llm import online
@@ -330,7 +329,8 @@ def _admit(query, jobs_dir, launch, check_memory, free_local_ai, guest, guest_li
         except Exception:
             pass  # best effort; the worker tries again and records a failure on the ticket
     local_only = guest and _guest_local_only()
-    warning = check_memory() if check_memory is not None else memory_note(local_only=local_only)
+    warning = check_memory() if check_memory is not None else memory_note(
+        local_only=local_only, settings=(options or {}).get("settings"))
     if warning:
         return {"status": "not_started", "detail": warning}
     ticket = uuid.uuid4().hex[:12]

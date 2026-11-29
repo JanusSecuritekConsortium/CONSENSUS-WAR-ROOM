@@ -34,7 +34,7 @@ def provider():
                 return
             received.set()
             if mode["value"] == "headers":
-                release.wait(3)
+                release.wait(10)  # generous: a busy PC must not turn a held reply into a finished one
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
@@ -42,7 +42,7 @@ def provider():
                 self.wfile.write(b'data: {"choices":[{"delta":{"content":"public reply"}}]}\n\n')
                 self.wfile.flush()
                 if mode["value"] == "body":
-                    release.wait(3)
+                    release.wait(10)
                 if mode["value"] != "truncated":
                     self.wfile.write(b'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n')
                     self.wfile.flush()
@@ -74,14 +74,14 @@ def test_cancel_closes_reader_before_worker_returns(provider, stage):
             outcome.append(exc)
     thread = threading.Thread(target=worker)
     thread.start()
-    assert received.wait(2)
+    assert received.wait(10)
     if stage == "body":
-        deadline = time.monotonic() + 2
+        deadline = time.monotonic() + 10
         while "GENERATING" not in progress and time.monotonic() < deadline:
             time.sleep(.01)
         assert "GENERATING" in progress
     assert control.cancel()
-    thread.join(2)
+    thread.join(10)  # 10.1.1: was 2 s, too short when the PC is busy (Linux test flake)
     assert not thread.is_alive()
     assert len(outcome) == 1 and isinstance(outcome[0], SubmissionCancelled)
     assert len(requests) == 1

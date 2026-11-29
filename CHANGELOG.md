@@ -1,5 +1,21 @@
 # Changelog
 
+## 10.1.1 - The key form closes itself, and three smaller fixes (2026-11-29)
+
+Small fixes at the owner's request ("proceed with the small fixes"). Nothing changes how votes are decided.
+
+### Fixed
+- **AURELIUS's key form closes by itself.** The "Aurelius — conexión local para audio" form opens when Msty Go
+  rejects the saved key. Since 9.24.0 the relay usually fetches the new key on its own, and the form then stayed
+  on the screen until closed by hand. It now checks once a minute whether the saved key works and closes itself
+  with a short note, and it also closes five seconds after a key is saved in it. It stays open while a key is
+  being typed (`voice_setup.close_when_working`).
+- **A web vote's memory check measures its own models.** Since 10.1.0 a web API vote runs by the API's own
+  settings; the "will the largest voter fit in memory?" check before it now uses those settings too.
+- **A cancellation test no longer fails on a busy PC.** `test_cancel_closes_reader_before_worker_returns` gave its
+  stand-in model server and the cancel only 2-3 seconds, which a loaded PC (Linux tests, CI) could exceed. It now
+  allows 10 seconds; a passing run is no slower. Passed five runs in a row on Linux.
+
 ## 10.1.0 - One vote lock for everything, cancellable background votes, safer web votes (2026-11-29)
 
 The seven proposals of the 2026-11-28 Codex review (task note items 6 to 12), approved by the owner on
