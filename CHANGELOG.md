@@ -1,5 +1,43 @@
 # Changelog
 
+## 10.1.0 - One vote lock for everything, cancellable background votes, safer web votes (2026-11-29)
+
+The seven proposals of the 2026-11-28 Codex review (task note items 6 to 12), approved by the owner on
+2026-11-29 ("proceed with all implememtations now"). No real test vote yet: the PC was in use.
+
+### Changed
+- **The desktop program and background votes share one vote lock.** `dist\CONSENSUS.exe` used to lock
+  `dist\_ARBITER\memory`, while phone, MCP, web API and command-line votes locked the repository's
+  `_ARBITER\memory`, so a desktop vote (or, since 10.0.0, a monolith voice or talk) and a phone vote could
+  still run together and fight over the graphics card. A program inside a `dist` folder whose parent has
+  `_ARBITER` now locks the parent's file (`core.vote_lock.shared_root`).
+- **A split vote with a critical risk stops at once.** The rerun test now asks ARBITER even when there is no
+  majority. When ARBITER would already answer ESCALATE (a voter asks for human review over a critical risk) or
+  CAUTION (an unresolved split with a critical risk), the vote stops instead of rerunning up to three times
+  and asking the owner first. Any other split still reruns until consensus.
+- **Web API votes run by the API's own settings.** The background worker used to reload the default settings
+  file, so an API started with another settings file or `--majority 3`, or a request naming a `backend`,
+  voted by the default rules. The API now hands the worker its effective settings
+  (`tribunal_job.settings_config`); they hold model names, addresses and voting rules, no keys.
+- **A web API vote returns its ticket after at most about 30 seconds** (`API_TICKET_WAIT_SECONDS`) instead of
+  keeping the request open for the whole vote, so a caller with a time limit can still follow it with
+  `GET /consensus/<ticket>` and answer the voters' questions. A vote that ends sooner still returns its verdict.
+- **A background worker that never started stops blocking after 10 minutes** (was 2 hours), and its ticket says
+  the worker never started.
+
+### Added
+- **Cancel a background vote**: `POST /consensus/<ticket>/cancel`, the MCP tool `tribunal_cancel`, and a
+  "Cancel this vote" button on the phone page (for the phone's own votes). A queued vote ends at once; a running
+  one stops before the next voter's turn (a voter already answering finishes first; the model calls are
+  unchanged), and a vote waiting for answers stops at its next look. The ticket reads `cancelled` and nothing is
+  saved as a verdict.
+
+### Fixed
+- **A late answer can no longer be lost.** The answer's check and write, and the worker's end of the wait, now
+  happen under one lock per ticket, so "received" always means the vote reruns with it; an answer after the
+  vote moved on is refused instead. The worker's own writes keep a cancel request written meanwhile, and a ticket
+  rename is retried briefly while Windows reports the file in use.
+
 ## 10.0.0 - The monoliths speak, and you can talk to one alone (2026-11-29)
 
 Asked by the owner on 2026-11-29 ("Start building now"); the owner counts the new voices as a major change.

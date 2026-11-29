@@ -89,6 +89,8 @@ def _view(record: Dict[str, Any]) -> Dict[str, Any]:
     view = {key: record[key] for key in ("ticket", "status", "requested_at", "started_at", "finished_at",
                                          "elapsed_minutes", "error", "submitted_by") if key in record}
     view["question"] = record.get("query", "")
+    if record.get("cancel_requested") and record.get("status") in tribunal_job.ACTIVE:
+        view["cancelling"] = True
     if record.get("status") == "awaiting_answers":
         view["voter_questions"] = [{"agent": str(item.get("agent", "")), "asks": [str(ask) for ask in item.get("asks", [])]}
                                    for item in record.get("questions", []) if isinstance(item, dict)]
@@ -117,6 +119,7 @@ def create_app(*, jobs_dir: Path = tribunal_job.JOBS_DIR,
                start: Callable[..., Dict[str, Any]] = tribunal_job.start,
                status: Callable[..., Dict[str, Any]] = tribunal_job.status,
                answer: Callable[..., Dict[str, Any]] = tribunal_job.answer,
+               cancel: Callable[..., Dict[str, Any]] = tribunal_job.cancel,
                sleep: Callable[[float], None] = time.sleep,
                sessions: Optional[Sessions] = None):
     from fastapi import Cookie, Depends, FastAPI, HTTPException
@@ -192,17 +195,30 @@ def create_app(*, jobs_dir: Path = tribunal_job.JOBS_DIR,
     def proposals(name: str = Depends(signed_in)) -> Dict[str, Any]:
         return {"proposals": recent_phone_tickets(jobs_dir, status)}
 
-    @app.post("/phone/v1/proposals/{ticket}/answer")
-    def answer_questions(ticket: str, body: Answer, name: str = Depends(signed_in)) -> Dict[str, Any]:
-        # Only tickets this page lists can be answered here; the owner's desktop and MCP tickets cannot.
+    def phone_ticket(ticket: str) -> Dict[str, Any]:
+        # Only tickets this page lists can be answered or cancelled here; the owner's desktop and MCP tickets cannot.
         try:
             record = status(ticket, jobs_dir=jobs_dir)
         except ValueError as error:
             raise HTTPException(status_code=404, detail="Unknown ticket.") from error
         if not record.get("submitted_by") or record.get("guest"):
             raise HTTPException(status_code=404, detail="Unknown ticket.")
+        return record
+
+    @app.post("/phone/v1/proposals/{ticket}/answer")
+    def answer_questions(ticket: str, body: Answer, name: str = Depends(signed_in)) -> Dict[str, Any]:
+        phone_ticket(ticket)
         try:
             return answer(ticket, body.answer, stop=body.stop, jobs_dir=jobs_dir)
+        except ValueError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+
+    @app.post("/phone/v1/proposals/{ticket}/cancel")
+    def cancel_vote(ticket: str, name: str = Depends(signed_in)) -> Dict[str, Any]:
+        # 10.1.0: a running vote can be stopped from the phone; it ends before the next voter's turn, with no verdict.
+        phone_ticket(ticket)
+        try:
+            return cancel(ticket, jobs_dir=jobs_dir)
         except ValueError as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
 

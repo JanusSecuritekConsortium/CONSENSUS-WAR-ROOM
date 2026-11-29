@@ -401,6 +401,17 @@ def tribunal_answer(arguments=None):
     return {'tool': 'tribunal_answer', **tribunal_job.answer(str(args['ticket']), str(args.get('answer') or ''), stop=stop)}
 
 
+def tribunal_cancel(arguments=None):
+    """Cancel a running tribunal ticket at the owner's request (10.1.0); it stops with no verdict."""
+    if str(PROJECT_ROOT) not in sys.path:
+        sys.path.insert(0, str(PROJECT_ROOT))
+    from integrations.mcp import tribunal_job
+    args = arguments or {}
+    if not isinstance(args, dict) or set(args) != {'ticket'}:
+        raise ValueError('Only ticket is accepted')
+    return {'tool': 'tribunal_cancel', **tribunal_job.cancel(str(args['ticket']))}
+
+
 def tribunal_track_record(arguments=None):
     """Past tribunal decisions with their outcomes, those awaiting one, and each member's track record."""
     if str(PROJECT_ROOT) not in sys.path:
@@ -648,6 +659,7 @@ TOOL_HANDLERS = {
     "tribunal_deliberate": tribunal_deliberate,
     "tribunal_verdict": tribunal_verdict,
     "tribunal_answer": tribunal_answer,
+    "tribunal_cancel": tribunal_cancel,
     "tribunal_track_record": tribunal_track_record,
     "tribunal_record_outcome": tribunal_record_outcome,
     "aurelius_odysseus_status": aurelius_odysseus_status,
@@ -697,6 +709,12 @@ TOOLS = [
             'answer': {'type': 'string', 'maxLength': 4000},
             'stop': {'type': 'boolean'},
         }, 'required': ['ticket'], 'additionalProperties': False},
+    },
+    {
+        'name': 'tribunal_cancel',
+        'description': 'Cancel a tribunal_deliberate ticket that is queued, running or awaiting_answers, only when the owner asks for it. A queued vote ends at once; a running one stops before the next voter\'s turn and the ticket then reads cancelled. Nothing is saved as a verdict. Writes only the local ticket; sends nothing.',
+        'annotations': {'readOnlyHint': False, 'destructiveHint': True, 'openWorldHint': False},
+        'inputSchema': {'type': 'object', 'properties': {'ticket': {'type': 'string', 'pattern': '^[0-9a-f]{12}$'}}, 'required': ['ticket'], 'additionalProperties': False},
     },
     {
         'name': 'tribunal_track_record',

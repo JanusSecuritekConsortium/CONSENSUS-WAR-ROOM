@@ -1270,6 +1270,10 @@ def loaded_models(base_url: str) -> list[str]:
 
 MEMORY_HEADROOM_BYTES = 3 * 2**30  # the model's working memory and the rest of the PC need this beside the file
 API_TICKET_POLL_SECONDS = 5  # how often a web API call looks at its background vote
+# 10.1.0: a real vote's request returns its ticket after at most this long instead of staying open for the whole
+# vote (an hour or more on local models), so a caller with a time limit can still follow and answer it with
+# GET /consensus/<ticket> (Codex review 2026-11-28, proposal 4).
+API_TICKET_WAIT_SECONDS = 30
 
 
 def free_gpu_bytes() -> int:
@@ -1746,7 +1750,12 @@ def create_api_app(config: RuntimeConfig, nodes: Dict[str, NodeIdentity]):
         if status == "failed":
             raise HTTPException(status_code=502, detail={"status": "failed", "ticket": ticket,
                                                          "error": record.get("error", "The vote failed.")})
-        body = {"status": status, "ticket": ticket, "detail": record.get("detail", "")}
+        if status == "cancelled":
+            return {"status": "cancelled", "ticket": ticket,
+                    "detail": record.get("detail") or "Cancelled by the owner. Nothing was saved as a verdict."}
+        body = {"status": status, "ticket": ticket, "detail": record.get("detail") or
+                f"The vote runs in the background; follow it with GET /consensus/{ticket} "
+                f"(cancel it with POST /consensus/{ticket}/cancel)."}
         if status == "awaiting_answers":
             body.update(questions=record.get("questions", []),
                         detail=f"The voters are waiting for the owner's answers. Send them with POST "
@@ -1756,20 +1765,28 @@ def create_api_app(config: RuntimeConfig, nodes: Dict[str, NodeIdentity]):
                 body[key] = record[key]
         return JSONResponse(status_code=202, content=body)
 
-    def wait_for_ticket(ticket: str) -> Dict[str, Any]:
+    def wait_for_ticket(ticket: str, limit: float = None) -> Dict[str, Any]:
+        """The ticket once it finished, failed, was cancelled or asks the owner, or as it stands after `limit` seconds."""
+        deadline = time.monotonic() + (API_TICKET_WAIT_SECONDS if limit is None else limit)
         while True:
             record = tribunal_job.status(ticket)
-            if record.get("status") in ("finished", "failed", "awaiting_answers"):
+            if record.get("status") in ("finished", "failed", "awaiting_answers", "cancelled"):
+                return record
+            if time.monotonic() >= deadline:
                 return record
             time.sleep(API_TICKET_POLL_SECONDS)
 
     async def run_real_vote(query: str, theme: Optional[str], sequential: Optional[bool],
-                            minimum_confidence: Optional[float], source: str) -> Dict[str, Any]:
+                            minimum_confidence: Optional[float], source: str,
+                            backend_name: Optional[str] = None) -> Dict[str, Any]:
         theme_key = resolve_theme_key(theme or config.theme)
         if theme_key not in THEMES:
             raise HTTPException(status_code=400, detail=f"Unknown theme: {theme_key}")
+        # The API's own effective settings (its settings file, command-line options, the request's backend), so the
+        # background vote runs by the API's rules instead of the default settings file (10.1.0).
+        settings = {**asdict(config), "backend": backend_name or config.backend}
         options = {"theme": theme_key, "sequential": sequential, "minimum_confidence": minimum_confidence,
-                   "source": "the web API"}
+                   "source": "the web API", "settings": settings}
         try:
             started = await run_in_threadpool(tribunal_job.start, query, options=options)
         except ValueError as exc:
@@ -1800,6 +1817,14 @@ def create_api_app(config: RuntimeConfig, nodes: Dict[str, NodeIdentity]):
             return tribunal_job.answer(ticket, request.answer, stop=request.stop)
         except ValueError as exc:
             raise HTTPException(status_code=404 if str(exc) == "Unknown ticket" else 400, detail=str(exc)) from exc
+
+    @app.post("/consensus/{ticket}/cancel")
+    def consensus_cancel(ticket: str) -> Dict[str, Any]:
+        """Stop a running background vote (10.1.0); it ends before the next voter's turn, with no verdict."""
+        try:
+            return tribunal_job.cancel(ticket)
+        except ValueError as exc:
+            raise HTTPException(status_code=404 if str(exc) == "Unknown ticket" else 409, detail=str(exc)) from exc
 
     @app.get("/health")
     def health() -> Dict[str, Any]:
@@ -1840,7 +1865,7 @@ def create_api_app(config: RuntimeConfig, nodes: Dict[str, NodeIdentity]):
     async def consensus(request: ConsensusRequest):
         if real_vote(request.backend):
             return ticket_reply(await run_real_vote(request.query, request.theme, request.sequential,
-                                                    request.minimum_confidence, "api"))
+                                                    request.minimum_confidence, "api", request.backend))
         result = await run_consensus_with_events(
             request.query,
             request.theme,
@@ -1855,7 +1880,7 @@ def create_api_app(config: RuntimeConfig, nodes: Dict[str, NodeIdentity]):
     async def msty_live_context(request: MstyLiveContextRequest):
         if real_vote(request.backend):
             record = await run_real_vote(request.query, request.theme or config.msty_live_context_default_theme,
-                                         request.sequential, None, "msty_live_context")
+                                         request.sequential, None, "msty_live_context", request.backend)
             if record.get("status") != "finished":
                 return ticket_reply(record)
             summary = record.get("result") or {}

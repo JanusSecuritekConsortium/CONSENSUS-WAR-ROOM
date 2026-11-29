@@ -8,7 +8,7 @@ at a time because the voters share one GPU. Records live in the git-ignored _ARB
 """
 from __future__ import annotations
 
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -17,15 +17,24 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import time
 import uuid
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, Iterator, Optional
 
 from core.paths import ARBITER_DIR
 
 JOBS_DIR = ARBITER_DIR / "memory" / "tribunal_jobs"
 MAX_QUERY_CHARS = 4000
-STALE_AFTER = timedelta(hours=2)  # a job with no heartbeat this long after it was requested never ran
+# A job with no worker and no heartbeat this long after it was requested never ran. 10.1.0: 10 minutes instead of
+# 2 hours, so a worker that crashes at start-up no longer blocks every phone, MCP and web vote for 2 hours
+# (Codex review 2026-11-28, proposal 7). A started worker writes its process number within seconds.
+NEVER_STARTED_AFTER = timedelta(minutes=10)
+STALE_AFTER = NEVER_STARTED_AFTER  # the older name
 HEARTBEAT_EVERY = 60  # seconds; a running deliberation touches <ticket>.alive this often
+TICKET_LOCK_WAIT = 10.0  # seconds a status change waits for another one on the same ticket
+# Fields only the owner's side writes while the worker runs; the worker's own writes keep them.
+OWNER_FIELDS = ("cancel_requested", "cancel_requested_at")
+CANCELLED_DETAIL = "Cancelled by the owner. Nothing was saved as a verdict."
 HEARTBEAT_STALE = timedelta(minutes=5)  # a heartbeat older than this means the run died without saying so
 ANSWER_WAIT = timedelta(hours=24)  # how long a vote waits for the owner's answers before it ends with its result
 ANSWER_POLL = 15  # seconds between looks at the record while waiting for answers
@@ -52,14 +61,86 @@ def _write(path: Path, record: Dict[str, Any]) -> None:
     temporary = path.with_name(f"{path.stem}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
     try:
         temporary.write_text(json.dumps(record, indent=2, ensure_ascii=False), encoding="utf-8")
-        temporary.replace(path)
+        _replace(temporary, path)
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
 
 
+def _replace(temporary: Path, path: Path, attempts: int = 10) -> None:
+    """Rename into place; on Windows the rename fails while a reader (the phone page, the API) has the ticket
+    open for a moment, so it is tried again briefly (Codex review 2026-11-28, proposal 5)."""
+    for attempt in range(attempts):
+        try:
+            temporary.replace(path)
+            return
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(0.05 * (attempt + 1))
+
+
 def _read(path: Path) -> Dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+class TicketBusy(ValueError):
+    """Another status change of the same ticket did not finish in time."""
+
+
+@contextmanager
+def _ticket_lock(path: Path, wait: float = TICKET_LOCK_WAIT) -> Iterator[None]:
+    """One status change of a ticket at a time, across processes (the worker, the API, the phone, MCP).
+
+    Before 10.1.0 an answer could be checked as welcome, then overwritten by the worker giving up the wait at
+    the same moment: the API said "received" and the answer was lost (Codex review 2026-11-28, proposal 5).
+    The operating system releases the lock when a process ends, even after a crash.
+    """
+    from core.vote_lock import _try_lock, _unlock
+    lock = path.with_suffix(".lock")
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(lock, "a+b")
+    try:
+        deadline = time.monotonic() + wait
+        while not _try_lock(handle):
+            if time.monotonic() >= deadline:
+                raise TicketBusy("The ticket is being updated; try again in a moment.")
+            time.sleep(0.05)
+        try:
+            yield
+        finally:
+            _unlock(handle)
+    finally:
+        handle.close()
+
+
+def _keep_owner_fields(path: Path, record: Dict[str, Any]) -> None:
+    """Copy what the owner's side wrote meanwhile (a cancel request) into the worker's record before it writes."""
+    try:
+        current = _read(path)
+    except (OSError, ValueError):
+        return
+    for key in OWNER_FIELDS:
+        if key in current:
+            record[key] = current[key]
+
+
+def _save(path: Path, record: Dict[str, Any]) -> None:
+    """The worker's write: never overwrites a cancel request the owner wrote meanwhile."""
+    try:
+        with _ticket_lock(path):
+            _keep_owner_fields(path, record)
+            _write(path, record)
+    except TicketBusy:  # a stuck holder must not cost the vote its result
+        _keep_owner_fields(path, record)
+        _write(path, record)
+
+
+def _cancel_requested(path: Path) -> bool:
+    try:
+        return bool(_read(path).get("cancel_requested"))
+    except (OSError, ValueError):
+        return False
 
 
 def _worker_alive(record: Dict[str, Any]) -> bool:
@@ -87,7 +168,7 @@ def _stale(record: Dict[str, Any], path: Path) -> bool:
     try:
         beat = datetime.fromtimestamp(alive.stat().st_mtime, timezone.utc)
     except OSError:
-        return _now() - datetime.fromisoformat(record["requested_at"]) >= STALE_AFTER
+        return _now() - datetime.fromisoformat(record["requested_at"]) >= NEVER_STARTED_AFTER
     return _now() - beat >= HEARTBEAT_STALE
 
 
@@ -192,7 +273,9 @@ def start(query: str, *, jobs_dir: Path = JOBS_DIR, launch: Callable[[str], None
           options: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Queue a deliberation and return a ticket.
 
-    options carries a web API caller's choices for this vote: theme, sequential, minimum_confidence, source.
+    options carries a web API caller's choices for this vote: theme, sequential, minimum_confidence, source,
+    and settings, the web API's own effective settings (its settings file, command-line options and the
+    request's backend), so the vote runs by the API's rules, not the default file's (10.1.0).
 
     submitted_by names the signed-in operator (the phone page passes it); the worker
     records it on the decision.
@@ -253,7 +336,8 @@ def _admit(query, jobs_dir, launch, check_memory, free_local_ai, guest, guest_li
     ticket = uuid.uuid4().hex[:12]
     record = {"ticket": ticket, "query": query, "status": "queued", "requested_at": _now().isoformat(timespec="seconds")}
     if options:
-        record["options"] = {key: options[key] for key in ("theme", "sequential", "minimum_confidence", "source")
+        record["options"] = {key: options[key] for key in ("theme", "sequential", "minimum_confidence", "source",
+                                                           "settings")
                              if options.get(key) is not None}
     if guest:
         record.update(guest=True, guest_local_only=local_only)
@@ -293,7 +377,9 @@ def status(ticket: str, *, jobs_dir: Path = JOBS_DIR) -> Dict[str, Any]:
         raise ValueError("Unknown ticket")
     record = _read(path)
     if record.get("status") in ACTIVE and _stale(record, path):
-        record.update(status="failed", error="The deliberation stopped without reporting a result.")
+        never_started = record.get("status") == "queued" and not path.with_suffix(".alive").exists()
+        record.update(status="failed", error="The vote's background worker never started." if never_started
+                      else "The deliberation stopped without reporting a result.")
     elif record.get("status") in ("running", *WAITING) and record.get("started_at"):
         record["elapsed_minutes"] = int((_now() - datetime.fromisoformat(record["started_at"])).total_seconds() // 60)
         if record.get("status") == "running" and _progress_detail(record):
@@ -302,29 +388,64 @@ def status(ticket: str, *, jobs_dir: Path = JOBS_DIR) -> Dict[str, Any]:
         record["detail"] = ("The voters could not agree and are waiting for the owner's answers to their questions. "
                             "Answer with tribunal_answer; the vote then reruns with the answers. Without an answer "
                             f"it ends with its current result after {int(ANSWER_WAIT.total_seconds() // 3600)} hours.")
+    if record.get("status") in ACTIVE and record.get("cancel_requested"):
+        record["detail"] = "Cancelling: the vote stops before the next voter's turn. Nothing is saved as a verdict."
     return record
 
 
 def answer(ticket: str, text: str = "", *, stop: bool = False, jobs_dir: Path = JOBS_DIR) -> Dict[str, Any]:
     """Give the owner's answer to the voters' questions on a paused vote, or stop asking (the vote then
-    ends with its current result). Only a vote waiting for answers accepts one."""
+    ends with its current result). Only a vote waiting for answers accepts one.
+
+    The check and the write happen under the ticket's lock, and the worker settles its wait under the same
+    lock, so "received" always means the vote reruns with the answer (10.1.0).
+    """
     path = _path(ticket, jobs_dir)
     if not path.exists():
         raise ValueError("Unknown ticket")
-    record = status(ticket, jobs_dir=jobs_dir)
-    if record.get("status") != "awaiting_answers":
-        raise ValueError("This ticket is not waiting for answers")
-    text = " ".join(str(text or "").split())
-    if not stop and not text:
-        raise ValueError("An answer is required (or stop the questions)")
-    if len(text) > MAX_ANSWER_CHARS:
-        raise ValueError(f"Answers are limited to {MAX_ANSWER_CHARS} characters")
-    stored = _read(path)
-    stored.update(status="declined" if stop else "answered", answer="" if stop else text,
-                  answer_given_at=_now().isoformat(timespec="seconds"))
-    _write(path, stored)
+    with _ticket_lock(path):
+        record = status(ticket, jobs_dir=jobs_dir)
+        if record.get("status") != "awaiting_answers":
+            raise ValueError("This ticket is not waiting for answers")
+        if record.get("cancel_requested"):
+            raise ValueError("This vote is being cancelled")
+        text = " ".join(str(text or "").split())
+        if not stop and not text:
+            raise ValueError("An answer is required (or stop the questions)")
+        if len(text) > MAX_ANSWER_CHARS:
+            raise ValueError(f"Answers are limited to {MAX_ANSWER_CHARS} characters")
+        stored = _read(path)
+        stored.update(status="declined" if stop else "answered", answer="" if stop else text,
+                      answer_given_at=_now().isoformat(timespec="seconds"))
+        _write(path, stored)
     return {"ticket": ticket, "status": stored["status"],
             "detail": "The vote ends with its current result." if stop else "Answer received; the vote reruns with it."}
+
+
+def cancel(ticket: str, *, jobs_dir: Path = JOBS_DIR) -> Dict[str, Any]:
+    """Stop a background vote at the owner's request (10.1.0, Codex review 2026-11-28, proposal 6).
+
+    A vote that has not started ends at once. A running vote stops before the next voter's turn (a voter
+    already answering finishes first), and a vote waiting for the owner's answers stops at its next look at
+    the ticket. The ticket then reads "cancelled" and nothing is saved as a verdict.
+    """
+    path = _path(ticket, jobs_dir)
+    if not path.exists():
+        raise ValueError("Unknown ticket")
+    with _ticket_lock(path):
+        record = status(ticket, jobs_dir=jobs_dir)
+        if record.get("status") not in ACTIVE:
+            raise ValueError(f"This vote is not running (it is {record.get('status')})")
+        stored = _read(path)
+        now = _now().isoformat(timespec="seconds")
+        if stored.get("status") == "queued":  # the worker takes a queued ticket only under this same lock
+            stored.update(status="cancelled", detail=CANCELLED_DETAIL, cancelled_at=now, finished_at=now)
+            _write(path, stored)
+            return {"ticket": ticket, "status": "cancelled", "detail": "Cancelled before it started."}
+        stored.update(cancel_requested=True, cancel_requested_at=now)
+        _write(path, stored)
+    return {"ticket": ticket, "status": "cancelling",
+            "detail": "The vote stops before the next voter's turn. Nothing is saved as a verdict."}
 
 
 def _asker(path: Path, record: Dict[str, Any], *, wait: timedelta = ANSWER_WAIT, poll: float = ANSWER_POLL,
@@ -334,9 +455,14 @@ def _asker(path: Path, record: Dict[str, Any], *, wait: timedelta = ANSWER_WAIT,
     pause = sleep or time.sleep
 
     def ask(questions: list) -> Optional[str]:
-        record.update(status="awaiting_answers", questions=questions, asked_at=_now().isoformat(timespec="seconds"))
-        record.pop("answer", None)
-        _write(path, record)
+        from core.llm.generation import SubmissionCancelled
+        with _ticket_lock(path):
+            _keep_owner_fields(path, record)
+            if record.get("cancel_requested"):
+                raise SubmissionCancelled(CANCELLED_DETAIL)
+            record.update(status="awaiting_answers", questions=questions, asked_at=_now().isoformat(timespec="seconds"))
+            record.pop("answer", None)
+            _write(path, record)
         from core.notify import questions_alert
         questions_alert(questions)  # a Windows notification, so the owner knows the vote is waiting
         deadline = _now() + wait
@@ -348,28 +474,51 @@ def _asker(path: Path, record: Dict[str, Any], *, wait: timedelta = ANSWER_WAIT,
                 current = _read(path)
             except (OSError, ValueError):
                 continue
+            if current.get("cancel_requested"):
+                outcome = "cancelled"
+                break
             if current.get("status") == "answered":
                 reply, outcome = str(current.get("answer") or ""), "answered"
                 break
             if current.get("status") == "declined":
                 outcome = "stopped"
                 break
-        record.setdefault("owner_rounds", []).append({
-            "questions": questions, "asked_at": record.get("asked_at"), "outcome": outcome,
-            "answer": reply or "", "answered_at": _now().isoformat(timespec="seconds")})
-        for key in ("questions", "asked_at", "answer", "answer_given_at"):
-            record.pop(key, None)
-        record["status"] = "running"
-        _write(path, record)
+        # Settle the wait under the ticket's lock: an answer written after the last look still counts.
+        with _ticket_lock(path):
+            try:
+                current = _read(path)
+            except (OSError, ValueError):
+                current = {}
+            if outcome == "unanswered" and current.get("status") == "answered":
+                reply, outcome = str(current.get("answer") or ""), "answered"
+            elif outcome == "unanswered" and current.get("status") == "declined":
+                outcome = "stopped"
+            _keep_owner_fields(path, record)
+            record.setdefault("owner_rounds", []).append({
+                "questions": questions, "asked_at": record.get("asked_at"), "outcome": outcome,
+                "answer": reply or "", "answered_at": _now().isoformat(timespec="seconds")})
+            for key in ("questions", "asked_at", "answer", "answer_given_at"):
+                record.pop(key, None)
+            record["status"] = "running"
+            _write(path, record)
+        if outcome == "cancelled" or record.get("cancel_requested"):
+            raise SubmissionCancelled(CANCELLED_DETAIL)
         return reply
     return ask
 
 
 def _progress(path: Path, record: Dict[str, Any]) -> Callable[[Dict[str, Any]], None]:
     """on_event for a job: keep the round, voter and model on the ticket, so a status check can tell a
-    slow model load from a later round or a backup attempt (Codex review 2026-11-24)."""
+    slow model load from a later round or a backup attempt (Codex review 2026-11-24).
+
+    It is also where the owner's cancel request takes effect (10.1.0): a round's start and each voter's turn
+    look at the ticket first, and a cancel request stops the vote there. A voter already answering finishes
+    its answer first; the model calls themselves are unchanged."""
     def note(event: Dict[str, Any]) -> None:
         kind = event.get("type")
+        if kind in ("round_started", "agent_started") and _cancel_requested(path):
+            from core.llm.generation import SubmissionCancelled
+            raise SubmissionCancelled(CANCELLED_DETAIL)
         if kind not in ("round_started", "agent_started", "vote_received", "round_completed"):
             return
         progress = record.setdefault("progress", {"completed_turns": 0})
@@ -393,7 +542,7 @@ def _progress(path: Path, record: Dict[str, Any]) -> Callable[[Dict[str, Any]], 
         else:
             progress["step"] = "round completed"
         try:
-            _write(path, record)
+            _save(path, record)
         except OSError:
             pass  # progress is a courtesy; the vote goes on
     return note
@@ -416,18 +565,19 @@ def _progress_detail(record: Dict[str, Any]) -> Optional[str]:
 
 def run(ticket: str, *, jobs_dir: Path = JOBS_DIR, deliberate: Optional[Callable[..., Any]] = None) -> Dict[str, Any]:
     path = _path(ticket, jobs_dir)
-    record = _read(path)
-    if record.get("status") != "queued":
-        return record
-    record.update(status="running", started_at=_now().isoformat(timespec="seconds"))
-    try:
-        import os
-        import psutil
-        record.update(worker_pid=os.getpid(), worker_started=psutil.Process(os.getpid()).create_time())
-    except Exception:
-        pass  # the heartbeat alone still reports the run
-    _write(path, record)
+    with _ticket_lock(path):  # a cancel of a queued ticket and this start never cross
+        record = _read(path)
+        if record.get("status") != "queued":
+            return record
+        record.update(status="running", started_at=_now().isoformat(timespec="seconds"))
+        try:
+            import psutil
+            record.update(worker_pid=os.getpid(), worker_started=psutil.Process(os.getpid()).create_time())
+        except Exception:
+            pass  # the heartbeat alone still reports the run
+        _write(path, record)
     alive, done = path.with_suffix(".alive"), threading.Event()
+    from core.llm.generation import SubmissionCancelled
 
     def beat() -> None:
         while True:
@@ -458,6 +608,8 @@ def run(ticket: str, *, jobs_dir: Path = JOBS_DIR, deliberate: Optional[Callable
             result = _deliberate(record["query"], guest=guest, guest_local_only=record.get("guest_local_only"),
                                  ask_owner=ask_owner, on_event=on_event, options=record.get("options"))
         record.update(status="finished", result=summary(result_to_dict(result)))
+    except SubmissionCancelled:
+        record.update(status="cancelled", detail=CANCELLED_DETAIL)
     except Exception as error:  # the record is the only place a windowless run can report
         record.update(status="failed", error=str(error)[:500])
     finally:
@@ -465,7 +617,9 @@ def run(ticket: str, *, jobs_dir: Path = JOBS_DIR, deliberate: Optional[Callable
         heartbeat.join()
         alive.unlink(missing_ok=True)
     record["finished_at"] = _now().isoformat(timespec="seconds")
-    _write(path, record)
+    if record["status"] == "cancelled":
+        record["cancelled_at"] = record["finished_at"]
+    _save(path, record)
     return record
 
 
@@ -484,6 +638,22 @@ def guest_daily_count(jobs_dir: Path = JOBS_DIR, *, now: Optional[datetime] = No
     return count
 
 
+def settings_config(settings: Optional[Dict[str, Any]] = None):
+    """The settings a background vote runs by: the web API's own when it handed them over, else the settings file.
+
+    Before 10.1.0 the worker always reloaded the default settings file, so a web API started with another
+    settings file or `--majority 3`, or a request naming a backend, voted by the default rules (Codex review
+    2026-11-28, proposal 1). The settings hold model names, addresses and voting rules, no keys or passwords.
+    """
+    from config.runtime import DEFAULT_RUNTIME_CONFIG, RuntimeConfig, load_runtime_config, runtime_config_to_dict
+    if not isinstance(settings, dict) or not settings:
+        from core.paths import CONFIG_PATH
+        return load_runtime_config(CONFIG_PATH)
+    base = runtime_config_to_dict(DEFAULT_RUNTIME_CONFIG)
+    base.update({key: value for key, value in settings.items() if key in base})
+    return RuntimeConfig(**base)
+
+
 def _deliberate(query: str, guest: bool = False, *, guest_local_only: Optional[bool] = None,
                 ask_owner: Optional[Callable[[list], Optional[str]]] = None,
                 on_event: Optional[Callable[[Dict[str, Any]], None]] = None,
@@ -493,17 +663,14 @@ def _deliberate(query: str, guest: bool = False, *, guest_local_only: Optional[b
     A guest deliberation uses local models only unless CONSENSUS_GUEST_ONLINE=1, so another system's
     questions never go out on the owner's Claude, ChatGPT or Grok subscriptions.
     """
-    import os
     if guest and (guest_local_only is True or _guest_local_only()):
         os.environ["CONSENSUS_ONLINE_MODELS"] = "0"  # this process runs only this one deliberation
     from config.nodes import DEFAULT_NODES, apply_node_overrides
-    from config.runtime import load_runtime_config
-    from core.paths import CONFIG_PATH
     from core.tribunal import Tribunal
     from core.voting.rules import ConsensusRules
     from integrations.msty.runtime import MstyRuntime
-    config = load_runtime_config(CONFIG_PATH)
     options = options or {}  # what a web API caller chose for this vote (theme, sequential, minimum confidence)
+    config = settings_config(options.get("settings"))
     nodes = apply_node_overrides(DEFAULT_NODES, config.node_overrides)
     minimum_confidence = options.get("minimum_confidence")
     rules = ConsensusRules(
@@ -525,7 +692,7 @@ def main(argv=None) -> int:
     if len(args) != 1:
         print("usage: python -m integrations.mcp.tribunal_job TICKET")
         return 2
-    return 0 if run(args[0]).get("status") == "finished" else 1
+    return 0 if run(args[0]).get("status") in ("finished", "cancelled") else 1
 
 
 if __name__ == "__main__":

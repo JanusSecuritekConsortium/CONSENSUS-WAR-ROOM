@@ -36,13 +36,19 @@ class ConsensusEngine:
         A majority can still end NO_CONSENSUS (weak combined confidence, stale or contradicted evidence).
         Those are what another round with the owner's answer can repair, so they rerun instead of stopping.
         A failed round still stops: rerunning cannot repair it.
+
+        10.1.0 (owner-approved, Codex review 2026-11-28, proposal 2): a split vote is put to ARBITER too. When
+        ARBITER would already answer ESCALATE (a voter asks for human review over a critical risk) or CAUTION
+        (an unresolved split with a critical risk), the vote stops at once instead of rerunning up to three
+        times first: those are the vital matters that go to the owner. Any other split still reruns.
         """
         def settled(votes: Dict[str, Vote]) -> bool:
             if not votes or any(vote.validation_errors for vote in votes.values()):
                 return True
+            verdict = self.calculate_result(query, votes, "rerun_check").verdict
             if not self.rules.consensus_reached(votes):
-                return False
-            return self.calculate_result(query, votes, "rerun_check").verdict != FinalVerdict.NO_CONSENSUS
+                return verdict in (FinalVerdict.ESCALATE, FinalVerdict.CAUTION)
+            return verdict != FinalVerdict.NO_CONSENSUS
         return settled
 
     def calculate_result(self, query: str, votes: Dict[str, Vote], session_id: str) -> TribunalResult:

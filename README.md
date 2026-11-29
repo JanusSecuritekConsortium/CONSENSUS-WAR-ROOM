@@ -218,10 +218,13 @@ python consensus_war_room_genesis.py --list-models
 
 Primary API routes:
 
-- `POST /consensus` runs a tribunal decision. A real (non-simulated) vote runs as a background ticket: it returns the
-  verdict when finished, or `202` with the voters' questions and the ticket when they wait for the owner.
+- `POST /consensus` runs a tribunal decision. A real (non-simulated) vote runs as a background ticket with the API's
+  own settings (its settings file, command-line options and the request's `backend`). It returns the verdict if the
+  vote ends within about 30 seconds; otherwise `202` with the ticket (and the voters' questions when they wait for
+  the owner).
 - `POST /consensus/<ticket>/answer` (`{"answer": "..."}` or `{"stop": true}`) answers them; `GET /consensus/<ticket>`
-  shows the vote's status and progress.
+  shows the vote's status, progress and verdict; `POST /consensus/<ticket>/cancel` stops a running vote before the
+  next voter's turn, with no verdict.
 - `GET /analytics/summary` returns bounded aggregate metrics.
 - `GET /analytics/summary.csv` downloads the same metrics as CSV.
 - `WS /ws/tribunal` streams status-only lifecycle events.

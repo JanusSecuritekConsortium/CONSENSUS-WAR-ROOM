@@ -36,6 +36,9 @@ window closes the page and signs every phone out.
 - **Recent** lists the proposals submitted from phones, by anyone, with who
   submitted each one, its state, and the verdict, confidence and reason once
   finished. It refreshes every 30 seconds.
+- **Cancel this vote** stops a proposal from a phone that is still waiting or
+  deliberating (since 10.1.0). It asks first, then the vote stops before the
+  next voter's turn and shows "Cancelled"; nothing is saved as a verdict.
 
 The page does not show the War Room, the voters' full arguments, or decisions
 made at the desktop.

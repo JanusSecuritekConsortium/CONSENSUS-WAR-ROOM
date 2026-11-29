@@ -22,12 +22,28 @@ class VoteBusy(RuntimeError):
     """Another real vote holds the voters' graphics card."""
 
 
+def shared_root(system_root: Optional[Path] = None) -> Path:
+    """The folder whose `_ARBITER` holds the lock, the same for every way of starting a vote.
+
+    The desktop program runs from `<repository>\\dist`, while phone, MCP, web API and command-line votes run from
+    the repository itself. Before 10.1.0 each locked the file beside itself, so a desktop vote and a phone vote
+    could still run together (Codex review 2026-11-28, proposal 3). A program inside a `dist` folder whose parent
+    has `_ARBITER` now locks the parent's file.
+    """
+    if system_root is None:
+        from core.paths import SYSTEM_ROOT
+        system_root = SYSTEM_ROOT
+    root = Path(system_root)
+    if root.name.lower() == "dist" and (root.parent / "_ARBITER").is_dir():
+        return root.parent
+    return root
+
+
 def lock_path() -> Path:
     override = os.environ.get("CONSENSUS_VOTE_LOCK")
     if override:
         return Path(override)
-    from core.paths import ARBITER_DIR
-    return ARBITER_DIR / "memory" / "vote_in_progress.lock"
+    return shared_root() / "_ARBITER" / "memory" / "vote_in_progress.lock"
 
 
 def _info_path(path: Path) -> Path:

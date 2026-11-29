@@ -82,7 +82,9 @@ const api = async (path, options = {}) => {
 };
 const note = (id, text, kind) => { const el = $(id); el.textContent = text || ''; el.className = 'note ' + (kind || ''); };
 const STATUS = {queued: 'Waiting to start', running: 'Deliberating', awaiting_answers: 'Waiting for your answers',
-                answered: 'Answer received', declined: 'Finishing', finished: 'Finished', failed: 'Failed'};
+                answered: 'Answer received', declined: 'Finishing', finished: 'Finished', failed: 'Failed',
+                cancelled: 'Cancelled'};
+const RUNNING = ['queued', 'running', 'awaiting_answers', 'answered', 'declined'];
 
 function ticketView(item) {
   const box = document.createElement('div'); box.className = 'ticket';
@@ -98,7 +100,22 @@ function ticketView(item) {
   }
   if (item.error) add('reason bad', item.error);
   if (item.voter_questions) box.appendChild(answerForm(item));
+  if (item.cancelling) add('reason', 'Cancelling: it stops before the next voter\'s turn.');
+  else if (RUNNING.includes(item.status)) box.appendChild(cancelButton(item));
   return box;
+}
+
+function cancelButton(item) {
+  const stop = document.createElement('button'); stop.className = 'quiet'; stop.textContent = 'Cancel this vote';
+  stop.onclick = async () => {
+    if (!confirm('Cancel this vote? It stops with no verdict.')) return;
+    stop.disabled = true;
+    const {ok, status: code, data} = await api('/proposals/' + item.ticket + '/cancel', {method: 'POST'});
+    if (code === 401) return showLogin();
+    if (ok) return loadTickets();
+    stop.disabled = false; stop.textContent = (data && data.detail) || 'Could not cancel.';
+  };
+  return stop;
 }
 
 function answerForm(item) {
