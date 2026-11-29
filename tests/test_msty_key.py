@@ -72,6 +72,44 @@ def test_owner_can_turn_it_off(fake, monkeypatch):
     assert fake['scripts'] == []
 
 
+def test_msty_go_copies_the_key_with_its_bearer_prefix(fake):
+    # Msty Go's copy button puts "Bearer <key>" on the clipboard.
+    fake['copied'] = 'Bearer ' + KEY
+    assert msty_key.refresh() == 'refreshed'
+    assert fake['saved'][1]['token'] == KEY
+
+
+class _Error(Exception):
+    def __init__(self, winerror):
+        super().__init__(winerror, 'CountClipboardFormats', 'No error message is available')
+        self.winerror = winerror
+
+
+class _FakeClipboard:
+    CF_UNICODETEXT = 13
+    def __init__(self, count_error=None, count=0, text=None):
+        self.count_error, self.count, self.text = count_error, count, text
+    def IsClipboardFormatAvailable(self, fmt): return self.text is not None
+    def GetClipboardData(self, fmt): return self.text
+    def CountClipboardFormats(self):
+        if self.count_error is not None: raise _Error(self.count_error)
+        return self.count
+    def CloseClipboard(self): pass
+
+
+def test_an_empty_clipboard_counts_as_empty_not_busy(monkeypatch):
+    # pywin32 raises with Windows error 0 when the clipboard is empty; that once made every fetch fail.
+    monkeypatch.setattr(msty_key, '_clipboard', lambda: _FakeClipboard(count_error=0))
+    assert msty_key.clipboard_snapshot() == ''
+    monkeypatch.setattr(msty_key, '_clipboard', lambda: _FakeClipboard(count=2))
+    assert msty_key.clipboard_snapshot() is None
+    monkeypatch.setattr(msty_key, '_clipboard', lambda: _FakeClipboard(text='owner text'))
+    assert msty_key.clipboard_snapshot() == 'owner text'
+    monkeypatch.setattr(msty_key, '_clipboard', lambda: _FakeClipboard(count_error=5))
+    with pytest.raises(_Error):
+        msty_key.clipboard_snapshot()
+
+
 def test_only_text_shaped_like_the_masked_key_counts():
     assert msty_key.looks_like(KEY, 'b5b6', '9107')
     assert not msty_key.looks_like('b5b6 with spaces 9107 and more', 'b5b6', '9107')

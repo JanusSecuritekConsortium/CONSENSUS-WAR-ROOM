@@ -44,6 +44,16 @@ def _clipboard():
     raise OSError('The clipboard is in use')
 
 
+def _format_count(cb):
+    # pywin32 raises (with Windows error 0) instead of returning 0 when the clipboard is empty.
+    try:
+        return cb.CountClipboardFormats()
+    except Exception as error:
+        if getattr(error, 'winerror', None) == 0:
+            return 0
+        raise
+
+
 def clipboard_snapshot():
     """The owner's clipboard text ('' when empty), or None when it holds only something else, such as an image.
 
@@ -53,7 +63,7 @@ def clipboard_snapshot():
     try:
         if cb.IsClipboardFormatAvailable(cb.CF_UNICODETEXT):
             return cb.GetClipboardData(cb.CF_UNICODETEXT)
-        return '' if cb.CountClipboardFormats() == 0 else None
+        return '' if _format_count(cb) == 0 else None
     finally:
         cb.CloseClipboard()
 

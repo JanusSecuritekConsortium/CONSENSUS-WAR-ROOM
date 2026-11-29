@@ -1,5 +1,13 @@
 # Changelog
 
+## 9.24.1 - The key fetch works with an empty clipboard (2026-11-29)
+
+### Fixed
+- The first real Msty Go restart after 9.24.0 showed the key does change on restart, but AURELIUS did not
+  fetch the new one: the clipboard was empty, and the clipboard library reports an empty clipboard as an
+  error, which the fetch took for a busy clipboard. An empty clipboard now counts as empty. Also tested:
+  Msty Go's copy button puts "Bearer " before the key, and that prefix is removed before the key is checked.
+
 ## 9.24.0 - AURELIUS fetches Msty Go's new key by itself (2026-11-29)
 
 Asked by the owner on 2026-11-29: if the key changes, "save it somewhere else so you can reach permanently".
