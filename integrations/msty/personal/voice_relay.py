@@ -14,6 +14,7 @@ import threading
 import time
 import requests
 from . import store
+from . import msty_key
 from .msty_local import Client
 from .publication import database_path, telegram_route
 from .telegram_audio import transcribe_message
@@ -389,8 +390,9 @@ def launch_token_form():
 def token_form(ready, reason):
     """Open the token form on the PC once each time Msty Go starts rejecting the saved token.
 
-    The token lives only in Msty Go's memory, so the owner must paste it; opening the form saves a step.
-    Set open_token_form to false in the local account store to turn this off.
+    The relay first fetches the new token itself (msty_key.refresh); the form is the fallback when that
+    fails, for example while the clipboard holds an image. Set open_token_form to false in the local
+    account store to turn this off.
     """
     path=store.ROOT/'msty-token-form.json'
     try:opened=json.loads(path.read_text(encoding='utf-8')).get('opened') is True
@@ -406,6 +408,13 @@ def token_form(ready, reason):
 
 MSTY_WAKE_AFTER=2    # failed checks before opening Settings > Tools; Msty Go may still be starting
 MSTY_WAKE_EVERY=300  # seconds between attempts, so the window is not driven continuously
+MSTY_REFRESH_EVERY=300  # seconds between attempts to fetch a new key with Msty Go's copy button
+
+
+def should_refresh(reason, since_last_refresh):
+    """Fetch the current key only when the awake server rejects the saved one, at most every MSTY_REFRESH_EVERY s."""
+    if reason!='unauthorized':return False
+    return since_last_refresh is None or since_last_refresh>=MSTY_REFRESH_EVERY
 
 
 def wake_msty():
@@ -434,7 +443,7 @@ def should_wake(ready, reason, failures, since_last_wake):
 def run():
     with single_instance():
         # None, not 0: time.monotonic() counts from boot, so 0 would skip the first check for a minute after boot.
-        last_check=None;last_wake=None
+        last_check=None;last_wake=None;last_refresh=None
         msty_ready=False
         failures=0;reason=None;msty_checked_at=None
         while store.load().get('telegram_voice_relay_enabled'):
@@ -455,6 +464,10 @@ def run():
                         if client:client.close()
                         last_check=time.monotonic()
                         msty_checked_at=datetime.now(timezone.utc).isoformat()
+                    if should_refresh(reason,None if last_refresh is None else time.monotonic()-last_refresh):
+                        last_refresh=time.monotonic()
+                        if msty_key.refresh()=='refreshed':
+                            last_check=None;continue  # check again at once with the new key
                     if should_wake(msty_ready,reason,failures,None if last_wake is None else time.monotonic()-last_wake):
                         last_wake=time.monotonic()
                         if wake_msty()=='opened':last_check=time.monotonic()-45  # check again in ~15 s

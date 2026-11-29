@@ -75,10 +75,19 @@ retain their identifiers locally. Never commit the populated store.
   and rejects the saved token, the relay sends one follow-up with the token instructions.
 - `python -m integrations.msty.personal.voice_setup` opens the local URL/token
   form. Tokens are stored with Windows DPAPI and are never placed in chat or source.
-- The saved token is reused after restarts. Only if the awake server rejects it
-  (`unauthorized`) does a new one need saving: copy the Auth from Settings → Tools →
-  Built-in Server into the local setup form. The relay then opens this form on the
-  PC, once per rejected token, with the saved URL already filled in.
+- The saved token is reused after restarts. Msty Go sometimes makes a new one (seen
+  after restarts) and keeps it nowhere readable on disk. When the awake server
+  rejects the saved token (`unauthorized`), the relay fetches the new one itself
+  (`msty_key.py`, since 9.24.0). It presses Msty Go's own copy button next to the
+  masked Auth (`msty_copy_key.ps1`), reads the token from the clipboard in memory,
+  checks that it matches the two unmasked ends and that the server accepts it, and
+  saves it with DPAPI. Then it puts the clipboard text back and removes the token
+  from Windows clipboard history (`msty_forget_key.ps1`). It tries at most every
+  five minutes, and never while the clipboard holds only an image or files. Set
+  `refresh_msty_key` to false in the local account store to turn it off.
+- If that fails, copy the Auth from Settings → Tools → Built-in Server into the local
+  setup form. The relay opens this form on the PC, once per rejected token, with the
+  saved URL already filled in.
   Set `open_token_form` to false in the local account store to turn that off.
   No receiver restart is necessary. If the relay cannot reach
   Msty Go before dispatch, it returns an offline reply. Requests with an uncertain

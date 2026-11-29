@@ -1,0 +1,90 @@
+"""9.24.0: when Msty Go rejects the saved key, AURELIUS fetches the new one itself (owner, 29 Nov 2026)."""
+from pathlib import Path
+import pytest
+from integrations.msty.personal import msty_key
+
+KEY = 'b5b6aaaa-1111-2222-3333-444455559107'
+
+
+@pytest.fixture
+def fake(tmp_path, monkeypatch):
+    """A fake clipboard, helper scripts and Msty Go server; nothing real is touched."""
+    state = {'clipboard': 'owner text', 'saved': None, 'scripts': [], 'server_accepts': True,
+             'copy_line': 'copied b5b6 9107', 'copied': KEY}
+    monkeypatch.setattr(msty_key.store, 'ROOT', tmp_path)
+    monkeypatch.setattr(msty_key.store, 'load', lambda: {})
+    monkeypatch.setattr(msty_key.store, 'secret_read', lambda account: {'url': 'http://127.0.0.1:6274/mcp'})
+    monkeypatch.setattr(msty_key.store, 'secret_write', lambda account, value: state.update(saved=(account, value)))
+    monkeypatch.setattr(msty_key, 'clipboard_snapshot', lambda: state['clipboard'])
+    monkeypatch.setattr(msty_key, 'clipboard_text', lambda: state['copied'])
+    monkeypatch.setattr(msty_key, 'restore_clipboard', lambda text: state.update(clipboard=text, restored=text))
+
+    def powershell(script, *args, timeout=90):
+        state['scripts'].append((script, args))
+        return state['copy_line'] if script == 'msty_copy_key.ps1' else 'removed 1'
+    monkeypatch.setattr(msty_key, '_powershell', powershell)
+
+    class Client:
+        def __init__(self, config): state['checked_with'] = config['token']
+        def initialize(self):
+            if not state['server_accepts']: raise RuntimeError('401')
+        def tools(self): return [{'name': 'chat'}]
+        def close(self): pass
+    monkeypatch.setattr(msty_key, 'Client', Client)
+    return state
+
+
+def test_new_key_is_checked_saved_encrypted_and_the_clipboard_put_back(fake):
+    assert msty_key.refresh() == 'refreshed'
+    assert fake['checked_with'] == KEY
+    assert fake['saved'] == ('msty-local-mcp', {'url': 'http://127.0.0.1:6274/mcp', 'token': KEY})
+    assert fake['restored'] == 'owner text'
+    assert ('msty_forget_key.ps1', ('-First', 'b5b6', '-Last', '9107')) in fake['scripts']
+
+
+def test_text_that_is_not_the_masked_key_is_never_saved(fake):
+    fake['copied'] = 'something the owner copied'
+    assert msty_key.refresh() == 'copied_text_is_not_the_key'
+    assert fake['saved'] is None and fake['restored'] == 'owner text'
+
+
+def test_a_key_the_server_rejects_is_not_saved(fake):
+    fake['server_accepts'] = False
+    assert msty_key.refresh() == 'rejected'
+    assert fake['saved'] is None and fake['restored'] == 'owner text'
+
+
+def test_a_failed_copy_step_still_puts_the_clipboard_back(fake):
+    fake['copy_line'] = 'not_found:Auth'
+    assert msty_key.refresh() == 'not_found:Auth'
+    assert fake['saved'] is None and fake['restored'] == 'owner text'
+
+
+def test_an_image_on_the_clipboard_is_never_replaced(fake):
+    fake['clipboard'] = None
+    assert msty_key.refresh() == 'clipboard_holds_other_content'
+    assert fake['scripts'] == [] and 'restored' not in fake
+
+
+def test_owner_can_turn_it_off(fake, monkeypatch):
+    monkeypatch.setattr(msty_key.store, 'load', lambda: {'refresh_msty_key': False})
+    assert msty_key.refresh() == 'disabled'
+    assert fake['scripts'] == []
+
+
+def test_only_text_shaped_like_the_masked_key_counts():
+    assert msty_key.looks_like(KEY, 'b5b6', '9107')
+    assert not msty_key.looks_like('b5b6 with spaces 9107 and more', 'b5b6', '9107')
+    assert not msty_key.looks_like('b5b6short9107'[:10], 'b5b6', '9107')
+
+
+def test_scripts_never_read_or_print_the_key():
+    here = Path(msty_key.__file__).parent
+    copy = (here / 'msty_copy_key.ps1').read_text(encoding='utf-8')
+    forget = (here / 'msty_forget_key.ps1').read_text(encoding='utf-8')
+    # The copy script presses Msty Go's own button; only the relay reads the clipboard, in memory.
+    assert 'Clipboard' not in copy and 'ValuePattern' not in copy and "'Auth'" in copy
+    assert '"copied $($ends[0]) $($ends[1])"' in copy
+    # The history clean-up prints only a count.
+    assert 'DeleteItemFromHistory' in forget and '"removed $removed"' in forget
+    assert 'Write-Host' not in forget and '$text"' not in forget

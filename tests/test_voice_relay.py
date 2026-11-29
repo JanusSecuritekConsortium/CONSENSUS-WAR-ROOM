@@ -8,6 +8,8 @@ from integrations.msty.personal import voice_relay as relay
 def isolated(tmp_path,monkeypatch):
     monkeypatch.setattr(relay.store,'ROOT',tmp_path)
     monkeypatch.setattr(relay,'launch_token_form',lambda:pytest.fail('tests never open the real token form'))
+    # Tests never drive Msty Go or the real clipboard.
+    monkeypatch.setattr(relay.msty_key,'refresh',lambda:'disabled')
 
 
 def update(uid=100, sender=42):
@@ -163,6 +165,41 @@ def test_receiver_polls_choices_while_agent_waits(isolated,monkeypatch):
     health=json.loads((relay.store.ROOT/'voice-relay-health.json').read_text(encoding='utf-8'))
     assert health['telegram_receiver'] is True and health['msty_ready'] is False
     assert health['msty_failure']=='unreachable' and health['msty_checked_at']
+
+
+def test_rejected_key_is_fetched_and_checked_again_before_any_form_or_alert(isolated,monkeypatch):
+    from contextlib import nullcontext
+    configs=iter([{'telegram_voice_relay_enabled':True}]*2+[{'telegram_voice_relay_enabled':False}])
+    monkeypatch.setattr(relay.store,'load',lambda:next(configs))
+    monkeypatch.setattr(relay,'single_instance',nullcontext)
+    monkeypatch.setattr(relay,'enabled',lambda:True)
+    monkeypatch.setattr(relay,'telegram_route',lambda:{'chat_id':'42'})
+    keys=iter(['old','new'])
+    class Client:
+        def __init__(self):self.key=next(keys)
+        def initialize(self):
+            if self.key=='old':raise RuntimeError('401')
+        def close(self):pass
+    monkeypatch.setattr(relay,'Client',Client)
+    monkeypatch.setattr(relay,'msty_failure',lambda error:'unauthorized')
+    fetched=[];monkeypatch.setattr(relay.msty_key,'refresh',lambda:fetched.append(1) or 'refreshed')
+    forms=[];monkeypatch.setattr(relay,'token_form',lambda ready,reason:forms.append(reason))
+    alerts=[];monkeypatch.setattr(relay,'msty_alert',lambda route,ready,failures,reason:alerts.append(reason))
+    monkeypatch.setattr(relay,'api',lambda route,method,data:[])
+    monkeypatch.setattr(relay.time,'sleep',lambda seconds:None)
+    relay.run()
+    assert fetched==[1]
+    assert 'unauthorized' not in forms and 'unauthorized' not in alerts
+    health=json.loads((relay.store.ROOT/'voice-relay-health.json').read_text(encoding='utf-8'))
+    assert health['msty_ready'] is True and health['msty_failure'] is None
+
+
+def test_key_fetch_only_for_a_rejected_key_and_not_continuously():
+    assert relay.should_refresh('unauthorized',None)
+    assert not relay.should_refresh('unauthorized',10)
+    assert relay.should_refresh('unauthorized',relay.MSTY_REFRESH_EVERY)
+    assert not relay.should_refresh('unreachable',None)
+    assert not relay.should_refresh(None,None)
 
 
 def test_receiver_checks_msty_at_once_right_after_boot(isolated,monkeypatch):

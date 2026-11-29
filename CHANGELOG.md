@@ -1,5 +1,20 @@
 # Changelog
 
+## 9.24.0 - AURELIUS fetches Msty Go's new key by itself (2026-11-29)
+
+Asked by the owner on 2026-11-29: if the key changes, "save it somewhere else so you can reach permanently".
+
+### Added
+- Msty Go sometimes makes a new key for its built-in server, as it did after this morning's restart, and
+  keeps it nowhere readable on disk. Until now the owner then had to paste it into AURELIUS's form. Now,
+  when the awake server rejects the saved key, AURELIUS's Telegram relay presses Msty Go's own copy button
+  next to the masked key. It reads the key from the clipboard in memory and checks that it matches the two
+  ends Msty Go shows and that the server accepts it. Then it saves the key encrypted (Windows DPAPI, as the
+  form does), puts the clipboard text back and removes the key from Windows clipboard history. It tries at
+  most every five minutes and leaves an image or files on the clipboard alone. The key is never printed,
+  logged or sent anywhere. If the fetch fails, the form opens as before. `refresh_msty_key: false` in the
+  local account store turns it off.
+
 ## 9.23.3 - AURELIUS wakes Msty Go again after it was renamed (2026-11-29)
 
 ### Fixed
