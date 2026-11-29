@@ -206,10 +206,29 @@ class MonolithSpeaker:
             message = ("Voices wait until the vote ends: the voters need the memory." if busy else str(error)[:300])
             self._status(job, UNAVAILABLE if busy or isinstance(error, SpeechUnavailable) else FAILED, message)
             log_event("monolith_voice_failed", {"agent": agent, "error_type": type(error).__name__}, level="WARNING")
+            player.join(timeout=30)
         finally:
             with self._guard:
                 if self._job is job:
                     self._job = None
+                # A newer answer by the same monolith uses the same folder: leave its files to that answer.
+                # Held under the guard, so no new answer can start writing while these files are removed.
+                if not (self._job and self._job["agent"] == agent):
+                    self._forget_spoken(self.work_dir / agent)
+
+    @staticmethod
+    def _forget_spoken(folder: Path) -> None:
+        """Remove the answer's text (jobs.json) and its sound files once it has been played or stopped, so a
+        spoken answer is not kept on disk (Codex review 2026-11-29). The render logs stay for troubleshooting."""
+        try:
+            leftovers = [folder / "jobs.json", *folder.glob("part-*.wav")]
+        except OSError:
+            return
+        for path in leftovers:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     def _player(self, job: dict, ready: "queue.Queue[Optional[Path]]") -> None:
         played = 0

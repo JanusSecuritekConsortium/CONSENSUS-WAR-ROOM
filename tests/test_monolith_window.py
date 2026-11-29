@@ -142,3 +142,74 @@ def test_a_new_vote_stops_any_reading_from_the_last_one(window):
     gui.submit_proposal_for_gui(state, "Should the archive move to the new drive?")  # a simulated (mock) vote
     assert state.monolith_speaker.stopped == 1
     assert "old-card" not in state.monolith_voice_status
+
+
+class VoiceHoldingTheLock(StubSpeaker):
+    """A monolith's voice being made: it holds the vote lock until stop() (if it lets go at all)."""
+
+    def __init__(self, lets_go=True):
+        import threading
+        from core import vote_lock
+        super().__init__()
+        self.lets_go, self.held, self.release = lets_go, threading.Event(), threading.Event()
+
+        def voice():
+            with vote_lock.hold("BELLATOR's voice"):
+                self.held.set()
+                self.release.wait(10)
+        self.thread = threading.Thread(target=voice, daemon=True)
+        self.thread.start()
+        assert self.held.wait(5)
+
+    def stop(self):
+        super().stop()
+        if self.lets_go:
+            self.release.set()
+
+    def finish(self):
+        self.release.set()
+        self.thread.join(5)
+
+
+def test_a_desktop_vote_stops_a_voice_that_holds_the_lock_and_then_starts(window, monkeypatch):
+    """Codex review 2026-11-29: the vote used to be refused before it could stop the voice."""
+    page, state = window
+    state.config = replace(state.config, backend="msty-local")
+    state.monolith_speaker = voice = VoiceHoldingTheLock()
+    ran = []
+    monkeypatch.setattr(gui, "_run_window_vote", lambda state, proposal, *rest: ran.append(voice.stopped) or "result")
+    try:
+        assert gui.submit_proposal_live_for_gui(state, "Move the archive?") == "result"
+        assert ran == [1]  # the voice was stopped before the vote ran
+    finally:
+        voice.finish()
+
+
+def test_a_lock_that_stays_held_still_refuses_the_vote_after_the_wait(window, monkeypatch):
+    from core.vote_lock import VoteBusy
+    page, state = window
+    state.config = replace(state.config, backend="msty-local")
+    state.monolith_speaker = voice = VoiceHoldingTheLock(lets_go=False)
+    monkeypatch.setattr(gui, "VOICE_STOP_WAIT_SECONDS", 0.5)
+    monkeypatch.setattr(gui, "_run_window_vote", lambda *args: pytest.fail("the vote must not run"))
+    try:
+        with pytest.raises(VoteBusy):
+            gui.submit_proposal_live_for_gui(state, "Move the archive?")
+        assert voice.stopped == 1
+    finally:
+        voice.finish()
+
+
+def test_a_talk_message_over_the_limit_is_refused_not_cut(window, monkeypatch):
+    """Codex review 2026-11-29: a long message was cut silently, maybe losing its key condition."""
+    from core.monolith_chat import MESSAGE_CHARS
+    page, state = window
+    state.config = replace(state.config, backend="msty-local")
+    monkeypatch.setattr(gui, "MstyRuntime", lambda config: pytest.fail("no conversation call may be made"))
+    button(page, "TALK TO A MONOLITH").on_click(None)
+    draft = "x" * (MESSAGE_CHARS + 1)
+    state.talk_draft = draft
+    button(page, "SEND").on_click(None)
+    assert not page.jobs and not state.talk_busy
+    assert str(MESSAGE_CHARS) in state.talk_message and str(MESSAGE_CHARS + 1) in state.talk_message
+    assert state.talk_draft == draft and not state.talk_conversations

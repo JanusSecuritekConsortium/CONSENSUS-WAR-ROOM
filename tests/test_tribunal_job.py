@@ -289,5 +289,21 @@ class TribunalJobTest(unittest.TestCase):
         self.assertEqual(job.answer(ticket, "Yes", jobs_dir=self.jobs)["status"], "answered")
 
 
+    def test_a_worker_never_unloads_the_models_of_a_vote_that_holds_the_voters(self):
+        """Codex review 2026-11-29: another vote took the lock after this ticket was admitted."""
+        from unittest import mock
+        from core import vote_lock
+        ticket = self.start()["ticket"]
+        freed = []
+
+        def busy(query, **_):
+            raise vote_lock.VoteBusy("A vote started from the desktop window is already running")
+        with vote_lock.hold("test"),                 mock.patch.object(job, "_free_local_ai", lambda: freed.append("free") or []),                 mock.patch.object(job, "_deliberate", busy):
+            record = job.run(ticket, jobs_dir=self.jobs)
+        self.assertEqual(freed, [])
+        self.assertEqual(record["status"], "failed")
+        self.assertEqual(record["free_models_skipped"], "another vote holds the voters")
+
+
 if __name__ == "__main__":
     unittest.main()

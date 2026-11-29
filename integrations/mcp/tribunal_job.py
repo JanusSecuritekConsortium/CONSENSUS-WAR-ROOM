@@ -589,10 +589,16 @@ def run(ticket: str, *, jobs_dir: Path = JOBS_DIR, deliberate: Optional[Callable
     try:
         guest = bool(record.get("guest"))
         if deliberate is None and not guest:
-            try:  # a 9B assistant model on the GPU pushes the 18 GB voter models into the page file
-                record["freed_models"] = _free_local_ai()
-            except Exception as error:  # deliberate anyway, but leave a trace of why memory was not freed
-                record["free_models_error"] = type(error).__name__
+            from core import vote_lock
+            if vote_lock.holder() is not None:
+                # Another vote took the voters after this one was admitted: unloading now would throw away
+                # that vote's loaded model (Codex review 2026-11-29). This run then fails as busy, as before.
+                record["free_models_skipped"] = "another vote holds the voters"
+            else:
+                try:  # a 9B assistant model on the GPU pushes the 18 GB voter models into the page file
+                    record["freed_models"] = _free_local_ai()
+                except Exception as error:  # deliberate anyway, but leave a trace of why memory was not freed
+                    record["free_models_error"] = type(error).__name__
         from core.history import result_to_dict
         if record.get("submitted_by"):
             # This worker runs one deliberation; its decision record carries who asked for it.

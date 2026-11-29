@@ -230,3 +230,49 @@ def test_no_room_on_the_graphics_card_uses_the_processor_and_says_so(tmp_path, m
     assert FakeProcess.devices == ["cuda", "cpu"]
     assert [path.name for path in paths] == ["part-00.wav", "part-01.wav"]
     assert notes and "processor" in notes[0]
+
+
+def writing_maker(voice, parts, folder, cancel, progress):
+    (folder / "jobs.json").write_text('[{"text": "a private answer"}]', encoding="utf-8")
+    (folder / "render-cuda.log").write_text("log", encoding="utf-8")
+    for index, _ in enumerate(parts):
+        path = folder / f"part-{index:02d}.wav"
+        path.write_bytes(b"RIFF")
+        yield path
+
+
+def wait_until(check, seconds=5.0):
+    deadline = threading.Event()
+    for _ in range(int(seconds / 0.05)):
+        if check():
+            return True
+        deadline.wait(0.05)
+    return check()
+
+
+def test_a_spoken_answer_leaves_no_text_or_sound_files_behind(tmp_path):
+    """Codex review 2026-11-29: the answer's text and sound files are removed once it has played."""
+    recorder = Recorder()
+    voice = speaker(tmp_path, recorder, chatterbox=writing_maker)
+    voice.speak("card-1", AETERNUM, "One sentence. Another sentence.")
+    assert recorder.done.wait(5) and recorder.played
+    folder = tmp_path / AETERNUM
+    assert wait_until(lambda: not (folder / "jobs.json").exists() and not list(folder.glob("part-*.wav")))
+    assert (folder / "render-cuda.log").exists()  # logs stay for troubleshooting
+
+
+def test_a_stopped_answer_leaves_no_text_or_sound_files_behind(tmp_path):
+    recorder, started = Recorder(), threading.Event()
+
+    def player(path, cancel):
+        started.set()
+        cancel.wait(5)
+
+    voice = mv.MonolithSpeaker(recorder.on_status, work_dir=tmp_path, lock=free_lock,
+                               chatterbox=writing_maker, glados=maker([]), player=player)
+    voice.speak("card-1", RATIONALIS, "First sentence. Second sentence.")
+    assert started.wait(5)
+    folder = tmp_path / RATIONALIS
+    assert (folder / "jobs.json").exists()
+    voice.stop()
+    assert wait_until(lambda: not (folder / "jobs.json").exists() and not list(folder.glob("part-*.wav")))

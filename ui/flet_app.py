@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
+from contextlib import ExitStack
 from typing import Any, Callable, Dict, List, Literal, Optional
 
 import flet as ft
@@ -700,6 +701,10 @@ def _animate_confidence(
         time.sleep(delay)
 
 
+VOICE_STOP_WAIT_SECONDS = 10.0
+VOICE_STOP_POLL_SECONDS = 0.25
+
+
 def submit_proposal_live_for_gui(
     state: GuiState,
     proposal: str,
@@ -712,7 +717,22 @@ def submit_proposal_live_for_gui(
     vote_lock.VoteBusy at once if another vote is running. Simulated votes take no lock."""
     if state.config.backend == "mock":
         return _run_window_vote(state, proposal, on_update, skip_animations, ask_owner)
-    with vote_lock.hold("the desktop window"):
+    # A monolith's voice holds the same lock while it is made, so stop it first and give the lock a few
+    # seconds to come free; otherwise the vote would be refused before it could end the voice (Codex review
+    # 2026-11-29). Without a voice to stop, another vote's lock is refused at once, as before.
+    speaker = getattr(state, "monolith_speaker", None)
+    if speaker is not None:
+        speaker.stop()
+    deadline = time.monotonic() + VOICE_STOP_WAIT_SECONDS
+    with ExitStack() as stack:
+        while True:
+            try:
+                stack.enter_context(vote_lock.hold("the desktop window"))
+                break
+            except vote_lock.VoteBusy:
+                if speaker is None or time.monotonic() >= deadline:
+                    raise
+                time.sleep(VOICE_STOP_POLL_SECONDS)
         return _run_window_vote(state, proposal, on_update, skip_animations, ask_owner)
 
 
@@ -3010,11 +3030,17 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
             _render_page(page, state)
 
     def send_talk(_=None) -> None:
-        from core.monolith_chat import MonolithConversation, thinking_message
+        from core.monolith_chat import MESSAGE_CHARS, MonolithConversation, thinking_message
         from core.vote_lock import VoteBusy
         from ui.components.monolith_talk import talk_key
         text = state.talk_draft.strip()
         if not text or state.talk_busy:
+            return
+        if len(text) > MESSAGE_CHARS:
+            # Never cut the message silently: its end may hold the key condition (Codex review 2026-11-29).
+            state.talk_message = (f"Your message is {len(text)} characters; the limit is {MESSAGE_CHARS}. "
+                                  "Shorten it and send again.")
+            _render_page(page, state)
             return
         agent_id = state.talk_agent
         if state.config.backend == "mock":

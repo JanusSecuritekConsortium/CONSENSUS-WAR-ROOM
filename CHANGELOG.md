@@ -1,5 +1,24 @@
 # Changelog
 
+## 10.1.3 - A vote can end a voice, and three smaller fixes (2026-11-30)
+
+The four minor fixes from the Codex review of 29 Nov, released by the night run. Nothing changes how votes are
+decided.
+
+### Fixed
+- **A desktop vote can end a monolith's voice.** While a voice is being made it holds the vote lock, so a vote
+  started in the window was refused at once and never reached the line that stops the voice. The window now stops
+  the voice first and waits up to ten seconds for the lock to come free; if it stays held, the vote is refused as
+  before.
+- **Spoken answers no longer stay on disk.** Each spoken answer's text and sound files are removed once it has
+  played or been stopped. The render logs stay.
+- **A background vote never unloads another vote's model.** If a desktop or command-line vote took the voters
+  after a phone, MCP or web vote was admitted, the background worker no longer frees Local AI's models (it would
+  throw away that vote's loaded model); it notes why and then fails as busy, as before.
+- **A talk message over the limit is refused, not cut.** A message longer than 4000 characters used to be cut
+  without a word, maybe losing its key condition. The talk window now says how long it is and what the limit is,
+  and keeps the draft so it can be shortened.
+
 ## 10.1.2 - The talk window says when memory is short (2026-11-29)
 
 At the owner's request ("Yes, add it"). Nothing changes how votes are decided.
