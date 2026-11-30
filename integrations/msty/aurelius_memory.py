@@ -22,6 +22,48 @@ PACK_TITLE = 'Aurelius — Shared Memory (Telegram + Mobile)'
 SECRET = re.compile(r'-----BEGIN .*PRIVATE KEY|\b(?:password|passwd|api[_ -]?key|bot[_ -]?token|access[_ -]?token|secret)\s*[:=]\s*\S+|\b\d{8,12}:[A-Za-z0-9_-]{30,}\b', re.I)
 
 
+# Private categories (10.4.0, owner 30 Nov 2026): health and financial facts are read only by Aurelius, which runs on
+# this PC. Claude and Codex run on their makers' servers, so they see such facts only through
+# recall(..., include_private=True), which the owner must authorise first. A private fact's key starts with its
+# category ("health.medication"), which Msty's own format keeps. Anything that looks like health or money is
+# marked private even when nobody says so.
+PRIVATE_CATEGORIES = ('health', 'financial')
+HEALTH_WORDS = re.compile(
+    r'\b(?:health|medic\w*|medicin\w*|pills?|tablets?|dos(?:e|es|age)|\d+\s?mg|prescri\w*|doctors?|physicians?|'
+    r'gp|hospital\w*|clinic\w*|diagnos\w*|symptoms?|allerg\w*|illness\w*|disease\w*|therap\w*|surger\w*|'
+    r'blood|vaccin\w*|injur\w*|mental|anxiety|depress\w*|insomnia|salud|sanidad|médic\w*|enfermedad\w*|'
+    r'alergi\w*|dolor\w*|tratamiento\w*|pastillas?|recetas?|salut|metges?|malalti\w*)\b', re.I)
+FINANCIAL_WORDS = re.compile(
+    r'(?:€|\$|£)|\b(?:banks?|banco|banc|bank account|accounts?|cuentas?|comptes?|iban|salar\w*|sueldo|income|'
+    r'ingresos?|debts?|deudas?|loans?|pr[eé]stamos?|mortgage|hipotecas?|invest\w*|inversi\w*|stocks?|shares|'
+    r'crypto\w*|bitcoin|tax(?:es)?|impuestos?|hacienda|refunds?|reembolsos?|prices?|precios?|costs?|'
+    r'presupuestos?|budget\w*|euros?|payments?|pagos?|invoices?|facturas?|insurance|seguros?|pension\w*|'
+    r'pensi[oó]n|money|dinero|diners|financ\w*|savings|ahorros?|eddies)\b', re.I)
+OBSIDIAN_PAGE = ('10 Personal', 'Shared Memory.md')
+# Health and money facts get their own page in a Private folder (owner, 30 Nov 2026): kept up to date like the
+# other page, but Claude is blocked from opening that folder and Codex is told not to, unless the owner says yes.
+PRIVATE_OBSIDIAN_PAGE = ('10 Personal', 'Private', 'Health and Money.md')
+
+
+def category_of(key: str) -> str | None:
+    """'health' or 'financial' for a private fact's key, else None."""
+    head, dot, _ = str(key).partition('.')
+    return head if dot and head in PRIVATE_CATEGORIES else None
+
+
+def detect_category(key: str, value: str | None) -> str | None:
+    text = f"{key} {value or ''}".replace('_', ' ')
+    if HEALTH_WORDS.search(text):
+        return 'health'
+    if FINANCIAL_WORDS.search(text):
+        return 'financial'
+    return None
+
+
+def _plain_key(key: str) -> str:
+    return key.partition('.')[2] if category_of(key) else key
+
+
 def database_path() -> Path:
     return Path(os.path.expandvars(r'%APPDATA%\Msty Go\msty-go.db'))
 
@@ -53,7 +95,10 @@ def _load(db: sqlite3.Connection) -> tuple[dict, int]:
     return state, row[2]
 
 
-def recall(query: str = '', *, db_path: Path | None = None) -> dict:
+def recall(query: str = '', *, include_private: bool = True, only_private: bool = False,
+           db_path: Path | None = None) -> dict:
+    """Current facts matching the query. include_private=False hides health and financial facts and only says how
+    many matched (Claude and Codex, 10.4.0); only_private=True returns just those (after the owner's authorisation)."""
     if not isinstance(query, str) or len(query) > 200:
         raise ValueError('Recall query must be short text')
     with closing(sqlite3.connect((db_path or database_path()).resolve().as_uri()+'?mode=ro', uri=True, timeout=10)) as db:
@@ -61,8 +106,18 @@ def recall(query: str = '', *, db_path: Path | None = None) -> dict:
     words = re.findall(r'[^\W_]+', query.casefold())
     facts = [fact for fact in state['facts'] if fact.get('status', 'current') == 'current']
     if words:
-        facts = [fact for fact in facts if all(word in (str(fact.get('key','')).replace('_',' ')+' '+str(fact.get('value',''))).casefold() for word in words)]
+        facts = [fact for fact in facts if all(word in (str(fact.get('key','')).replace('_',' ').replace('.',' ')+' '+str(fact.get('value',''))).casefold() for word in words)]
+    private = [fact for fact in facts if category_of(fact.get('key', ''))]
+    if only_private:
+        facts = private
+    elif not include_private:
+        facts = [fact for fact in facts if not category_of(fact.get('key', ''))]
     result = {'pack_id': PACK_ID, 'revision': revision, 'found': bool(facts), 'facts': facts[:30], 'truncated': len(facts)>30}
+    if not include_private and not only_private and private:
+        result['private_hidden'] = len(private)
+        result['private_note'] = (f'{len(private)} private (health or financial) fact(s) match but are hidden: only Aurelius '
+                                  'reads them. Use aurelius_memory_recall_private only after the owner has said yes in '
+                                  'this conversation.')
     if re.search(r'\b(?:briefing|briefings|agenda)\b', query, re.I):
         from .personal.publication import recall as briefing_recall
         result['briefing_snapshot'] = briefing_recall()
@@ -83,9 +138,18 @@ def _index(db: sqlite3.Connection, revision_id: str, state: dict, stamp: str) ->
 ORIGINS = ('telegram', 'mobile', 'desktop', 'claude', 'codex')
 
 
-def remember(key: str, value: str, origin: str = 'desktop', *, learned: bool = False, db_path: Path | None = None) -> dict:
-    """learned=True marks a fact Aurelius picked up from a chat by itself (memory_learning), not one the user asked to save."""
-    return _write(key, validate_value(value), origin, False, db_path, learned)
+def remember(key: str, value: str, origin: str = 'desktop', *, learned: bool = False, private: str | None = None,
+             db_path: Path | None = None) -> dict:
+    """learned=True marks a fact Aurelius picked up from a chat by itself (memory_learning), not one the user asked to save.
+    private ('health' or 'financial') marks a private fact; one that looks like health or money is marked anyway."""
+    if private is not None and private not in PRIVATE_CATEGORIES:
+        raise ValueError('Private must be health or financial')
+    value = validate_value(value)
+    plain = normalize_key(key)
+    category = category_of(plain) or private or detect_category(plain, value)
+    if category and not category_of(plain):
+        plain = f'{category}.{plain}'
+    return _write(plain, value, origin, False, db_path, learned)
 
 
 def forget(key: str, origin: str = 'desktop', *, db_path: Path | None = None) -> dict:
@@ -109,17 +173,32 @@ def _write(key: str, value: str | None, origin: str, deleting: bool, db_path: Pa
             db.execute('BEGIN IMMEDIATE')
             state, revision = _load(db)
             facts = state['facts']
-            matching = next((f for f in facts if f.get('key')==key), None)
+            # The same fact under its private or its plain key: a fact stays private once marked, and a plain fact
+            # that is now recognised as private moves under its private key.
+            plain = _plain_key(key)
+            aliases = {plain} | {f'{category}.{plain}' for category in PRIVATE_CATEGORIES}
+            matching = next((f for f in facts if f.get('key')==key), None) or next((f for f in facts if f.get('key') in aliases), None)
+            if matching and not deleting and category_of(matching.get('key','')) and not category_of(key):
+                key = matching['key']
+            if deleting and matching:
+                key = matching['key']
             if deleting and not matching:
                 return {'pack_id':PACK_ID,'revision':revision,'forgotten':False,'key':key,'reason':'not found'}
-            if not deleting and matching and matching.get('value')==value and matching.get('status','current')=='current':
+            if not deleting and matching and matching.get('key')==key and matching.get('value')==value and matching.get('status','current')=='current':
                 return {'pack_id':PACK_ID,'revision':revision,'saved':True,'key':key,'value':value,'unchanged':True}
             if not deleting and not matching and len(facts)>=200:
                 raise ValueError('Shared memory is full; review it before adding more facts')
             if deleting:
                 state['facts'] = [f for f in facts if f.get('key')!=key]
             else:
-                fact = {'id':matching.get('id') if matching else str(uuid4()),'key':key,'value':value,'status':'current','note':('Learned from a '+origin+' chat at ' if learned else 'User-confirmed via '+origin+' at ')+stamp}
+                # Only moving a fact to its private key (same value) keeps its original note: who said it, and when.
+                moved_only = bool(matching) and matching.get('key') != key and matching.get('value') == value and matching.get('note')
+                if matching and matching.get('key') != key:
+                    facts.remove(matching)
+                    matching = {**matching, 'key': key}
+                    facts.append(matching)
+                note = matching['note'] if moved_only else ('Learned from a '+origin+' chat at ' if learned else 'User-confirmed via '+origin+' at ')+stamp
+                fact = {'id':matching.get('id') if matching else str(uuid4()),'key':key,'value':value,'status':'current','note':note}
                 if matching:
                     facts[facts.index(matching)] = fact
                 else:
@@ -137,12 +216,114 @@ def _write(key: str, value: str | None, origin: str, deleting: bool, db_path: Pa
         saved = any(f.get('key')==key and f.get('value')==value for f in committed['facts'])
         if (not deleting and not saved) or (deleting and any(f.get('key')==key for f in committed['facts'])):
             raise ValueError('Memory verification failed; do not claim a successful save')
-    return {'pack_id':PACK_ID,'revision':committed_revision,'key':key,('forgotten' if deleting else 'saved'):True, **({} if deleting else {'value':value})}
+    if db_path is None:
+        write_obsidian_page(committed, committed_revision)
+    return {'pack_id':PACK_ID,'revision':committed_revision,'key':key,('forgotten' if deleting else 'saved'):True,
+            **({} if deleting else {'value':value}), **({'private': category_of(key)} if category_of(key) else {})}
+
+
+def vault_root() -> Path:
+    configured = os.environ.get('CONSENSUS_SECOND_BRAIN')
+    if configured:
+        return Path(configured)
+    from core.paths import on_portable_drive
+    return on_portable_drive('Obsidian', 'CONSENSUS_SYSTEM')
+
+
+def _cell(text: str) -> str:
+    return ' '.join(str(text).split()).replace('|', '\\|')
+
+
+def _fact_rows(facts: list) -> list[str]:
+    rows = []
+    for fact in sorted(facts, key=lambda f: str(f.get('key', ''))):
+        note = str(fact.get('note', ''))
+        how = re.sub(r'\s+at\s+(\d{4}-\d{2}-\d{2}).*$', r', \1',
+                     note.replace('User-confirmed via ', 'told via ').replace('Learned from a ', 'learned from a '))
+        rows.append(f"| {_cell(_plain_key(str(fact.get('key', ''))).replace('_', ' '))} | {_cell(fact.get('value', ''))} | {_cell(how)} |")
+    return rows or ['| (nothing yet) | | |']
+
+
+def obsidian_page(state: dict, revision: int) -> str:
+    """The Obsidian view of the shared memory (10.4.0): every current fact except private ones."""
+    facts = [f for f in state.get('facts', []) if f.get('status', 'current') == 'current']
+    shown = [f for f in facts if not category_of(f.get('key', ''))]
+    hidden = len(facts) - len(shown)
+    lines = ['# Shared memory', '',
+             "Written automatically from AURELIUS's shared memory, which AURELIUS (Telegram and phone), Claude and Codex all "
+             'use. Do not edit it here: tell any of them instead ("remember that...", "forget..."). Changes made on this '
+             'page are overwritten.', '',
+             f"Updated {datetime.now().strftime('%Y-%m-%d %H:%M')} (memory revision {revision}).", '',
+             '| What | Detail | How it was saved |', '| --- | --- | --- |', *_fact_rows(shown), '',
+             f'**Health and money: {hidden} private fact(s)** are on the private page (Private/Health and Money). '
+             'AURELIUS reads them; Claude and Codex open it only when you say yes.', '']
+    return '\n'.join(lines)
+
+
+def private_obsidian_page(state: dict, revision: int) -> str:
+    """The private page: health and financial facts only. Claude and Codex must not open it without the owner's yes."""
+    facts = [f for f in state.get('facts', []) if f.get('status', 'current') == 'current']
+    lines = ['# Health and money (private)', '',
+             "**Private.** Claude and Codex must not open this page unless the owner says yes in that conversation. "
+             'AURELIUS reads these facts on this PC. Any of the three may update them when the owner mentions a health '
+             'or money matter, without reading this page.', '',
+             "Written automatically from AURELIUS's shared memory. Do not edit it here: tell AURELIUS, Claude or Codex "
+             'instead. Changes made on this page are overwritten.', '',
+             f"Updated {datetime.now().strftime('%Y-%m-%d %H:%M')} (memory revision {revision}).", '']
+    for category, title in (('health', 'Health'), ('financial', 'Money')):
+        lines += [f'## {title}', '', '| What | Detail | How it was saved |', '| --- | --- | --- |',
+                  *_fact_rows([f for f in facts if category_of(f.get('key', '')) == category]), '']
+    return '\n'.join(lines)
+
+
+def _replace_file(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + '.tmp')
+    temporary.write_text(text, encoding='utf-8')
+    os.replace(temporary, path)
+
+
+def write_obsidian_page(state: dict, revision: int, vault: Path | None = None) -> Path | None:
+    """Refresh both Obsidian pages after a save. Best effort: a missing vault never fails a save."""
+    try:
+        root = vault or vault_root()
+        if not root.is_dir():
+            return None
+        page = root.joinpath(*OBSIDIAN_PAGE)
+        _replace_file(page, obsidian_page(state, revision))
+        _replace_file(root.joinpath(*PRIVATE_OBSIDIAN_PAGE), private_obsidian_page(state, revision))
+        return page
+    except OSError:
+        return None
+
+
+def mark_private_facts(*, db_path: Path | None = None) -> dict:
+    """Move existing facts that look like health or money under their private key. Reports counts only."""
+    path = db_path or database_path()
+    with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro', uri=True, timeout=10)) as db:
+        state, _ = _load(db)
+    moved = {'health': 0, 'financial': 0}
+    for fact in list(state['facts']):
+        key = str(fact.get('key', ''))
+        if fact.get('status', 'current') != 'current' or category_of(key):
+            continue
+        category = detect_category(key, fact.get('value'))
+        if category:
+            remember(key, str(fact.get('value', '')), 'desktop', private=category, db_path=db_path,
+                     learned=str(fact.get('note', '')).startswith('Learned'))
+            moved[category] += 1
+    with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro', uri=True, timeout=10)) as db:
+        state, revision = _load(db)
+    total = sum(1 for f in state['facts'] if f.get('status', 'current') == 'current')
+    private = sum(1 for f in state['facts'] if f.get('status', 'current') == 'current' and category_of(f.get('key', '')))
+    if db_path is None:
+        write_obsidian_page(state, revision)
+    return {'marked_now': moved, 'private_total': private, 'facts_total': total, 'revision': revision}
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description='Aurelius shared native Memory Bank helper')
-    parser.add_argument('action',choices=('recall','remember','forget'))
+    parser.add_argument('action',choices=('recall','remember','forget','mark-private','obsidian'))
     parser.add_argument('--query',default='')
     parser.add_argument('--key')
     parser.add_argument('--value')
@@ -150,7 +331,13 @@ def main() -> int:
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding='utf-8')
     try:
-        if args.action=='recall':
+        if args.action=='mark-private':
+            result = mark_private_facts()
+        elif args.action=='obsidian':
+            with closing(sqlite3.connect(database_path().resolve().as_uri()+'?mode=ro', uri=True, timeout=10)) as db:
+                state, revision = _load(db)
+            result = {'page': str(write_obsidian_page(state, revision)), 'revision': revision}
+        elif args.action=='recall':
             result = recall(args.query)
         elif args.action=='remember':
             result = remember(args.key,args.value,args.origin)

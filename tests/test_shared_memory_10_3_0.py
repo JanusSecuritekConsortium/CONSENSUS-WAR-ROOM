@@ -44,7 +44,7 @@ def test_saves_are_labelled_with_the_assistant_that_made_them(monkeypatch):
     seen = []
 
     class Memory:
-        def remember(self, key, value, origin):
+        def remember(self, key, value, origin, private=None):
             seen.append(("remember", key, origin))
             return {"saved": True}
 

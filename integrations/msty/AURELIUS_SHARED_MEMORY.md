@@ -44,6 +44,19 @@ owner states, to look facts up before answering personal questions, and never to
 Codex run on Anthropic's and OpenAI's servers, so a fact they read is sent there; the owner accepted that.
 To disconnect: `claude mcp remove aurelius-memory -s user` and `codex mcp remove aurelius_memory`.
 
+## Private facts and Obsidian (10.4.0)
+
+Health and financial facts are private: their key starts with `health.` or `financial.`, and anything that looks
+like health or money is marked so even when nobody says it. Aurelius reads them as before. Claude's and Codex's
+ordinary look-up hides them and says only how many matched; `aurelius_memory_recall_private` returns them and may be
+used only after the owner says yes (Claude's settings ask the owner before every call; for Codex it is an
+instruction). Saving a private fact needs no permission.
+
+The memory is also readable in Obsidian. Every save rewrites two pages in the vault: `10 Personal/Shared Memory.md`
+with the ordinary facts, and `10 Personal/Private/Health and Money.md` with the private ones. Do not edit them by
+hand; tell Aurelius, Claude or Codex instead. `python -m integrations.msty.aurelius_memory obsidian` rewrites both,
+and `... mark-private` marks existing facts (it reports counts only).
+
 ## Learning on its own (9.15.0)
 
 Every night at 23:15 the Windows task `\CONSENSUS\Aurelius memory learning` runs
@@ -52,7 +65,8 @@ messages to both Aurelius agents (Telegram and mobile) from the local Msty Go
 database, asks the local model for lasting facts (preferences, people, places,
 ongoing matters, plans, decisions) and saves them to this same pack without an
 approval step. Forwarded content, tool prompts and short replies are skipped;
-passwords, codes, account numbers and medical details are refused.
+passwords, codes, account and card numbers are refused. Since 10.4.0 health and money matters are kept, as
+private facts.
 
 Learned facts carry the note "Learned from a telegram chat"; facts the user
 asked to keep still say "User-confirmed". After a run that learned something,

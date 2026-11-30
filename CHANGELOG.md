@@ -1,5 +1,35 @@
 # Changelog
 
+## 10.4.0 - Private health and money facts, and the shared memory in Obsidian (2026-11-30)
+
+The owner's follow-up to 10.3.0: health and financial facts readable only by Aurelius, and by Claude or GPT only
+with the owner's yes; and the shared memory readable in Obsidian, so it is not kept in two places. Nothing changes
+how votes are decided.
+
+### Added
+- **Private facts.** A health or financial fact is saved under a key starting with its category
+  (`health.medication`, `financial.rent`), which Msty's own format keeps. `remember(private=...)` marks one, and a
+  fact that looks like health or money (English, Spanish and Catalan words, amounts in euros or dollars) is marked
+  anyway. A fact keeps its private mark when corrected, a plain fact that turns out to be private moves, and
+  forgetting by the plain key works. `mark_private_facts` (`python -m integrations.msty.aurelius_memory
+  mark-private`) marks existing facts and reports counts only.
+- **Hidden from Claude and Codex.** Their ordinary look-up (memory-only server with `--origin claude|codex`) hides
+  private facts and only says how many matched; the new tool `aurelius_memory_recall_private` returns them, to be
+  used only after the owner says yes (Claude's settings ask the owner before every call). Aurelius's own look-up
+  still returns everything: it runs on this PC.
+- **The shared memory in Obsidian.** Every save rewrites `10 Personal/Shared Memory.md` (ordinary facts) and
+  `10 Personal/Private/Health and Money.md` (private facts) in the vault, so the memory is readable there and never
+  written twice. `python -m integrations.msty.aurelius_memory obsidian` rewrites them by hand.
+
+### Changed
+- Aurelius's nightly learning keeps health and money matters the owner mentions (they are stored privately); it
+  still never saves passwords, codes, account or card numbers.
+
+On the owner's PC, outside the repository: Claude's settings ask before it opens the vault's Private folder or the
+"Health and Support" note, never let it edit the generated private page, and ask before every private look-up;
+Claude's and Codex's standing instructions carry the same rules. Codex has no such settings, so for it the rule is
+an instruction. The 5 facts already saved contained no health or money matter.
+
 ## 10.3.0 - One shared memory for AURELIUS, Claude and Codex (2026-11-30)
 
 The owner asked for one memory that AURELIUS, Claude and Codex all read and write ("Share everything", health
