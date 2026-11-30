@@ -34,6 +34,10 @@ Fallback launcher:
 G:\CONSENSUS_SYSTEM\integrations\mcp\run_consensus_mcp.bat
 ```
 
+For Claude Code and Codex, the same server runs as a memory-only connection (10.3.0): add
+`--only memory --origin claude` (or `codex`). It then offers just the three AURELIUS shared-memory tools and
+labels every save with that assistant's name (integrations/msty/AURELIUS_SHARED_MEMORY.md).
+
 The server intentionally exposes read-only tools only. It does not execute arbitrary commands, write files, delete files, or access the network except for the local Msty endpoint at `localhost:11964`.
 
 ## Diagnostics

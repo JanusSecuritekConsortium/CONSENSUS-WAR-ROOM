@@ -74,7 +74,7 @@ CONSENSUS — ecosystem / umbrella
 +-- Shared knowledge and persistent memory (different stores and purposes)
 |   +-- Obsidian second brain: curated knowledge and source provenance
 |   +-- CONSENSUS decision/session memory: application records and recall
-|   +-- AURELIUS Msty Memory Bank: selected shared facts/preferences
+|   +-- AURELIUS Msty Memory Bank: selected shared facts/preferences (shared with Claude and Codex since 10.3.0)
 |   +-- Briefing archive and knowledge indexes: dated retrieval sources
 |   +-- Personal attention state: replies owed, promises, waits, proposed meetings
 |

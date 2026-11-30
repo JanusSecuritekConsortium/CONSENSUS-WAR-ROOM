@@ -1,5 +1,27 @@
 # Changelog
 
+## 10.3.0 - One shared memory for AURELIUS, Claude and Codex (2026-11-30)
+
+The owner asked for one memory that AURELIUS, Claude and Codex all read and write ("Share everything", health
+details included). AURELIUS's Memory Bank already held the owner's facts and preferences; Claude and Codex now
+use it too. Nothing changes how votes are decided.
+
+### Added
+- **A memory-only connection.** `consensus_mcp_server.py --only memory --origin claude|codex` offers just the three
+  shared-memory tools (look up, save, forget) and refuses every other tool, so Claude and Codex cannot publish
+  briefings, start votes or read files through it. Every save and forget is labelled with the assistant that made
+  it ("User-confirmed via claude"), whatever origin the client passes (`configure`, `visible_tools`).
+- **Claude and Codex as origins.** `aurelius_memory` accepts the origins `claude` and `codex` (`ORIGINS`).
+
+### Changed
+- The save and look-up tools' descriptions say that Aurelius, Claude and Codex share the memory, and that a lasting
+  fact the user states (a wish, a preference, a plan, a person, a health detail) may be saved.
+
+Outside the repository, on the owner's PC: Claude Code and Codex are connected to this memory-only server
+(`aurelius-memory` and `aurelius_memory`), and both have the same standing instruction to save what the owner
+tells them about themselves and to look it up before answering personal questions. Aurelius's nightly learning
+still skips medical details; a health fact is saved when the owner states it to one of the three.
+
 ## 10.2.1 - The phone page can start at Windows sign-in (2026-11-30)
 
 At the owner's request ("Yes, start it"), once the phone page was set up. Nothing changes how votes are decided.

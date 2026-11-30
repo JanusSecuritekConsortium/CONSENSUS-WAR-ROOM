@@ -30,6 +30,20 @@ The model must actually use the memory tools; a prose acknowledgment alone is
 not proof of a save. If an operation needs approval or fails, the fact has not
 been successfully saved and Aurelius must report that honestly.
 
+## Claude and Codex share it (10.3.0)
+
+Since 30 Nov 2026 the owner's coding assistants use the same pack ("Share everything", health details included).
+Claude Code and Codex each start this server as a memory-only connection:
+
+    G:\CONSENSUS_SYSTEM\.venv\Scripts\python.exe G:\CONSENSUS_SYSTEM\integrations\mcp\consensus_mcp_server.py --only memory --origin claude
+
+(`--origin codex` for Codex). It offers only `aurelius_memory_recall`, `aurelius_memory_remember` and
+`aurelius_memory_forget` and refuses every other tool, and each save says "User-confirmed via claude" or "via
+codex". Their standing instructions (kept on the PC, outside this repository) tell them to save lasting facts the
+owner states, to look facts up before answering personal questions, and never to save credentials. Claude and
+Codex run on Anthropic's and OpenAI's servers, so a fact they read is sent there; the owner accepted that.
+To disconnect: `claude mcp remove aurelius-memory -s user` and `codex mcp remove aurelius_memory`.
+
 ## Learning on its own (9.15.0)
 
 Every night at 23:15 the Windows task `\CONSENSUS\Aurelius memory learning` runs

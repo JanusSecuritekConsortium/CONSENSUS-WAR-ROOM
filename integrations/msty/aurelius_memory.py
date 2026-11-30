@@ -78,6 +78,11 @@ def _index(db: sqlite3.Connection, revision_id: str, state: dict, stamp: str) ->
     db.execute('INSERT INTO memory_pack_fts(rowid,title,summary,tags,content_text) VALUES(?,?,?,?,?)', (doc_id,PACK_TITLE,state['summary'],'aurelius shared telegram mobile',text))
 
 
+# Where a save came from. Claude and Codex share this memory with Aurelius since 10.3.0 (owner, 30 Nov 2026:
+# "Share everything"), and their saves say so in the fact's note.
+ORIGINS = ('telegram', 'mobile', 'desktop', 'claude', 'codex')
+
+
 def remember(key: str, value: str, origin: str = 'desktop', *, learned: bool = False, db_path: Path | None = None) -> dict:
     """learned=True marks a fact Aurelius picked up from a chat by itself (memory_learning), not one the user asked to save."""
     return _write(key, validate_value(value), origin, False, db_path, learned)
@@ -92,8 +97,8 @@ def _write(key: str, value: str | None, origin: str, deleting: bool, db_path: Pa
     key = normalize_key(key)
     if re.search(r'(?:^|[_.-])(?:password|passwd|token|secret|credential|api_key)(?:$|[_.-])', key):
         raise ValueError('Credentials must not be saved as shared memories')
-    if origin not in ('telegram', 'mobile', 'desktop'):
-        raise ValueError('Origin must be telegram, mobile or desktop')
+    if origin not in ORIGINS:
+        raise ValueError('Origin must be one of ' + ', '.join(ORIGINS))
     path = db_path or database_path()
     if not path.is_file():
         raise ValueError('Msty memory database is unavailable; no save was made')
@@ -141,7 +146,7 @@ def main() -> int:
     parser.add_argument('--query',default='')
     parser.add_argument('--key')
     parser.add_argument('--value')
-    parser.add_argument('--origin',choices=('telegram','mobile','desktop'),default='desktop')
+    parser.add_argument('--origin',choices=ORIGINS,default='desktop')
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding='utf-8')
     try:
