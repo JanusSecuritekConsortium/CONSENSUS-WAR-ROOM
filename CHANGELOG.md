@@ -1,5 +1,18 @@
 # Changelog
 
+## 10.5.3 - Three small fixes to the shared memory (2026-12-01)
+
+The three minor fixes of the 30 Nov Codex review, released by the night run. Nothing changes how votes are decided.
+
+### Fixed
+- **The guard keeps a deliberate shorter edit.** Changing a fact in Msty Go to a shorter text that starts the same
+  way (for example "Walk on Saturdays and Sundays" to "Walk on Saturdays") was put back at the next look-up as if
+  Msty Go had cut it. Now only a value longer than 400 characters, cut exactly where Msty Go cuts, counts as cut.
+- **Nightly learning never skips a message.** It read the owner's messages and the newest message number in two
+  separate steps, so a message saved in between was never read. It now reads the newest number first and stops there.
+- **Two saves at once no longer collide on the Obsidian page.** Each save writes its own temporary file and removes
+  it if the swap fails, so a Telegram save and a Claude save at the same moment both update the page.
+
 ## 10.5.2 - A guard for the shared memory against Msty Go's own saves (2026-11-30)
 
 The owner asked whether Msty Go's limit of 32 facts could be changed. It cannot: it is fixed in Msty Go's program

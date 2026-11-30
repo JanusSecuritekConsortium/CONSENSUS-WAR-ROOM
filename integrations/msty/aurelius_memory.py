@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 import sqlite3
 import sys
+import time
 from uuid import uuid4
 
 PACK_ID = 'aurelius-shared-persistent-memory'
@@ -93,10 +94,15 @@ def _current_reason(db: sqlite3.Connection):
     return row[0] if row else None
 
 
+MSTY_VALUE_LIMIT = 400  # Msty Go stores ' '.join(value.split())[:400].strip()
+
+
 def _cut_by_msty(full, kept) -> bool:
     """True when `kept` is `full` as Msty Go stores it: spaces collapsed and cut at 400 characters."""
     full, kept = ' '.join(str(full).split()), ' '.join(str(kept).split())
-    return bool(kept) and full.startswith(kept)
+    # Msty Go cuts only values longer than 400 characters; a shorter value that starts the old one is a deliberate
+    # edit (for example "Walk on Saturdays and Sundays" changed to "Walk on Saturdays") and must stay.
+    return bool(kept) and len(full) > MSTY_VALUE_LIMIT and kept == full[:MSTY_VALUE_LIMIT].strip()
 
 
 def _repair(db: sqlite3.Connection, state: dict, stamp: str) -> int | None:
@@ -476,9 +482,14 @@ def private_obsidian_page(state: dict, revision: int) -> str:
 
 def _replace_file(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + '.tmp')
-    temporary.write_text(text, encoding='utf-8')
-    os.replace(temporary, path)
+    # A unique temporary name, so two saves at the same moment (Telegram and Claude, say) never share one file.
+    temporary = path.with_name(f'{path.name}.{os.getpid()}.{time.time_ns()}.tmp')
+    try:
+        temporary.write_text(text, encoding='utf-8')
+        os.replace(temporary, path)
+    except OSError:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def write_obsidian_page(state: dict, revision: int, vault: Path | None = None) -> Path | None:

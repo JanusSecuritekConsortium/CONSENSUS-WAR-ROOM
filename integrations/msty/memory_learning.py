@@ -84,10 +84,11 @@ def new_messages(after: int, *, db_path=None) -> tuple[list[dict], int]:
         if not bots:
             return [], after
         marks = ','.join('?' * len(bots))
-        rows = db.execute(f"SELECT m.rowid, m.content, m.created_at FROM messages m JOIN conversations c "
-                          f"ON c.id=m.conversation_id WHERE m.rowid>? AND m.role='user' AND c.bot_id IN ({marks}) "
-                          f"ORDER BY m.rowid", (after, *bots)).fetchall()
+        # Read the newest rowid first and stop there, so a message saved meanwhile is read next night, not skipped.
         last = db.execute('SELECT COALESCE(MAX(rowid), ?) FROM messages', (after,)).fetchone()[0]
+        rows = db.execute(f"SELECT m.rowid, m.content, m.created_at FROM messages m JOIN conversations c "
+                          f"ON c.id=m.conversation_id WHERE m.rowid>? AND m.rowid<=? AND m.role='user' "
+                          f"AND c.bot_id IN ({marks}) ORDER BY m.rowid", (after, last, *bots)).fetchall()
     found = [{'at': at[:10], 'text': text} for _, content, at in rows if (text := owner_text(content))]
     return found, last
 
