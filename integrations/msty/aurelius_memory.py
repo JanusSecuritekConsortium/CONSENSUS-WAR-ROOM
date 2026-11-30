@@ -56,6 +56,58 @@ OBSIDIAN_PAGE = ('10 Personal', 'Shared Memory.md')
 PRIVATE_OBSIDIAN_PAGE = ('10 Personal', 'Private', 'Health and Money.md')
 
 
+# What Msty Go shows AURELIUS of this pack (its worker code, build of Oct 2026, read on 30 Nov 2026): the pack's
+# durable_summary, cut at 1,200 characters, and only the FIRST 6 current facts go into every prompt; Msty loads at
+# most 32 facts of a pack (the rest stay in the database and in these tools). Before 10.5.1 durable_summary was
+# never written and the first 6 facts were simply the oldest. Now every save puts the facts AURELIUS needs in every
+# chat first, never a private one, and writes an index of everything else into durable_summary, so AURELIUS knows
+# what it can look up with aurelius_memory_recall (owner, 30 Nov 2026: "Fix AURELIUS's memory").
+MSTY_PROMPT_FACTS = 6
+MSTY_SUMMARY_CHARS = 1200
+ALWAYS_SHOWN = ('full_name', 'reply_language', 'response_style', 'chat_shortcuts', 'briefing_preferences', 'occupation')
+
+
+def _current(facts: list) -> list:
+    return [fact for fact in facts if fact.get('status', 'current') == 'current']
+
+
+def arrange(state: dict) -> None:
+    """Order the facts for Msty Go (ALWAYS_SHOWN first, private ones last; otherwise the order is kept) and write the
+    index of the rest into durable_summary."""
+    def rank(fact: dict) -> tuple[int, int]:
+        key = str(fact.get('key', ''))
+        if category_of(key):
+            return (2, 0)
+        return (0, ALWAYS_SHOWN.index(key)) if key in ALWAYS_SHOWN else (1, 0)
+    state['facts'].sort(key=rank)
+    state['durable_summary'] = memory_index(state['facts'])
+
+
+def memory_index(facts: list) -> str:
+    """What AURELIUS sees beside the first facts: how many facts there are and the topics it can look up."""
+    current = _current(facts)
+    ordinary = [fact for fact in current if not category_of(fact.get('key', ''))]
+    private = len(current) - len(ordinary)
+    if not current:
+        return 'AURELIUS shared memory is empty.'
+    text = (f'AURELIUS shared memory: {len(ordinary)} facts about the owner'
+            + (f' and {private} private ones (health, money, politics and beliefs; look them up only when the owner '
+               'asks about those)' if private else '')
+            + '. Only the first few facts are shown here. Before answering about anything else the owner has told '
+              'you, call aurelius_memory_recall with a topic word.')
+    topics = [str(fact.get('key', '')).replace('_', ' ') for fact in ordinary[MSTY_PROMPT_FACTS:]]
+    if not topics:
+        return text
+    text += ' Other topics:'
+    for number, topic in enumerate(topics):
+        rest = len(topics) - number
+        addition = f' {topic}' + (',' if rest > 1 else '.')
+        if len(text) + len(addition) + len(f' and {rest} more.') > MSTY_SUMMARY_CHARS:
+            return text.rstrip(',') + f' and {rest} more.'
+        text += addition
+    return text
+
+
 def category_of(key: str) -> str | None:
     """'health', 'financial' or 'beliefs' for a private fact's key, else None."""
     head, dot, _ = str(key).partition('.')
@@ -118,6 +170,8 @@ def recall(query: str = '', *, include_private: bool = True, only_private: bool 
         state, revision = _load(db)
     words = re.findall(r'[^\W_]+', query.casefold())
     facts = [fact for fact in state['facts'] if fact.get('status', 'current') == 'current']
+    visible = [fact for fact in facts if (bool(category_of(fact.get('key', ''))) == only_private if only_private
+                                         else include_private or not category_of(fact.get('key', '')))]
     if words:
         facts = [fact for fact in facts if all(word in (str(fact.get('key','')).replace('_',' ').replace('.',' ')+' '+str(fact.get('value',''))).casefold() for word in words)]
     private = [fact for fact in facts if category_of(fact.get('key', ''))]
@@ -126,6 +180,9 @@ def recall(query: str = '', *, include_private: bool = True, only_private: bool 
     elif not include_private:
         facts = [fact for fact in facts if not category_of(fact.get('key', ''))]
     result = {'pack_id': PACK_ID, 'revision': revision, 'found': bool(facts), 'facts': facts[:30], 'truncated': len(facts)>30}
+    if not facts or len(facts) > 30:
+        # 10.5.1: on a miss or a cut list, the topics there are, so the next look-up can use the right word.
+        result['topics'] = sorted(_plain_key(str(fact.get('key', ''))).replace('_', ' ') for fact in visible)
     if not include_private and not only_private and private:
         result['private_hidden'] = len(private)
         result['private_note'] = (f'{len(private)} private (health, money or beliefs) fact(s) match but are hidden: only Aurelius '
@@ -216,14 +273,8 @@ def _write(key: str, value: str | None, origin: str, deleting: bool, db_path: Pa
                     facts[facts.index(matching)] = fact
                 else:
                     facts.append(fact)
-            state['summary'] = 'Shared Aurelius memory for Telegram and mobile: facts the user asked to keep and facts learned from chats. '+ '; '.join(str(f.get('key',''))+': '+str(f.get('value','')) for f in state['facts'])[:3000]
             state['changes_since_last_revision'] = [('Forgot ' if deleting else 'Saved ')+key+' via '+origin]
-            revision_id = str(uuid4())
-            # MAX protects against another native writer's revision numbering.
-            next_revision = db.execute('SELECT COALESCE(MAX(revision_number),0)+1 FROM memory_pack_revisions WHERE pack_id=?', (PACK_ID,)).fetchone()[0]
-            db.execute('INSERT INTO memory_pack_revisions(id,pack_id,revision_number,state_json,revision_reason,created_at) VALUES(?,?,?,?,?,?)', (revision_id,PACK_ID,next_revision,json.dumps(state,ensure_ascii=False),('forget:' if deleting else 'remember:')+key,stamp))
-            db.execute('UPDATE memory_packs SET current_revision_id=?,updated_at=? WHERE id=?', (revision_id,stamp,PACK_ID))
-            _index(db,revision_id,state,stamp)
+            _save_revision(db, state, ('forget:' if deleting else 'remember:')+key, stamp)
         # Read-back occurs after commit before reporting success.
         committed, committed_revision = _load(db)
         saved = any(f.get('key')==key and f.get('value')==value for f in committed['facts'])
@@ -233,6 +284,46 @@ def _write(key: str, value: str | None, origin: str, deleting: bool, db_path: Pa
         write_obsidian_page(committed, committed_revision)
     return {'pack_id':PACK_ID,'revision':committed_revision,'key':key,('forgotten' if deleting else 'saved'):True,
             **({} if deleting else {'value':value}), **({'private': category_of(key)} if category_of(key) else {})}
+
+
+def _save_revision(db: sqlite3.Connection, state: dict, reason: str, stamp: str) -> int:
+    """Arrange the state for Msty Go and store it as the pack's new current revision (inside the caller's transaction)."""
+    arrange(state)
+    state['summary'] = 'Shared Aurelius memory for Telegram and mobile: facts the user asked to keep and facts learned from chats. '+ '; '.join(str(f.get('key',''))+': '+str(f.get('value','')) for f in state['facts'])[:3000]
+    revision_id = str(uuid4())
+    # MAX protects against another native writer's revision numbering.
+    next_revision = db.execute('SELECT COALESCE(MAX(revision_number),0)+1 FROM memory_pack_revisions WHERE pack_id=?', (PACK_ID,)).fetchone()[0]
+    db.execute('INSERT INTO memory_pack_revisions(id,pack_id,revision_number,state_json,revision_reason,created_at) VALUES(?,?,?,?,?,?)', (revision_id,PACK_ID,next_revision,json.dumps(state,ensure_ascii=False),reason,stamp))
+    db.execute('UPDATE memory_packs SET current_revision_id=?,updated_at=? WHERE id=?', (revision_id,stamp,PACK_ID))
+    _index(db,revision_id,state,stamp)
+    return next_revision
+
+
+def arrange_for_msty(*, db_path: Path | None = None) -> dict:
+    """Arrange the existing memory for Msty Go without changing any fact (10.5.1). Reports keys of the facts shown
+    first (never private ones) and counts only."""
+    path = db_path or database_path()
+    if not path.is_file():
+        raise ValueError('Msty memory database is unavailable; nothing was changed')
+    stamp = datetime.now(timezone.utc).isoformat(timespec='milliseconds').replace('+00:00','Z')
+    with closing(sqlite3.connect(path, timeout=10)) as db:
+        db.execute('PRAGMA foreign_keys=ON')
+        with db:
+            db.execute('BEGIN IMMEDIATE')
+            state, revision = _load(db)
+            before = json.dumps([state['facts'], state.get('durable_summary')], ensure_ascii=False)
+            arrange(state)
+            changed = json.dumps([state['facts'], state.get('durable_summary')], ensure_ascii=False) != before
+            if changed:
+                state['changes_since_last_revision'] = ['Arranged for Msty Go (no fact changed)']
+                revision = _save_revision(db, state, 'arrange', stamp)
+        committed, revision = _load(db)
+    if changed and db_path is None:
+        write_obsidian_page(committed, revision)
+    current = _current(committed['facts'])
+    return {'revision': revision, 'changed': changed, 'facts': len(current),
+            'shown_first': [f['key'] for f in current[:MSTY_PROMPT_FACTS] if not category_of(f.get('key', ''))],
+            'index_chars': len(committed.get('durable_summary', ''))}
 
 
 def vault_root() -> Path:
@@ -338,7 +429,7 @@ def mark_private_facts(*, db_path: Path | None = None) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description='Aurelius shared native Memory Bank helper')
-    parser.add_argument('action',choices=('recall','remember','forget','mark-private','obsidian'))
+    parser.add_argument('action',choices=('recall','remember','forget','mark-private','obsidian','arrange'))
     parser.add_argument('--query',default='')
     parser.add_argument('--key')
     parser.add_argument('--value')
@@ -346,7 +437,9 @@ def main() -> int:
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding='utf-8')
     try:
-        if args.action=='mark-private':
+        if args.action=='arrange':
+            result = arrange_for_msty()
+        elif args.action=='mark-private':
             result = mark_private_facts()
         elif args.action=='obsidian':
             with closing(sqlite3.connect(database_path().resolve().as_uri()+'?mode=ro', uri=True, timeout=10)) as db:

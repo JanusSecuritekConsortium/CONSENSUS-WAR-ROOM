@@ -802,7 +802,7 @@ TOOLS = [
     },
     {
         "name": "aurelius_memory_recall",
-        "description": "Read Aurelius's shared persistent Memory Bank, used by Aurelius (Telegram and mobile), Claude and Codex. Use before answering questions about the user's personal facts, preferences or health. Empty query lists up to 30 facts. Reads fresh committed data; no reliance on chat history.",
+        "description": "Read Aurelius's shared persistent Memory Bank, used by Aurelius (Telegram and mobile), Claude and Codex. Use before answering questions about the user's personal facts, preferences or health. Empty query lists up to 30 facts. When nothing matches or the list is cut, the result also lists the topics there are, so retry with one of them. Reads fresh committed data; no reliance on chat history.",
         "annotations": {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
         "inputSchema": {"type":"object","properties":{"query":{"type":"string","maxLength":200}},"additionalProperties":False},
     },

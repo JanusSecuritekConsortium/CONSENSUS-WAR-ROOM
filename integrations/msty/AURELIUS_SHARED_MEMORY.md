@@ -57,6 +57,18 @@ with the ordinary facts, and `10 Personal/Private/Health and Money.md` with the 
 hand; tell Aurelius, Claude or Codex instead. `python -m integrations.msty.aurelius_memory obsidian` rewrites both,
 and `... mark-private` marks existing facts (it reports counts only).
 
+## What AURELIUS sees in every chat (10.5.1)
+
+Msty Go puts only two things from the attached pack into AURELIUS's prompt: the pack's `durable_summary` (cut at
+1,200 characters) and its first 6 current facts. It also loads at most 32 facts of a pack, so its own memory screens
+show no more than that; these tools read every fact. Every save therefore puts the facts needed in every chat first
+(`ALWAYS_SHOWN` in `aurelius_memory.py`: name, reply language, response style, chat shortcuts, briefing preferences,
+occupation), private facts last, and writes an index of the other topics into `durable_summary`. A look-up that
+finds nothing, or more than 30 facts, also returns the topics there are. To change which facts are always shown,
+edit `ALWAYS_SHOWN` and run `python -m integrations.msty.aurelius_memory arrange`.
+
+## Politics and beliefs (10.5.0)
+
 Since 10.5.0 a third category, `beliefs.`, keeps political views and activity, religion and memberships (such as
 a lodge or a party) private in the same way. Only facts that clearly state one are marked by themselves; work facts
 about geopolitics stay ordinary. They appear on the same private page, which keeps its file name, under "Politics

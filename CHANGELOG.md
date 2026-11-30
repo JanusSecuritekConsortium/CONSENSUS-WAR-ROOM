@@ -1,5 +1,28 @@
 # Changelog
 
+## 10.5.1 - AURELIUS sees what its memory holds (2026-11-30)
+
+The owner asked to "Fix AURELIUS's memory". Msty Go's own code (Oct 2026 build) shows AURELIUS only two things
+from the attached shared pack in every chat: its `durable_summary`, cut at 1,200 characters, and its first 6
+current facts. CONSENSUS had never written `durable_summary`, and the first 6 facts were simply the oldest ones, a
+private fact among them. Everything else was reachable only if AURELIUS guessed the right word to look up. Nothing
+changes how votes are decided.
+
+### Fixed
+- **The facts AURELIUS needs in every chat come first:** name, reply language, response style, chat shortcuts,
+  briefing preferences and occupation (`ALWAYS_SHOWN`). Private facts always come last, so none reaches the prompt
+  while there are 6 ordinary facts. Other facts keep their order.
+- **`durable_summary` is now an index:** how many facts there are, that private ones are looked up only when the
+  owner asks about those topics, and the topics of every ordinary fact not shown in full, within Msty's 1,200
+  characters. AURELIUS is told to call `aurelius_memory_recall` with a topic word.
+- **A look-up that finds nothing, or a list cut at 30, also returns the topics there are**, so the next look-up
+  can use the right word. Claude's and Codex's ordinary look-up still never lists private topics.
+- Every save arranges the memory; `python -m integrations.msty.aurelius_memory arrange` does it once for the
+  existing memory without changing any fact (a new recoverable revision).
+
+Msty Go also loads at most 32 facts of a pack. The facts stay in the database and these tools read them all, but
+Msty's own memory screens show only the first 32.
+
 ## 10.5.0 - Politics, religion and memberships are private too (2026-11-30)
 
 The owner's follow-up to 10.4.0 ("Yes, make them private"): political views and activity, religion and
