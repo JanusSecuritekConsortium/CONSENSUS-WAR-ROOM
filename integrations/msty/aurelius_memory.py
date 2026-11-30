@@ -71,6 +71,63 @@ def _current(facts: list) -> list:
     return [fact for fact in facts if fact.get('status', 'current') == 'current']
 
 
+# The guard (10.5.2; owner, 30 Nov 2026: "Yes, add the guard"). Whenever Msty Go saves this pack itself (its
+# save_conversation_memory tool or "Save to memory" in a chat, both after the owner's approval, or a tag edit), it
+# rebuilds the pack through normalizeMemoryPackState: only the first 32 facts are kept and every value is cut at 400
+# characters, so the rest would be lost from the current revision. These tools' own revisions carry the reasons
+# below; when the current revision has any other reason, Msty wrote it, and the guard puts back every fact and full
+# value that our last own revision had and Msty dropped or cut. Facts Msty added, changed to new text or marked as
+# no longer current stay as Msty left them. A revision without a reason is not Msty's (Msty always gives one).
+OWN_REASON_PREFIXES = ('remember:', 'forget:')
+OWN_REASONS = ('arrange', 'repair', 'Shared memory setup')
+
+
+def _written_by_msty(reason) -> bool:
+    reason = str(reason or '')
+    return bool(reason) and not reason.startswith(OWN_REASON_PREFIXES) and reason not in OWN_REASONS
+
+
+def _current_reason(db: sqlite3.Connection):
+    row = db.execute('SELECT r.revision_reason FROM memory_packs p JOIN memory_pack_revisions r ON '
+                     'r.id=p.current_revision_id AND r.pack_id=p.id WHERE p.id=?', (PACK_ID,)).fetchone()
+    return row[0] if row else None
+
+
+def _cut_by_msty(full, kept) -> bool:
+    """True when `kept` is `full` as Msty Go stores it: spaces collapsed and cut at 400 characters."""
+    full, kept = ' '.join(str(full).split()), ' '.join(str(kept).split())
+    return bool(kept) and full.startswith(kept)
+
+
+def _repair(db: sqlite3.Connection, state: dict, stamp: str) -> int | None:
+    """If Msty Go itself wrote the current revision, put back what it dropped or cut and save that as a 'repair'
+    revision (inside the caller's transaction). None when it did not; otherwise how many facts or values came back."""
+    if not _written_by_msty(_current_reason(db)):
+        return None
+    last_own = None
+    for reason, state_json in db.execute('SELECT revision_reason,state_json FROM memory_pack_revisions WHERE pack_id=? '
+                                         'ORDER BY revision_number DESC', (PACK_ID,)):
+        if not _written_by_msty(reason):
+            last_own = json.loads(state_json)
+            break
+    restored = 0
+    facts = state['facts']
+    for old in _current(last_own.get('facts', [])) if isinstance(last_own, dict) else []:
+        same = [fact for fact in facts if fact.get('key') == old.get('key')]
+        if not same:
+            facts.append(old)
+            restored += 1
+        for fact in same:
+            if (fact.get('status', 'current') == 'current' and fact.get('value') != old.get('value')
+                    and _cut_by_msty(old.get('value', ''), fact.get('value', ''))):
+                fact['value'] = old['value']
+                restored += 1
+    state['changes_since_last_revision'] = [f'Put back {restored} fact(s) that a save by Msty Go dropped or cut'
+                                            if restored else 'Arranged again after a save by Msty Go']
+    _save_revision(db, state, 'repair', stamp)
+    return restored
+
+
 def arrange(state: dict) -> None:
     """Order the facts for Msty Go (ALWAYS_SHOWN first, private ones last; otherwise the order is kept) and write the
     index of the rest into durable_summary."""
@@ -168,6 +225,15 @@ def recall(query: str = '', *, include_private: bool = True, only_private: bool 
         raise ValueError('Recall query must be short text')
     with closing(sqlite3.connect((db_path or database_path()).resolve().as_uri()+'?mode=ro', uri=True, timeout=10)) as db:
         state, revision = _load(db)
+        msty_saved = _written_by_msty(_current_reason(db))
+    if msty_saved:
+        # The guard (10.5.2): Msty Go saved the pack itself, so put back what it dropped before looking anything up.
+        try:
+            arrange_for_msty(db_path=db_path)
+            with closing(sqlite3.connect((db_path or database_path()).resolve().as_uri()+'?mode=ro', uri=True, timeout=10)) as db:
+                state, revision = _load(db)
+        except (ValueError, sqlite3.Error, OSError):
+            pass  # a busy database: answer from what is there, and the next save or night run repairs it
     words = re.findall(r'[^\W_]+', query.casefold())
     facts = [fact for fact in state['facts'] if fact.get('status', 'current') == 'current']
     visible = [fact for fact in facts if (bool(category_of(fact.get('key', ''))) == only_private if only_private
@@ -242,6 +308,10 @@ def _write(key: str, value: str | None, origin: str, deleting: bool, db_path: Pa
         with db:
             db.execute('BEGIN IMMEDIATE')
             state, revision = _load(db)
+            # The guard (10.5.2): never build on a pack that a save by Msty Go cut to 32 facts.
+            restored = _repair(db, state, stamp)
+            if restored is not None:
+                state, revision = _load(db)
             facts = state['facts']
             # The same fact under its private or its plain key: a fact stays private once marked, and a plain fact
             # that is now recognised as private moves under its private key.
@@ -252,6 +322,9 @@ def _write(key: str, value: str | None, origin: str, deleting: bool, db_path: Pa
                 key = matching['key']
             if deleting and matching:
                 key = matching['key']
+            if restored is not None and db_path is None and ((deleting and not matching) or (
+                    not deleting and matching and matching.get('key')==key and matching.get('value')==value)):
+                write_obsidian_page(state, revision)  # nothing else is saved below, but the guard changed the pack
             if deleting and not matching:
                 return {'pack_id':PACK_ID,'revision':revision,'forgotten':False,'key':key,'reason':'not found'}
             if not deleting and matching and matching.get('key')==key and matching.get('value')==value and matching.get('status','current')=='current':
@@ -283,7 +356,8 @@ def _write(key: str, value: str | None, origin: str, deleting: bool, db_path: Pa
     if db_path is None:
         write_obsidian_page(committed, committed_revision)
     return {'pack_id':PACK_ID,'revision':committed_revision,'key':key,('forgotten' if deleting else 'saved'):True,
-            **({} if deleting else {'value':value}), **({'private': category_of(key)} if category_of(key) else {})}
+            **({} if deleting else {'value':value}), **({'private': category_of(key)} if category_of(key) else {}),
+            **({'restored_after_msty': restored} if restored else {})}
 
 
 def _save_revision(db: sqlite3.Connection, state: dict, reason: str, stamp: str) -> int:
@@ -300,8 +374,9 @@ def _save_revision(db: sqlite3.Connection, state: dict, reason: str, stamp: str)
 
 
 def arrange_for_msty(*, db_path: Path | None = None) -> dict:
-    """Arrange the existing memory for Msty Go without changing any fact (10.5.1). Reports keys of the facts shown
-    first (never private ones) and counts only."""
+    """Arrange the existing memory for Msty Go without changing any fact (10.5.1), after putting back what a save by
+    Msty Go dropped or cut, if Msty saved it last (the guard, 10.5.2). Reports keys of the facts shown first (never
+    private ones) and counts only."""
     path = db_path or database_path()
     if not path.is_file():
         raise ValueError('Msty memory database is unavailable; nothing was changed')
@@ -311,19 +386,36 @@ def arrange_for_msty(*, db_path: Path | None = None) -> dict:
         with db:
             db.execute('BEGIN IMMEDIATE')
             state, revision = _load(db)
+            restored = _repair(db, state, stamp)
             before = json.dumps([state['facts'], state.get('durable_summary')], ensure_ascii=False)
             arrange(state)
             changed = json.dumps([state['facts'], state.get('durable_summary')], ensure_ascii=False) != before
             if changed:
                 state['changes_since_last_revision'] = ['Arranged for Msty Go (no fact changed)']
                 revision = _save_revision(db, state, 'arrange', stamp)
+            changed = changed or restored is not None
         committed, revision = _load(db)
     if changed and db_path is None:
         write_obsidian_page(committed, revision)
     current = _current(committed['facts'])
     return {'revision': revision, 'changed': changed, 'facts': len(current),
             'shown_first': [f['key'] for f in current[:MSTY_PROMPT_FACTS] if not category_of(f.get('key', ''))],
-            'index_chars': len(committed.get('durable_summary', ''))}
+            'index_chars': len(committed.get('durable_summary', '')),
+            'msty_saved': restored is not None, 'restored': restored or 0}
+
+
+def repair_after_msty(*, db_path: Path | None = None) -> dict:
+    """The guard on its own (10.5.2): does nothing unless Msty Go saved the pack last. Counts only."""
+    path = db_path or database_path()
+    if not path.is_file():
+        raise ValueError('Msty memory database is unavailable; nothing was changed')
+    with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro', uri=True, timeout=10)) as db:
+        _, revision = _load(db)
+        msty_saved = _written_by_msty(_current_reason(db))
+    if not msty_saved:
+        return {'revision': revision, 'msty_saved': False, 'restored': 0}
+    report = arrange_for_msty(db_path=db_path)
+    return {'revision': report['revision'], 'msty_saved': report['msty_saved'], 'restored': report['restored']}
 
 
 def vault_root() -> Path:
@@ -429,7 +521,7 @@ def mark_private_facts(*, db_path: Path | None = None) -> dict:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description='Aurelius shared native Memory Bank helper')
-    parser.add_argument('action',choices=('recall','remember','forget','mark-private','obsidian','arrange'))
+    parser.add_argument('action',choices=('recall','remember','forget','mark-private','obsidian','arrange','repair'))
     parser.add_argument('--query',default='')
     parser.add_argument('--key')
     parser.add_argument('--value')
@@ -439,6 +531,8 @@ def main() -> int:
     try:
         if args.action=='arrange':
             result = arrange_for_msty()
+        elif args.action=='repair':
+            result = repair_after_msty()
         elif args.action=='mark-private':
             result = mark_private_facts()
         elif args.action=='obsidian':

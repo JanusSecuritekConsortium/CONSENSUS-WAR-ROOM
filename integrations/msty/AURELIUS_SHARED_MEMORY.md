@@ -67,6 +67,17 @@ occupation), private facts last, and writes an index of the other topics into `d
 finds nothing, or more than 30 facts, also returns the topics there are. To change which facts are always shown,
 edit `ALWAYS_SHOWN` and run `python -m integrations.msty.aurelius_memory arrange`.
 
+## The guard against Msty Go's own saves (10.5.2)
+
+The 32-fact limit is fixed in Msty Go's program and cannot be changed by a setting. It matters when Msty Go saves
+this pack itself (its `save_conversation_memory` tool or "Save to memory" in a chat, both after the owner's
+approval, or a tag edit): it rebuilds the pack keeping only the first 32 facts and cutting values at 400 characters.
+These tools' own versions carry the reasons `remember:…`, `forget:…`, `arrange`, `repair` and `Shared memory
+setup`; any other reason means Msty wrote it. Then the guard puts back every fact and full value from the last
+version these tools wrote, keeps what Msty added, changed or marked as no longer current, and saves a `repair`
+version. It runs at the next look-up, before the next save or forget, and at the start of the nightly learning run;
+`python -m integrations.msty.aurelius_memory repair` runs it by hand.
+
 ## Politics and beliefs (10.5.0)
 
 Since 10.5.0 a third category, `beliefs.`, keeps political views and activity, religion and memberships (such as

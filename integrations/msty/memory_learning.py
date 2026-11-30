@@ -148,6 +148,13 @@ def run(*, dry=False, chat=None, send=None, db_path=None, now=None) -> dict:
     now = now or datetime.now(timezone.utc)
     path = state_path()
     state = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
+    guard = {'restored': 0}
+    if not dry:
+        # The guard (10.5.2): if Msty Go saved the shared memory itself and cut it to 32 facts, put the rest back.
+        try:
+            guard = memory.repair_after_msty(db_path=db_path)
+        except (ValueError, sqlite3.Error, OSError):
+            pass
     messages, last = new_messages(int(state.get('after', 0)), db_path=db_path)
     learned, saved, refused = [], [], 0
     for text in chunks(messages):
@@ -169,7 +176,8 @@ def run(*, dry=False, chat=None, send=None, db_path=None, now=None) -> dict:
             report(saved, now, send=send)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({'after': last, 'checked_at': now.isoformat()}), encoding='utf-8')
-    return {'messages': len(messages), 'learned': learned if dry else saved, 'skipped': refused, 'dry_run': dry}
+    return {'messages': len(messages), 'learned': learned if dry else saved, 'skipped': refused, 'dry_run': dry,
+            'restored_after_msty': guard['restored']}
 
 
 def main(argv=None) -> int:

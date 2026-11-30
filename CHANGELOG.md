@@ -1,5 +1,22 @@
 # Changelog
 
+## 10.5.2 - A guard for the shared memory against Msty Go's own saves (2026-11-30)
+
+The owner asked whether Msty Go's limit of 32 facts could be changed. It cannot: it is fixed in Msty Go's program
+(`MAX_ITEMS_PER_SECTION = 32`), and patching that would be undone by every Msty update. The limit matters when Msty
+Go saves the shared pack itself (its `save_conversation_memory` tool or "Save to memory" in a chat, both after the
+owner's approval, or a tag edit): it rebuilds the pack keeping only the first 32 facts and cutting every value at 400
+characters. That has never happened so far; every saved version of the pack was written by these tools. The owner
+chose a guard ("Yes, add the guard"). Nothing changes how votes are decided.
+
+### Added
+- **The guard puts back what a save by Msty Go dropped or cut.** When the pack's current version was written by
+  Msty Go (any reason other than these tools' own), every fact and full value that the last version written by
+  these tools had comes back. Facts Msty added, changed to new text or marked as no longer current stay as Msty left
+  them. The repair is a new recoverable version with the reason `repair`, and the memory is arranged again.
+- It runs at the next look-up, before the next save or forget, and every night at the start of the 23:15 learning
+  run. `python -m integrations.msty.aurelius_memory repair` runs it by hand; `arrange` also repairs.
+
 ## 10.5.1 - AURELIUS sees what its memory holds (2026-11-30)
 
 The owner asked to "Fix AURELIUS's memory". Msty Go's own code (Oct 2026 build) shows AURELIUS only two things
