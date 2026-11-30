@@ -14,7 +14,8 @@ Making speech needs memory, so it waits for no vote: while a vote holds the vote
 so and does nothing. It uses the graphics card when at least 5 GB is free there and the processor
 otherwise, which is much slower (about a minute per short sentence), so long answers are cut into parts
 and the first part plays while the rest is still being made. One answer plays at a time; a new request or
-STOP ends the current one.
+STOP ends the current one. A voice program that stays silent too long is stopped, so it never holds
+the voters for good (10.2.0).
 """
 from __future__ import annotations
 
@@ -40,6 +41,11 @@ VOICE_LABELS = {AETERNUM: "Drake ship computer", BELLATOR: "Anathema Prime", RAT
 FIRST_PART_CHARS = 220   # a short first part starts playing sooner
 PART_CHARS = 900         # the voice tool accepts at most 1200 characters per part
 WORK_DIR = SYSTEM_ROOT / ".local" / "monolith-voice"
+# The voice program prints a line when it has loaded and when each part starts and ends. A voice that stays
+# silent longer than this has hung: it is stopped, so it no longer holds the voters (10.2.0, Codex review
+# 2026-11-29). Generous: loading takes about 2.5 minutes, and one long part on the processor about 10.
+STALL_SECONDS = {"cuda": 10 * 60, "cpu": 20 * 60}
+STALL_CHECK_SECONDS = 5.0
 
 # Status values sent to on_status(key, status, message).
 PREPARING, PLAYING, FINISHED, STOPPED, UNAVAILABLE, FAILED = (
@@ -259,6 +265,7 @@ class MonolithSpeaker:
                          "about a minute per sentence. The first sentence plays as soon as it is ready.")
             log_path = folder / f"render-{device}.log"
             done = 0
+            stalled = threading.Event()
             with open(log_path, "w", encoding="utf-8") as log:
                 process = subprocess.Popen(
                     [str(tools["python"]), str(tools["script"]), "--batch", str(jobs_file), "--device", device],
@@ -267,19 +274,32 @@ class MonolithSpeaker:
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 with self._guard:
                     self._process = process
+                heard = [time.monotonic()]
+                ended = threading.Event()
+                threading.Thread(target=self._watch_for_stall, args=(process, heard, ended, stalled, device),
+                                 name="monolith-voice-watch", daemon=True).start()
                 try:
                     for line in process.stdout:
+                        heard[0] = time.monotonic()
                         if cancel.is_set():
                             break
                         if line.startswith("{") and done < len(jobs):
                             yield Path(jobs[done]["out"])
+                            heard[0] = time.monotonic()
                             done += 1
                 finally:
+                    ended.set()
                     if cancel.is_set() and process.poll() is None:
                         process.kill()
                     process.wait()
                     with self._guard:
                         self._process = None
+            if stalled.is_set() and not cancel.is_set():
+                minutes = STALL_SECONDS[device] // 60
+                log_event("monolith_voice_stalled", {"device": device, "parts_done": done, "minutes": minutes},
+                          level="WARNING")
+                raise RuntimeError(f"The voice stopped responding (nothing new for {minutes} minutes), so it was "
+                                   "stopped. Votes can start again.")
             if cancel.is_set() or (process.returncode == 0 and done == len(jobs)):
                 return
             errors = log_path.read_text(encoding="utf-8", errors="replace")
@@ -287,6 +307,16 @@ class MonolithSpeaker:
                 continue  # not enough room on the graphics card: try the processor
             last = [line for line in errors.strip().splitlines() if line.strip()][-1:] or ["no details"]
             raise RuntimeError(f"The voice could not be made ({last[0][:200]}).")
+
+    @staticmethod
+    def _watch_for_stall(process, heard: list, ended: threading.Event, stalled: threading.Event, device: str) -> None:
+        """Stop the voice program when it has printed nothing for STALL_SECONDS (10.2.0)."""
+        while not ended.wait(STALL_CHECK_SECONDS):
+            if time.monotonic() - heard[0] > STALL_SECONDS[device]:
+                stalled.set()
+                if process.poll() is None:
+                    process.kill()
+                return
 
     def _glados_parts(self, voice: str, parts: List[str], folder: Path, cancel: threading.Event,
                       progress: Callable[[str], None]) -> Iterator[Path]:

@@ -80,8 +80,18 @@ def _unlock(handle) -> None:
 def _describe(info: Optional[Dict[str, Any]]) -> str:
     source = (info or {}).get("source") or "another part of CONSENSUS"
     since = (info or {}).get("since")
-    return f"A vote started from {source} is already running" + (f" (since {since} UTC)" if since else "") + \
-        "; the voters share one graphics card, so wait until it ends."
+    when = f" (since {since} UTC)" if since else ""
+    # A monolith's voice, a talk and the voter check hold the voters too (10.0.0); name them as what they are
+    # (10.2.0), not as "a vote started from BELLATOR's voice".
+    if source.endswith("'s voice"):
+        what = f"{source} is being made{when}"
+    elif source.startswith("a talk with "):
+        what = f"A talk with {source[len('a talk with '):]} is going on{when}"
+    elif source == "the voter check":
+        what = f"The voter check is running{when}"
+    else:
+        what = f"A vote started from {source} is already running{when}"
+    return what + "; the voters share one graphics card, so wait until it ends."
 
 
 def holder() -> Optional[Dict[str, Any]]:

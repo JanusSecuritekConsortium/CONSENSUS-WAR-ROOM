@@ -87,12 +87,13 @@ const STATUS = {queued: 'Waiting to start', running: 'Deliberating', awaiting_an
 const RUNNING = ['queued', 'running', 'awaiting_answers', 'answered', 'declined'];
 
 function ticketView(item) {
-  const box = document.createElement('div'); box.className = 'ticket';
+  const box = document.createElement('div'); box.className = 'ticket'; box.dataset.ticket = item.ticket;
   const add = (cls, text) => { const el = document.createElement('div'); el.className = cls; el.textContent = text; box.appendChild(el); return el; };
   add('q', item.question);
   let meta = (STATUS[item.status] || item.status) + ' · ' + (item.submitted_by || 'unknown') + ' · ' + (item.requested_at || '').replace('T', ' ').slice(0, 16);
   if ((item.status === 'running' || item.status === 'awaiting_answers') && item.elapsed_minutes != null) meta += ' · ' + item.elapsed_minutes + ' min';
   add('meta', meta);
+  if (item.progress) add('meta', item.progress);
   if (item.result) {
     const confidence = item.result.confidence != null ? ' (' + Math.round(item.result.confidence * 100) + '%)' : '';
     add('verdict', 'Verdict: ' + (item.result.verdict || '?') + confidence);
@@ -178,8 +179,20 @@ $('submit').onclick = async () => {
   $('submit').disabled = false;
   if (status === 401) return showLogin();
   if (ok) { $('question').value = ''; note('submitNote', 'Submitted. Local models can take up to an hour.', 'ok'); loadTickets(); }
-  else note('submitNote', data.detail || 'Could not submit.', 'bad');
+  else {
+    note('submitNote', data.detail || 'Could not submit.', 'bad');
+    if (data.ticket) { await loadTickets(); openTicket(data.ticket); }
+  }
 };
+
+// A phone vote waiting for answers blocks a new one: show it and put the cursor in its answer box.
+function openTicket(ticket) {
+  const box = [...document.querySelectorAll('.ticket')].find(el => el.dataset.ticket === ticket);
+  if (!box) return;
+  box.scrollIntoView({behavior: 'smooth', block: 'center'});
+  const answer = box.querySelector('textarea');
+  if (answer) answer.focus();
+}
 
 (async () => { const {ok, data} = await api('/me'); ok ? showDesk(data.name) : showLogin(); })();
 // The refresh redraws the list, so it waits while an answer to the voters is being written.

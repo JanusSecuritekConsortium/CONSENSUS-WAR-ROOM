@@ -91,6 +91,9 @@ def _view(record: Dict[str, Any]) -> Dict[str, Any]:
     view["question"] = record.get("query", "")
     if record.get("cancel_requested") and record.get("status") in tribunal_job.ACTIVE:
         view["cancelling"] = True
+    elif record.get("status") == "running" and record.get("detail"):
+        # 10.2.0: the round, the voter answering and when progress last happened, not only "Deliberating".
+        view["progress"] = str(record["detail"])[:200]
     if record.get("status") == "awaiting_answers":
         view["voter_questions"] = [{"agent": str(item.get("agent", "")), "asks": [str(ask) for ask in item.get("asks", [])]}
                                    for item in record.get("questions", []) if isinstance(item, dict)]
@@ -123,7 +126,7 @@ def create_app(*, jobs_dir: Path = tribunal_job.JOBS_DIR,
                sleep: Callable[[float], None] = time.sleep,
                sessions: Optional[Sessions] = None):
     from fastapi import Cookie, Depends, FastAPI, HTTPException
-    from fastapi.responses import HTMLResponse
+    from fastapi.responses import HTMLResponse, JSONResponse
 
     from integrations.phone.page import PAGE
 
@@ -179,14 +182,36 @@ def create_app(*, jobs_dir: Path = tribunal_job.JOBS_DIR,
     def me(name: str = Depends(signed_in)) -> Dict[str, Any]:
         return {"name": name}
 
+    def busy_reason(started: Dict[str, Any]) -> tuple[str, Optional[str]]:
+        """Why the phone cannot start a vote now, in plain words, and the phone ticket to open when it is one
+        waiting for answers (10.2.0). Before, the phone always said "busy, try again later"."""
+        ticket = started.get("ticket")
+        if not ticket:  # a vote, voice, talk or voter check in the desktop window or on the command line
+            return str(started.get("detail") or "The tribunal is busy; try again later."), None
+        try:
+            record = status(ticket, jobs_dir=jobs_dir)
+        except (ValueError, OSError):
+            record = {}
+        from_phone = bool(record.get("submitted_by")) and not record.get("guest")
+        if record.get("status") == "awaiting_answers" or "questions" in started:
+            if from_phone:
+                return ("A vote sent from the phone is waiting for your answers to its voters' questions. "
+                        "Answer them (or let it finish) first.", ticket)
+            return ("A vote sent from MCP or the web is waiting for the owner's answers to its voters' questions. "
+                    "Answer them there first.", None)
+        if from_phone:
+            return f"A vote sent from the phone by {record['submitted_by']} is running. Try again when it ends.", None
+        return "A vote sent from MCP or the web is running. Try again when it ends.", None
+
     @app.post("/phone/v1/proposals", status_code=202)
-    def submit(body: Proposal, name: str = Depends(signed_in)) -> Dict[str, Any]:
+    def submit(body: Proposal, name: str = Depends(signed_in)) -> Any:
         try:
             started = start(body.question, jobs_dir=jobs_dir, submitted_by=name)
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
         if started.get("status") == "busy":
-            raise HTTPException(status_code=409, detail="The tribunal is busy with another deliberation; try again later.")
+            message, ticket = busy_reason(started)
+            return JSONResponse(status_code=409, content={"detail": message, **({"ticket": ticket} if ticket else {})})
         if started.get("status") != "queued":
             raise HTTPException(status_code=503, detail=started.get("detail", "The tribunal cannot start now."))
         return {"ticket": started["ticket"], "status": "queued"}

@@ -1,5 +1,40 @@
 # Changelog
 
+## 10.2.0 - A stuck voice or a closed talk no longer holds the voters; clearer phone; fairer night check (2026-11-30)
+
+The six improvements the owner approved on 30 Nov ("Yes, all six"): proposals 13-16 of the 2026-11-29 Codex
+review and two findings from that morning. Nothing changes how a vote is decided.
+
+### Changed
+- **A stuck voice is stopped.** While a monolith's voice is made it holds the voters, so a voice program that
+  hung blocked every phone, MCP, web and command-line vote until STOP VOICE or a restart. The voice program
+  prints a line when it loads and when each part starts and ends; if it stays silent for 10 minutes (20 on
+  the processor, which is much slower), it is stopped and the card says "The voice stopped responding"
+  (`voice.monolith_voice.STALL_SECONDS`).
+- **CLOSE stops a talk's answer.** Closing TALK TO A MONOLITH used to only hide it: the answer went on holding
+  the voters, through a memory wait of up to ten minutes and a model load of up to a quarter of an hour, and
+  could be read aloud later. Now CLOSE stops it: a memory wait ends at its next check, the model being loaded
+  or answering is unloaded so the call ends, no backup model is tried, and a reply that still arrives is
+  dropped, never shown or spoken. The message goes back into the box (`MonolithConversation.ask(stop=...)`,
+  `MstyRuntime.stop_event`; votes are unaffected).
+- **The phone shows a vote's progress.** Under "Deliberating" it now shows the round, the voter answering and
+  when progress last happened, as MCP and the web API already did.
+- **The phone says why it cannot start a vote.** Instead of always "busy, try again later", it names the
+  reason: a phone vote waiting for your answers (and it scrolls to that vote and puts the cursor in its answer
+  box), a phone vote running, a vote sent from MCP or the web, or the voters held by the desktop window, a
+  talk, a monolith's voice or the voter check. Those last messages now read plainly everywhere ("BELLATOR's
+  voice is being made" instead of "A vote started from BELLATOR's voice is already running").
+- **The night run measures memory the way a vote does.** It used to skip the test vote when less than 16 GB of
+  RAM alone was free, though a vote also uses the graphics card's free memory; three nights in a row it skipped
+  with about 12 GB of RAM free. The new `tools/vote_memory_check.py` reports what a vote counts (free RAM plus
+  free graphics memory plus the models the voters' server would unload) against the largest voter's first
+  model plus 3 GB, and the night run follows it (`tribunal_job.memory_report`; the background-vote check
+  `memory_note` measures the same way as before).
+- **Tests write to a throwaway log.** Test runs wrote their made-up events, such as a failed BELLATOR answer,
+  into the real system log in the source folder, which the phone, web and MCP votes also write to, so they
+  looked like real failures. Tests now log to a temporary folder (`CONSENSUS_TEST_LOG_DIR`, set by
+  tests/conftest.py).
+
 ## 10.1.3 - A vote can end a voice, and three smaller fixes (2026-11-30)
 
 The four minor fixes from the Codex review of 29 Nov, released by the night run. Nothing changes how votes are

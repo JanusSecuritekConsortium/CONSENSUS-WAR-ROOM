@@ -39,6 +39,10 @@ With a 12 GB card, the rest comes from RAM, so keep about 10 GB of RAM free duri
 large browser sessions and other AI apps first. When memory is short, the tribunal waits up to 10 minutes,
 then stops with a clear message instead of answering from swap, where one answer can take 20 minutes.
 
+To check before a vote whether the largest voter fits now, run
+`.\.venv\Scripts\python.exe tools\vote_memory_check.py` (10.2.0). It counts free RAM, free graphics memory
+and the models the voters' server would unload, as a vote does, and prints `"fits": true` or `false`.
+
 ### Storage speed
 
 Each voter's model is read from disk every time it loads, and a vote loads a model at least once per

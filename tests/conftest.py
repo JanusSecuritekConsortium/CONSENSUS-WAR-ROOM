@@ -10,6 +10,12 @@ if not os.environ.get("CONSENSUS_TEST_DECISION_DIR"):
     os.environ["CONSENSUS_TEST_DECISION_DIR"] = _folder
     atexit.register(shutil.rmtree, _folder, ignore_errors=True)
 
+# The system log: tests write their events to a throwaway folder, never to the real log (10.2.0).
+if not os.environ.get("CONSENSUS_TEST_LOG_DIR"):
+    _logs = tempfile.mkdtemp(prefix="consensus-test-logs-")
+    os.environ["CONSENSUS_TEST_LOG_DIR"] = _logs
+    atexit.register(shutil.rmtree, _logs, ignore_errors=True)
+
 # Aurelius' private store (accounts, interactions, voice relay) must not receive test data either.
 if not os.environ.get("AURELIUS_PRIVATE_DIR"):
     _private = tempfile.mkdtemp(prefix="consensus-test-aurelius-private-")

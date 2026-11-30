@@ -48,7 +48,9 @@ OPERATOR_CONFIG_PATH = ARBITER_DIR / "genesis_config.json"
 CONFIG_PATH = OPERATOR_CONFIG_PATH if OPERATOR_CONFIG_PATH.exists() or not is_frozen_runtime() else BUNDLED_CONFIG_PATH
 LEGACY_HISTORY_PATH = GENESIS_HISTORY_PATH
 EXPORT_DIR = ARBITER_DIR / "exports"
-LOG_DIR = ARBITER_DIR / "logs"
+# Test runs set this too (10.2.0), so the events they log never mix with the real system log, which the phone,
+# web and MCP votes write to from this folder. Before, a test's made-up "vote_error" looked like a real failure.
+LOG_DIR = Path(os.environ["CONSENSUS_TEST_LOG_DIR"]) if os.environ.get("CONSENSUS_TEST_LOG_DIR") else ARBITER_DIR / "logs"
 SYSTEM_LOG_PATH = LOG_DIR / "system.jsonl"
 WAR_ROOM_RUNTIME_LOG_PATH = LOG_DIR / "war_room_runtime.jsonl"
 MEMORY_PATH = DECISION_STORE_DIR / "memory" / "memory.json"

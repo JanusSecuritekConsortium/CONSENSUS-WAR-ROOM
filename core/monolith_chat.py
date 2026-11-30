@@ -9,9 +9,11 @@ The conversation stays on this PC: only the local model is used, even for a vote
 no personal brief is sent. Each answer takes the voters' lock while it is made, so a talk never runs
 beside a vote: during a vote the talk says so and waits for the owner to try again. The conversation is
 kept only while the window is open; the system log records that a turn happened, never its words.
+Closing the window stops an answer still being made (10.2.0): it frees the voters and is never shown or spoken.
 """
 from __future__ import annotations
 
+import threading
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -19,12 +21,14 @@ from typing import Any, Callable, Dict, List, Optional
 
 from config.names import AETERNUM, BELLATOR, RATIONALIS
 from config.nodes import DEFAULT_NODES
+from core.llm.generation import SubmissionCancelled
 from core.logging import log_event
 
 CHAT_AGENTS = (BELLATOR, AETERNUM, RATIONALIS)
 REPLY_TOKENS = 900
 HISTORY_CHARS = 12000   # the newest turns that fit the 8192-token window beside the instructions and reply
 MESSAGE_CHARS = 4000
+STOPPED = "The talk was stopped."
 
 
 def chat_system_prompt(agent_id: str) -> str:
@@ -84,6 +88,18 @@ class MonolithConversation:
         self._runtime_factory = runtime_factory
         self._lock = lock
         self._notice = notice   # gets the window's text while the model waits for memory, and when it has room
+        self._stop: Optional[threading.Event] = None   # the answer being made now, if any
+
+    def cancel(self) -> bool:
+        """Stop the answer being made, if any (10.2.0, Codex review 2026-11-29). Before, closing the window only
+        hid it: the answer went on holding the voters, through a memory wait of up to ten minutes, and could be
+        read aloud later. The runtime stops at its next check and unloads a model it is loading or answering on;
+        a reply that still arrives is dropped. True when an answer was being made."""
+        stop = self._stop
+        if stop is None:
+            return False
+        stop.set()
+        return True
 
     def prompt_for(self, message: str) -> str:
         """The newest turns that fit, then the owner's new message."""
@@ -98,24 +114,45 @@ class MonolithConversation:
         earlier = ("Conversation so far:\n" + "\n\n".join(lines) + "\n\n") if lines else ""
         return f"{earlier}Owner: {message}\n\nAnswer as {self.agent_id}, in conversation with the owner."
 
-    def ask(self, message: str) -> ChatTurn:
-        """Send the owner's message and return the monolith's answer. Raises VoteBusy during a vote."""
+    def ask(self, message: str, stop: Optional[threading.Event] = None) -> ChatTurn:
+        """Send the owner's message and return the monolith's answer. Raises VoteBusy during a vote, and
+        SubmissionCancelled when stop is set (by the caller, or by cancel()) before the answer is in."""
         text = str(message or "").strip()
         if not text:
             raise ValueError("Write a message first.")
         text = text[:MESSAGE_CHARS]
-        with self._lock(f"a talk with {self.agent_id}"):
-            runtime = self._runtime_factory()
-            if self._notice is not None and hasattr(runtime, "memory_notice"):
-                notice = self._notice
-                runtime.memory_notice = lambda wait: notice(memory_message(self.agent_id, wait))
-            node = DEFAULT_NODES[self.agent_id]
-            reply = runtime.send_to_agent(self.agent_id, self.prompt_for(text), context={
-                "require_real_model": True, "conversation": True, "local_only": True,
-                "system_prompt": chat_system_prompt(self.agent_id), "session_id": self.conversation_id,
-                "max_output_tokens": REPLY_TOKENS, "temperature": node.temperature,
-            })
-            model = str((getattr(runtime, "last_execution", {}) or {}).get(self.agent_id, {}).get("model", ""))
+        stop = stop or threading.Event()
+        self._stop = stop
+        try:
+            if stop.is_set():  # closed before the answer had started
+                raise SubmissionCancelled(STOPPED)
+            with self._lock(f"a talk with {self.agent_id}"):
+                runtime = self._runtime_factory()
+                if self._notice is not None and hasattr(runtime, "memory_notice"):
+                    notice = self._notice
+                    runtime.memory_notice = lambda wait: notice(memory_message(self.agent_id, wait))
+                if hasattr(runtime, "stop_event"):
+                    runtime.stop_event = stop
+                node = DEFAULT_NODES[self.agent_id]
+                try:
+                    reply = runtime.send_to_agent(self.agent_id, self.prompt_for(text), context={
+                        "require_real_model": True, "conversation": True, "local_only": True,
+                        "system_prompt": chat_system_prompt(self.agent_id), "session_id": self.conversation_id,
+                        "max_output_tokens": REPLY_TOKENS, "temperature": node.temperature,
+                    })
+                except Exception:
+                    if stop.is_set():  # unloading the model may end the call with an error of its own
+                        raise SubmissionCancelled(STOPPED) from None
+                    raise
+                if stop.is_set():
+                    raise SubmissionCancelled(STOPPED)  # a reply that arrived after the window was closed
+                model = str((getattr(runtime, "last_execution", {}) or {}).get(self.agent_id, {}).get("model", ""))
+        except SubmissionCancelled:
+            log_event("monolith_conversation_stopped", {"agent": self.agent_id, "conversation": self.conversation_id})
+            raise
+        finally:
+            if self._stop is stop:
+                self._stop = None
         answer = ChatTurn(self.agent_id, str(reply).strip(), model=model)
         self.turns.extend([ChatTurn("OWNER", text), answer])
         log_event("monolith_conversation_turn", {"agent": self.agent_id, "conversation": self.conversation_id,

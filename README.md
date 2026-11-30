@@ -258,7 +258,8 @@ The active release provides:
   voice (SPEAK on a LIVE DELIBERATION card), and TALK TO A MONOLITH holds a one-to-one
   conversation with one voter on its own local model that is never a vote. When that
   model has to wait for free memory, the window says how much it needs and how much
-  is free (10.1.2).
+  is free (10.1.2). Closing the window stops an answer still being made, so it
+  never holds the voters or speaks later (10.2.0).
 
 Generated verdicts, dossiers, screenshots, manifests, caches, and histories are
 written locally and intentionally excluded from Git.

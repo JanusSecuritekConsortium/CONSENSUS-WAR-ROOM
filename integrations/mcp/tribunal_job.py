@@ -19,7 +19,7 @@ import sys
 import threading
 import time
 import uuid
-from typing import Any, Callable, Dict, Iterator, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from core.paths import ARBITER_DIR
 
@@ -215,6 +215,40 @@ def _guest_local_only() -> bool:
     return online.setting("CONSENSUS_GUEST_ONLINE", "0") != "1"
 
 
+def _voter_memory(local_only: bool = False, settings: Optional[Dict[str, Any]] = None):
+    """Each local voter's installed models in the order it tries them, as (name, bytes), and the memory a vote
+    counts as free: RAM, free graphics memory and the models the voters' server holds, which it unloads before
+    each voter. Raises when it cannot tell. Shared by memory_note and memory_report (10.2.0)."""
+    import psutil
+    from integrations.msty import api
+    config = settings_config(settings)
+    base_url = api.resolve_provider_base_url(config)
+    sizes = api.model_file_sizes(base_url)
+    from core.llm import online
+    from config.names import TRIBUNAL_AGENT_IDS
+    from config.nodes import DEFAULT_NODES, apply_node_overrides
+    overrides = dict(config.agent_model_overrides or {})
+    node_overrides = config.node_overrides if isinstance(getattr(config, "node_overrides", None), dict) else {}
+    nodes = apply_node_overrides(DEFAULT_NODES, node_overrides)
+    # A voter without its own model setting uses its node's model, so it is measured too (DeepSeek, 2026-11-24).
+    names = {agent: overrides.get(agent) or getattr(nodes.get(agent), "model", "") for agent in TRIBUNAL_AGENT_IDS}
+    names.update({agent: name for agent, name in overrides.items() if agent not in names})
+    voters: Dict[str, List[Tuple[str, int]]] = {}
+    for agent, name in names.items():
+        # Voters on an online model load nothing locally unless every online attempt fails.
+        if not name or not (local_only or not online.routes_for(agent)):
+            continue
+        usable = [(model, sizes[model]) for model in api.real_model_candidates(agent, name, list(sizes), config)
+                  if model in sizes]
+        if usable:
+            voters[agent] = usable
+    if not voters:
+        return voters, 0
+    # Every model the router holds is unloaded before a voter's model loads, so its memory counts as free.
+    resident = sum(sizes.get(model, 0) for model in api.loaded_models(base_url))
+    return voters, psutil.virtual_memory().available + _free_gpu_bytes() + resident
+
+
 def memory_note(*, local_only: bool = False, settings: Optional[Dict[str, Any]] = None) -> Optional[str]:
     """A warning when the largest voter model will not fit in the free RAM and graphics memory; None if it fits.
 
@@ -223,37 +257,14 @@ def memory_note(*, local_only: bool = False, settings: Optional[Dict[str, Any]] 
     settings are a web API vote's own settings (10.1.1), so the check measures the models that vote will use.
     """
     try:
-        import psutil
         from integrations.msty import api
-        config = settings_config(settings)
-        base_url = api.resolve_provider_base_url(config)
-        sizes = api.model_file_sizes(base_url)
-        from core.llm import online
-        from config.names import TRIBUNAL_AGENT_IDS
-        from config.nodes import DEFAULT_NODES, apply_node_overrides
-        overrides = dict(config.agent_model_overrides or {})
-        node_overrides = config.node_overrides if isinstance(getattr(config, "node_overrides", None), dict) else {}
-        nodes = apply_node_overrides(DEFAULT_NODES, node_overrides)
-        # A voter without its own model setting uses its node's model, so it is measured too (DeepSeek, 2026-11-24).
-        names = {agent: overrides.get(agent) or getattr(nodes.get(agent), "model", "") for agent in TRIBUNAL_AGENT_IDS}
-        names.update({agent: name for agent, name in overrides.items() if agent not in names})
-        # Voters on an online model load nothing locally unless every online attempt fails.
-        needed = {}
-        for agent, name in names.items():
-            if not name or not (local_only or not online.routes_for(agent)):
-                continue
-            # The runtime moves on to a smaller same-maker backup when the main model does not fit
-            # (9.21.1), so a voter fits when its smallest allowed model fits (Codex review 2026-11-24).
-            usable = [sizes[model] for model in api.real_model_candidates(agent, name, list(sizes), config)
-                      if model in sizes]
-            if usable:
-                needed[agent] = min(usable)
-        if not needed:
-            return None
-        # Every model the router holds is unloaded before a voter's model loads, so its memory counts as free.
-        resident = sum(sizes.get(model, 0) for model in api.loaded_models(base_url))
-        free = psutil.virtual_memory().available + _free_gpu_bytes() + resident
+        voters, free = _voter_memory(local_only, settings)
     except Exception:
+        return None
+    # The runtime moves on to a smaller same-maker backup when the main model does not fit (9.21.1), so a
+    # voter fits when its smallest allowed model fits (Codex review 2026-11-24).
+    needed = {agent: min(size for _, size in models) for agent, models in voters.items()}
+    if not needed:
         return None
     agent = max(needed, key=needed.get)
     if needed[agent] + api.MEMORY_HEADROOM_BYTES <= free:
@@ -263,6 +274,37 @@ def memory_note(*, local_only: bool = False, settings: Optional[Dict[str, Any]] 
             f"included), but only about {gb(free)} of RAM and "
             "graphics memory is free. The deliberation will probably fail or slow the PC; close other programs "
             "or unload other models first.")
+
+
+def memory_report(*, settings: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Will a real test vote fit in memory now? The 00:15 night run asks this before a test vote (10.2.0).
+
+    It measures what a vote measures: free RAM plus free graphics memory plus the models the voters' server
+    holds, against each voter's first model (the one it tries first) plus MEMORY_HEADROOM_BYTES. Before, the
+    night run skipped the vote when less than 16 GB of RAM alone was free, so it skipped votes that would
+    have fitted. "fits" is None when it cannot tell (for example, the voters' model server did not answer).
+    """
+    gb = lambda value: round(value / 2**30, 1)
+    try:
+        from integrations.msty import api
+        voters, free = _voter_memory(settings=settings)
+    except Exception as error:
+        return {"fits": None, "error": f"{type(error).__name__}: {error}"[:300]}
+    if not voters:
+        return {"fits": None, "error": "No local voter model was found on the voters' model server."}
+    headroom = api.MEMORY_HEADROOM_BYTES
+    first = {agent: models[0] for agent, models in voters.items()}
+    agent = max(first, key=lambda name: first[name][1])
+    smallest = max(min(size for _, size in models) for models in voters.values())
+    return {
+        "fits": first[agent][1] + headroom <= free,
+        "free_gb": gb(free),
+        "largest_voter": agent,
+        "model": first[agent][0],
+        "needed_gb": gb(first[agent][1] + headroom),
+        "backups_fit": smallest + headroom <= free,
+        "voters": {name: {"model": model, "needed_gb": gb(size + headroom)} for name, (model, size) in first.items()},
+    }
 
 
 def start(query: str, *, jobs_dir: Path = JOBS_DIR, launch: Callable[[str], None] = _launch,

@@ -31,11 +31,16 @@ window closes the page and signs every phone out.
 
 - **Submit** a proposal (up to 4,000 characters). It becomes an ordinary
   tribunal deliberation with your name on it. One deliberation runs at a time;
-  while one is running, a new proposal is refused with "busy". On local models a
-  deliberation can take up to an hour.
+  while one is running, a new proposal is refused, and the page says why (since
+  10.2.0): another phone vote, one waiting for your answers (the page then shows
+  it and puts the cursor in its answer box), a vote sent from MCP or the web, or
+  the desktop window, a talk or a monolith's voice using the voters. On local
+  models a deliberation can take up to an hour.
 - **Recent** lists the proposals submitted from phones, by anyone, with who
   submitted each one, its state, and the verdict, confidence and reason once
-  finished. It refreshes every 30 seconds.
+  finished. While a vote deliberates, a small line shows its round, the voter
+  answering and when progress last happened (since 10.2.0). It refreshes every
+  30 seconds.
 - **Cancel this vote** stops a proposal from a phone that is still waiting or
   deliberating (since 10.1.0). It asks first, then the vote stops before the
   next voter's turn and shows "Cancelled"; nothing is saved as a verdict.

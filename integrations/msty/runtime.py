@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -115,6 +116,10 @@ class MstyRuntime:
         # uses it to say so up front: before, it only said "thinking" for up to ten minutes and the owner never
         # knew why no answer came.
         self.memory_notice: Optional[Callable[[Dict[str, Any]], None]] = None
+        # Set when the owner closes TALK TO A MONOLITH (10.2.0): the talk's turn stops at the next check, and a
+        # model it is loading or answering on is unloaded, so the talk no longer holds the voters for minutes.
+        # Unlike generation_control it does not switch to the streaming route.
+        self.stop_event: Optional[threading.Event] = None
 
     def send_to_agent(
         self,
@@ -122,8 +127,7 @@ class MstyRuntime:
         prompt: str,
         context: Optional[Dict[str, Any]] = None,
     ) -> str:
-        if self.generation_control:
-            self.generation_control.check()
+        self._check_stop()
         session = self.session_registry.get_or_create(agent_id)
         session.turns += 1
         started = time.perf_counter()
@@ -172,8 +176,7 @@ class MstyRuntime:
                 health = self._provider_health(api_module, apply_node_overrides(DEFAULT_NODES, self.config.node_overrides))
                 if (context or {}).get("require_real_model"):
                     health = self._await_own_server(api_module, health)
-                if self.generation_control:
-                    self.generation_control.check()
+                self._check_stop()
                 provider = str(health.get("active_backend") or health.get("backend") or self.config.backend)
                 provider_state = str(health.get("status", "offline"))
                 if provider_state == "offline":
@@ -345,8 +348,7 @@ class MstyRuntime:
         corrected = False
         while queue:
             model, correction = queue.pop(0)
-            if self.generation_control:
-                self.generation_control.check()
+            self._check_stop()
             started = time.perf_counter()
             attempt: Dict[str, Any] = {"model": model, "backend": health.get("active_backend") or health.get("backend") or self.config.backend}
             if correction:
@@ -355,16 +357,19 @@ class MstyRuntime:
                 if real_tribunal:
                     # Inside the try: a model that cannot fit in memory moves on to a smaller same-maker backup.
                     self._make_room_for(api_module, health, model)
-                response = api_module.send_prompt(
-                    model, prompt + correction + f"\n\nExecution model: {model}. Preserve your assigned monolith instructions and parameters.",
-                    system_prompt=system_prompt, config=self.config, base_url=health.get("base_url"),
-                    temperature=float(context.get("temperature", configured_node.temperature if configured_node else 0.2)),
-                    max_output_tokens=int(context.get("max_output_tokens", configured_node.max_output_tokens if configured_node else 900)),
-                    sampling=dict(context.get("sampling") or (configured_node.sampling() if configured_node else {})),
-                    **({"control": self.generation_control} if self.generation_control else {}),
-                )
-                if self.generation_control:
-                    self.generation_control.check()
+                call_ended = self._unload_when_stopped(api_module, health.get("base_url"), model)
+                try:
+                    response = api_module.send_prompt(
+                        model, prompt + correction + f"\n\nExecution model: {model}. Preserve your assigned monolith instructions and parameters.",
+                        system_prompt=system_prompt, config=self.config, base_url=health.get("base_url"),
+                        temperature=float(context.get("temperature", configured_node.temperature if configured_node else 0.2)),
+                        max_output_tokens=int(context.get("max_output_tokens", configured_node.max_output_tokens if configured_node else 900)),
+                        sampling=dict(context.get("sampling") or (configured_node.sampling() if configured_node else {})),
+                        **({"control": self.generation_control} if self.generation_control else {}),
+                    )
+                finally:
+                    call_ended.set()
+                self._check_stop()
                 if not response.strip():
                     raise RuntimeError("Provider returned an empty response")
                 if vote_answer and configured_node:
@@ -392,6 +397,7 @@ class MstyRuntime:
                 attempt.update(status="failed", error_type=type(exc).__name__, error=str(exc), response_time=time.perf_counter() - started)
                 attempts.append(attempt)
                 self.last_execution[session.agent_id] = {"status": "failed", "model": model, "backend": attempt["backend"], "model_attempts": list(attempts)}
+                self._check_stop()  # a stopped talk tries no backup, also after an error that ends the loop
                 if _timed_out(exc):
                     break  # the provider is busy or still loading; starting another model would only add to the load
                 if "context window" in str(exc):
@@ -408,6 +414,35 @@ class MstyRuntime:
                     queue.insert(0, (model, cut_off_request()))
         assert last_error is not None
         raise last_error
+
+    def _check_stop(self) -> None:
+        """Raise SubmissionCancelled when the vote's control was cancelled or the owner stopped the talk."""
+        if self.generation_control:
+            self.generation_control.check()
+        if self.stop_event is not None and self.stop_event.is_set():
+            raise SubmissionCancelled("The talk was stopped.")
+
+    def _unload_when_stopped(self, api_module, base_url: Optional[str], model: str) -> threading.Event:
+        """While one model call runs, unload that model as soon as the talk is stopped (10.2.0).
+
+        A model loading from the portable drive can take a quarter of an hour, and the call cannot be interrupted
+        from here; unloading the model ends it on the server instead. Set the returned event when the call ends.
+        """
+        ended = threading.Event()
+        stop = self.stop_event
+        if stop is None or not base_url or not hasattr(api_module, "unload_model"):
+            return ended
+
+        def watch() -> None:
+            while not ended.is_set():
+                if stop.wait(0.5):
+                    if not ended.is_set():
+                        log_event("talk_model_unloaded_on_stop", {"model": model})
+                        api_module.unload_model(base_url, model)
+                    return
+
+        threading.Thread(target=watch, name="talk-stop-watch", daemon=True).start()
+        return ended
 
     def _tell_memory(self, notice: Dict[str, Any]) -> None:
         """Pass a memory-wait notice to the listener, if any. A listener's error never stops the voter."""
@@ -458,8 +493,7 @@ class MstyRuntime:
                 log_event("tribunal_waits_for_memory", wait)
             self._tell_memory({**wait, "waiting": True})
             self._sleep(OWN_SERVER_POLL_SECONDS)
-            if self.generation_control:
-                self.generation_control.check()
+            self._check_stop()
 
     def stream_to_agent(
         self,
@@ -552,8 +586,7 @@ class MstyRuntime:
                           level="WARNING")
                 waited = True
             self._sleep(OWN_SERVER_POLL_SECONDS)
-            if self.generation_control:
-                self.generation_control.check()
+            self._check_stop()
             if hasattr(api_module, "clear_model_cache"):
                 api_module.clear_model_cache()
             health = self._provider_health(api_module, apply_node_overrides(DEFAULT_NODES, self.config.node_overrides))

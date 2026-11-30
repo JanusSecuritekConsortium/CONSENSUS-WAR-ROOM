@@ -299,6 +299,7 @@ class GuiState:
     talk_message: str = ""
     talk_draft: str = ""
     talk_speak_replies: bool = True
+    talk_stop: Any = field(default=None, repr=False)   # set by CLOSE to stop the answer being made (10.2.0)
 
     @property
     def theme(self):
@@ -2998,6 +2999,9 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
 
     def close_talk(_=None) -> None:
         state.talk_open = False
+        # 10.2.0: closing also stops an answer still being made, so it frees the voters and is never spoken.
+        if state.talk_stop is not None:
+            state.talk_stop.set()
         _render_page(page, state)
 
     def choose_talk_agent(agent_id: str) -> None:
@@ -3055,16 +3059,20 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
         state.talk_pending = text
         state.talk_draft = ""
         state.talk_message = thinking_message(agent_id)
+        stop = state.talk_stop = threading.Event()
         _render_page(page, state)
 
         def worker() -> None:
             try:
-                answer = conversation.ask(text)
+                answer = conversation.ask(text, stop=stop)
                 state.talk_message = ""
                 if state.talk_speak_replies:
                     _speak(talk_key(conversation.conversation_id, len(conversation.turns) - 1), agent_id, answer.text)
             except VoteBusy:
                 state.talk_message = "A vote is running. Talk again when it ends: the voters need the memory."
+                state.talk_draft = text
+            except SubmissionCancelled:
+                state.talk_message = "You closed the window, so that answer was stopped. Your message is back in the box."
                 state.talk_draft = text
             except Exception as error:
                 state.talk_message = f"{agent_id} could not answer: {error}"[:300]
@@ -3073,6 +3081,8 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
             finally:
                 state.talk_busy = False
                 state.talk_pending = ""
+                if state.talk_stop is stop:
+                    state.talk_stop = None
             if not state.ui_stopped.is_set():
                 _render_page(page, state)
 
