@@ -27,6 +27,14 @@ only shows the page.
 The page stays available while that window on the PC is open. Closing the
 window closes the page and signs every phone out.
 
+### Starting it at Windows sign-in
+
+Put a shortcut to `tools\launchers\start_phone_page.cmd` in the Windows Startup
+folder (Win+R, `shell:startup`), set to start minimized, with
+`G:\CONSENSUS_SYSTEM` as its start folder. The page then opens at each sign-in,
+as a minimized window on the taskbar. The launcher waits up to 5 minutes for
+Tailscale to connect (since 10.2.1). To stop it starting, delete the shortcut.
+
 ## What the page does
 
 - **Submit** a proposal (up to 4,000 characters). It becomes an ordinary

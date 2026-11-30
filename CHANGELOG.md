@@ -1,5 +1,20 @@
 # Changelog
 
+## 10.2.1 - The phone page can start at Windows sign-in (2026-11-30)
+
+At the owner's request ("Yes, start it"), once the phone page was set up. Nothing changes how votes are decided.
+
+### Changed
+- **The phone page waits for Tailscale.** `tools\launchers\start_phone_page.cmd` now waits up to 5 minutes for
+  Tailscale to connect (`--wait-for-tailscale 300`), so a shortcut in the Windows Startup folder can open it at
+  sign-in, when Tailscale may not have its address yet. Before, it stopped at once with "Tailscale is not
+  installed or not connected".
+
+### Fixed
+- **The phone page finds Tailscale in its install folder.** A window opened before Tailscale was installed does
+  not have it on its search path, so the page's first start after the install failed. It now also looks in
+  `Program Files\Tailscale` (`integrations.phone.server.tailscale_command`).
+
 ## 10.2.0 - A stuck voice or a closed talk no longer holds the voters; clearer phone; fairer night check (2026-11-30)
 
 The six improvements the owner approved on 30 Nov ("Yes, all six"): proposals 13-16 of the 2026-11-29 Codex

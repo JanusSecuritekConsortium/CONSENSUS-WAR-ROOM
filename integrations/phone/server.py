@@ -13,7 +13,9 @@ PIN is short. Full guide: docs/PHONE_ACCESS.md.
 """
 from __future__ import annotations
 
+import os
 import secrets
+import shutil
 import subprocess
 import threading
 import time
@@ -38,6 +40,7 @@ MAX_SESSIONS = 64
 WRONG_PIN_DELAY = 1.0  # seconds, on top of the growing wait kept with the profile
 RECENT_LIMIT = 20
 MAX_QUESTION_CHARS = tribunal_job.MAX_QUERY_CHARS
+TAILSCALE_POLL_SECONDS = 5.0  # how often a start at Windows sign-in looks again for Tailscale's address
 
 
 class Login(BaseModel):  # module level: FastAPI cannot see a request model defined inside a function here
@@ -250,20 +253,43 @@ def create_app(*, jobs_dir: Path = tribunal_job.JOBS_DIR,
     return app
 
 
-def tailscale_address(run: Callable[..., Any] = subprocess.run) -> str:
+def tailscale_command() -> str:
+    """The tailscale program: on PATH, or else in its usual install folder (10.2.1). A window opened before
+    Tailscale was installed does not have it on PATH yet, and the page then said Tailscale was missing."""
+    found = shutil.which("tailscale")
+    if found:
+        return found
+    for folder in (os.environ.get("ProgramFiles", r"C:\Program Files"), os.environ.get("ProgramFiles(x86)", "")):
+        candidate = Path(folder) / "Tailscale" / "tailscale.exe" if folder else None
+        if candidate is not None and candidate.is_file():
+            return str(candidate)
+    return "tailscale"
+
+
+def tailscale_address(run: Callable[..., Any] = subprocess.run, command: Optional[str] = None) -> str:
     """This PC's Tailscale IPv4 address, or "" when Tailscale is not installed or not connected."""
     try:
-        completed = run(["tailscale", "ip", "-4"], capture_output=True, text=True, timeout=10)
+        completed = run([command or tailscale_command(), "ip", "-4"], capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         return ""
     lines = completed.stdout.split() if completed.returncode == 0 else []
     return lines[0] if lines and lines[0].startswith("100.") else ""
 
 
-def resolve_host(configured: str, find_tailscale: Callable[[], str] = tailscale_address) -> str:
+def resolve_host(configured: str, find_tailscale: Callable[[], str] = tailscale_address, *, wait: float = 0.0,
+                 sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic,
+                 notice: Callable[[str], None] = lambda message: None) -> str:
+    """The address to listen on. With "tailscale" and a wait (seconds), it waits for Tailscale to connect: at
+    Windows sign-in the page may start before Tailscale has its address (10.2.1)."""
     configured = (configured or "").strip()
     if configured.lower() == "tailscale":
+        deadline = clock() + max(0.0, float(wait or 0))
         address = find_tailscale()
+        if not address and clock() < deadline:
+            notice(f"Waiting for Tailscale to connect (up to {int(wait)} seconds)...")
+        while not address and clock() < deadline:
+            sleep(TAILSCALE_POLL_SECONDS)
+            address = find_tailscale()
         if not address:
             raise RuntimeError("Tailscale is not installed or not connected on this PC (docs/PHONE_ACCESS.md).")
         return address
@@ -279,9 +305,12 @@ def main(argv=None) -> int:
 
     parser = argparse.ArgumentParser(description="CONSENSUS phone page (docs/PHONE_ACCESS.md).")
     parser.add_argument("--host", default=None, help="address to listen on; 'tailscale' picks this PC's Tailscale address")
+    parser.add_argument("--wait-for-tailscale", type=float, default=0.0, metavar="SECONDS",
+                        help="with 'tailscale', wait this long for Tailscale to connect (the launcher uses 300)")
     args = parser.parse_args(argv)
     try:
-        host = resolve_host(args.host if args.host is not None else online.setting(HOST_ENV, DEFAULT_HOST))
+        host = resolve_host(args.host if args.host is not None else online.setting(HOST_ENV, DEFAULT_HOST),
+                            wait=args.wait_for_tailscale, notice=print)
         app = create_app()
     except RuntimeError as error:
         print(error)
