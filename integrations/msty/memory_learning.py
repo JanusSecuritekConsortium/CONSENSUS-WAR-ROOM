@@ -39,7 +39,8 @@ Rules:
 - Skip one-off requests ("what is next?", "read it aloud"), questions, small talk and general knowledge.
 - Never save passwords, codes, account or card numbers.
 - Health and money matters the owner mentions (medication, conditions, appointments, budgets, payments) ARE
-  worth keeping: they are stored as private facts that only Aurelius reads (owner, 30 Nov 2026).
+  worth keeping: they are stored as private facts that only Aurelius reads (owner, 30 Nov 2026). So are the
+  owner's political views and activity, religion and memberships (such as a lodge or a party).
 - key: 2 to 5 lowercase words joined by underscores, e.g. "preferred_briefing_format".
   If a fact updates one already known, reuse its key exactly.
 - value: one short sentence in English.

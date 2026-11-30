@@ -57,6 +57,11 @@ with the ordinary facts, and `10 Personal/Private/Health and Money.md` with the 
 hand; tell Aurelius, Claude or Codex instead. `python -m integrations.msty.aurelius_memory obsidian` rewrites both,
 and `... mark-private` marks existing facts (it reports counts only).
 
+Since 10.5.0 a third category, `beliefs.`, keeps political views and activity, religion and memberships (such as
+a lodge or a party) private in the same way. Only facts that clearly state one are marked by themselves; work facts
+about geopolitics stay ordinary. They appear on the same private page, which keeps its file name, under "Politics
+and beliefs".
+
 ## Learning on its own (9.15.0)
 
 Every night at 23:15 the Windows task `\CONSENSUS\Aurelius memory learning` runs

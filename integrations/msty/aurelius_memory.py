@@ -27,7 +27,11 @@ SECRET = re.compile(r'-----BEGIN .*PRIVATE KEY|\b(?:password|passwd|api[_ -]?key
 # recall(..., include_private=True), which the owner must authorise first. A private fact's key starts with its
 # category ("health.medication"), which Msty's own format keeps. Anything that looks like health or money is
 # marked private even when nobody says so.
-PRIVATE_CATEGORIES = ('health', 'financial')
+# 10.5.0 (owner, 30 Nov 2026: "Yes, make them private"): political views and activity, religion and memberships
+# such as freemasonry are private too, under "beliefs". Their words are kept narrow: the owner analyses
+# geopolitics for work, and work facts must stay ordinary.
+PRIVATE_CATEGORIES = ('health', 'financial', 'beliefs')
+CATEGORY_TITLES = {'health': 'Health', 'financial': 'Money', 'beliefs': 'Politics and beliefs'}
 HEALTH_WORDS = re.compile(
     r'\b(?:health|medic\w*|medicin\w*|pills?|tablets?|dos(?:e|es|age)|\d+\s?mg|prescri\w*|doctors?|physicians?|'
     r'gp|hospital\w*|clinic\w*|diagnos\w*|symptoms?|allerg\w*|illness\w*|disease\w*|therap\w*|surger\w*|'
@@ -39,6 +43,13 @@ FINANCIAL_WORDS = re.compile(
     r'crypto\w*|bitcoin|tax(?:es)?|impuestos?|hacienda|refunds?|reembolsos?|prices?|precios?|costs?|'
     r'presupuestos?|budget\w*|euros?|payments?|pagos?|invoices?|facturas?|insurance|seguros?|pension\w*|'
     r'pensi[oó]n|money|dinero|diners|financ\w*|savings|ahorros?|eddies)\b', re.I)
+BELIEF_WORDS = re.compile(
+    r'\b(?:freemason\w*|masonic|francmas[oó]n\w*|franc-?ma[cç]on\w*|mas[oó]n(?:es|er[ií]a)?|ma[cç]oneria|'
+    r'political (?:views?|outlook|beliefs?|opinions?|affiliation|activity|activism|party)|party members?(?:hip)?|'
+    r'partidos? pol[ií]ticos?|partits? pol[ií]tics?|militan(?:t|te|cia) (?:de|del|en|a)|'
+    r'afiliad[oa]s? (?:a|al)|grupo municipal|grup municipal|municipal group|ideolog[ií]a pol[ií]tica|'
+    r'religious (?:beliefs?|views?|practice|affiliation)|creencias religiosas|creences religioses|'
+    r'confesi[oó]n religiosa)\b', re.I)
 OBSIDIAN_PAGE = ('10 Personal', 'Shared Memory.md')
 # Health and money facts get their own page in a Private folder (owner, 30 Nov 2026): kept up to date like the
 # other page, but Claude is blocked from opening that folder and Codex is told not to, unless the owner says yes.
@@ -46,7 +57,7 @@ PRIVATE_OBSIDIAN_PAGE = ('10 Personal', 'Private', 'Health and Money.md')
 
 
 def category_of(key: str) -> str | None:
-    """'health' or 'financial' for a private fact's key, else None."""
+    """'health', 'financial' or 'beliefs' for a private fact's key, else None."""
     head, dot, _ = str(key).partition('.')
     return head if dot and head in PRIVATE_CATEGORIES else None
 
@@ -57,6 +68,8 @@ def detect_category(key: str, value: str | None) -> str | None:
         return 'health'
     if FINANCIAL_WORDS.search(text):
         return 'financial'
+    if BELIEF_WORDS.search(text):
+        return 'beliefs'
     return None
 
 
@@ -97,7 +110,7 @@ def _load(db: sqlite3.Connection) -> tuple[dict, int]:
 
 def recall(query: str = '', *, include_private: bool = True, only_private: bool = False,
            db_path: Path | None = None) -> dict:
-    """Current facts matching the query. include_private=False hides health and financial facts and only says how
+    """Current facts matching the query. include_private=False hides private facts (health, money, beliefs) and only says how
     many matched (Claude and Codex, 10.4.0); only_private=True returns just those (after the owner's authorisation)."""
     if not isinstance(query, str) or len(query) > 200:
         raise ValueError('Recall query must be short text')
@@ -115,7 +128,7 @@ def recall(query: str = '', *, include_private: bool = True, only_private: bool 
     result = {'pack_id': PACK_ID, 'revision': revision, 'found': bool(facts), 'facts': facts[:30], 'truncated': len(facts)>30}
     if not include_private and not only_private and private:
         result['private_hidden'] = len(private)
-        result['private_note'] = (f'{len(private)} private (health or financial) fact(s) match but are hidden: only Aurelius '
+        result['private_note'] = (f'{len(private)} private (health, money or beliefs) fact(s) match but are hidden: only Aurelius '
                                   'reads them. Use aurelius_memory_recall_private only after the owner has said yes in '
                                   'this conversation.')
     if re.search(r'\b(?:briefing|briefings|agenda)\b', query, re.I):
@@ -141,9 +154,9 @@ ORIGINS = ('telegram', 'mobile', 'desktop', 'claude', 'codex')
 def remember(key: str, value: str, origin: str = 'desktop', *, learned: bool = False, private: str | None = None,
              db_path: Path | None = None) -> dict:
     """learned=True marks a fact Aurelius picked up from a chat by itself (memory_learning), not one the user asked to save.
-    private ('health' or 'financial') marks a private fact; one that looks like health or money is marked anyway."""
+    private ('health', 'financial' or 'beliefs') marks a private fact; one that looks like one is marked anyway."""
     if private is not None and private not in PRIVATE_CATEGORIES:
-        raise ValueError('Private must be health or financial')
+        raise ValueError('Private must be health, financial or beliefs')
     value = validate_value(value)
     plain = normalize_key(key)
     category = category_of(plain) or private or detect_category(plain, value)
@@ -255,22 +268,24 @@ def obsidian_page(state: dict, revision: int) -> str:
              'page are overwritten.', '',
              f"Updated {datetime.now().strftime('%Y-%m-%d %H:%M')} (memory revision {revision}).", '',
              '| What | Detail | How it was saved |', '| --- | --- | --- |', *_fact_rows(shown), '',
-             f'**Health and money: {hidden} private fact(s)** are on the private page (Private/Health and Money). '
+             f'**Health, money, politics and beliefs: {hidden} private fact(s)** are on the private page '
+             '(Private/Health and Money). '
              'AURELIUS reads them; Claude and Codex open it only when you say yes.', '']
     return '\n'.join(lines)
 
 
 def private_obsidian_page(state: dict, revision: int) -> str:
-    """The private page: health and financial facts only. Claude and Codex must not open it without the owner's yes."""
+    """The private page: private facts only. Claude and Codex must not open it without the owner's yes. Its file
+    keeps its 10.4.0 name, which the agents' rules point to, though it also holds politics and beliefs since 10.5.0."""
     facts = [f for f in state.get('facts', []) if f.get('status', 'current') == 'current']
-    lines = ['# Health and money (private)', '',
+    lines = ['# Health, money, politics and beliefs (private)', '',
              "**Private.** Claude and Codex must not open this page unless the owner says yes in that conversation. "
-             'AURELIUS reads these facts on this PC. Any of the three may update them when the owner mentions a health '
-             'or money matter, without reading this page.', '',
+             'AURELIUS reads these facts on this PC. Any of the three may update them when the owner mentions a health, '
+             'money, political or religious matter, without reading this page.', '',
              "Written automatically from AURELIUS's shared memory. Do not edit it here: tell AURELIUS, Claude or Codex "
              'instead. Changes made on this page are overwritten.', '',
              f"Updated {datetime.now().strftime('%Y-%m-%d %H:%M')} (memory revision {revision}).", '']
-    for category, title in (('health', 'Health'), ('financial', 'Money')):
+    for category, title in CATEGORY_TITLES.items():
         lines += [f'## {title}', '', '| What | Detail | How it was saved |', '| --- | --- | --- |',
                   *_fact_rows([f for f in facts if category_of(f.get('key', '')) == category]), '']
     return '\n'.join(lines)
@@ -298,11 +313,11 @@ def write_obsidian_page(state: dict, revision: int, vault: Path | None = None) -
 
 
 def mark_private_facts(*, db_path: Path | None = None) -> dict:
-    """Move existing facts that look like health or money under their private key. Reports counts only."""
+    """Move existing facts that look private (health, money, beliefs) under their private key. Reports counts only."""
     path = db_path or database_path()
     with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro', uri=True, timeout=10)) as db:
         state, _ = _load(db)
-    moved = {'health': 0, 'financial': 0}
+    moved = dict.fromkeys(PRIVATE_CATEGORIES, 0)
     for fact in list(state['facts']):
         key = str(fact.get('key', ''))
         if fact.get('status', 'current') != 'current' or category_of(key):

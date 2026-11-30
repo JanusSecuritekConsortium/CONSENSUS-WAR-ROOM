@@ -1,5 +1,27 @@
 # Changelog
 
+## 10.5.0 - Politics, religion and memberships are private too (2026-11-30)
+
+The owner's follow-up to 10.4.0 ("Yes, make them private"): political views and activity, religion and
+memberships are kept like health and money. Nothing changes how votes are decided.
+
+### Added
+- **A third private category, `beliefs`.** Its facts are saved under `beliefs.<key>`, hidden from Claude's and
+  Codex's ordinary look-up, returned by `aurelius_memory_recall_private` only after the owner's yes, and shown on
+  the private Obsidian page under "Politics and beliefs". `remember(private="beliefs")` and the MCP tool's
+  `private` field mark one.
+- Facts that clearly state a political view or party role, a religious belief or a lodge membership (English,
+  Spanish and Catalan) are marked anyway. The words are kept narrow on purpose: the owner analyses geopolitics for
+  work, and facts such as "geopolitical risk consulting" or a game's state-planned economy stay ordinary.
+
+### Changed
+- The private page keeps its file name, `10 Personal/Private/Health and Money.md`, which the agents' rules point
+  to; its heading now reads "Health, money, politics and beliefs".
+- Aurelius's nightly learning keeps political, religious and membership matters too, stored privately.
+
+Two facts already saved moved to the private side, at the owner's request, with their original notes; no other
+saved fact matched.
+
 ## 10.4.0 - Private health and money facts, and the shared memory in Obsidian (2026-11-30)
 
 The owner's follow-up to 10.3.0: health and financial facts readable only by Aurelius, and by Claude or GPT only

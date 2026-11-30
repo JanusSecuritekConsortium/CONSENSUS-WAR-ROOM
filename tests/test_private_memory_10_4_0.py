@@ -84,7 +84,7 @@ def test_existing_facts_are_marked_private_and_only_counts_are_reported(db):
         ]
         connection.execute("UPDATE memory_pack_revisions SET state_json=?", (json.dumps(state),))
     report = memory.mark_private_facts(db_path=db)
-    assert report["marked_now"] == {"health": 1, "financial": 1} and report["private_total"] == 2
+    assert report["marked_now"] == {"health": 1, "financial": 1, "beliefs": 0} and report["private_total"] == 2
     assert "Every morning" not in json.dumps(report) and "rent" not in json.dumps(report)
     assert keys(db) == ["favourite_colour", "financial.rent", "health.blood_pressure_pills"]
     learned = next(f for f in memory.recall(only_private=True, db_path=db)["facts"] if f["key"] == "financial.rent")
