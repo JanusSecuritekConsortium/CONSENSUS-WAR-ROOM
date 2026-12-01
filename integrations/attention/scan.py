@@ -13,6 +13,18 @@ class ClaimLost(RuntimeError):
     """Another scan took the store over after this one stalled."""
 
 
+def voters_busy() -> bool:
+    """True while a vote (or anything else holding the voters' lock) uses the graphics card.
+
+    Checked before each model call, not only when the scan starts: a vote started during a long scan
+    must not share the card with the classifier (the 1 Dec 2026 time-out)."""
+    try:
+        from integrations.mcp.tribunal_job import voters_busy as busy
+        return bool(busy())
+    except Exception:  # never let the check itself stop the scan
+        return False
+
+
 def similar(a: str, b: str) -> bool:
     left, right = set(store.normalized(a).split()), set(store.normalized(b).split())
     return bool(left and right) and len(left & right) / len(left | right) >= 0.5
@@ -316,6 +328,11 @@ def run(now: datetime | None = None, *, settings=None, readers=None, classifier=
                                (NO_ACTION, thread['key']))
                     db.commit()
                     continue
+                if voters_busy():  # a vote started meanwhile: leave the rest for the next scan
+                    summary['pending'] = sum(not t['automated'] for t in changed[index:])
+                    summary['deferred'] = 'vote'
+                    log.event('scan_deferred', reason='vote', pending=summary['pending'])
+                    break
                 calls += 1
                 try:
                     result = classifier(thread)
@@ -337,7 +354,7 @@ def run(now: datetime | None = None, *, settings=None, readers=None, classifier=
                 summary['processed'] += 1
             refresh(db, now, settings)
             db.commit()
-            if settings['auto_drafts'] and msty != 'unavailable':
+            if settings['auto_drafts'] and msty != 'unavailable' and 'deferred' not in summary:
                 summary['drafts'] = draft_missing(db, threads, settings, now, drafter, hold)
             hold()
             if settings['alert_now']:

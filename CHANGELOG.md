@@ -1,5 +1,22 @@
 # Changelog
 
+## 10.7.3 - The mail scan steps aside for a vote that starts midway (2026-12-02)
+
+Four minor fixes from the daily review of 1 Dec, released by the night run. They do not change how votes run or
+are decided.
+
+### Fixed
+- **`--ping` agrees with the settings test.** A model that thinks before answering (DeepSeek V4 Pro) was cut off
+  at the test's small limit. The settings test already counted that as working; `--ping` now does too, and says
+  "answered (it thinks before answering)". Any other error still fails.
+- **AURELIUS's mail scan checks for a vote before each model call.** It checked only when it started, so a vote
+  begun during a long scan shared the graphics card with it. The scan now stops, leaves the rest for the next run
+  (`deferred: vote`), makes no drafts, and the mail organiser after it waits too ("organise deferred").
+- **Undo never guesses between two emails with the same id.** When more than one email in the folder has the same
+  Message-ID, undo (and filing an answered question) moves none and says why.
+- **A failed removal after a copy takes the deleted mark off again.** On a server without MOVE, when the copy worked
+  but removing the inbox email failed, the email stayed marked deleted, and another mail client could remove it.
+
 ## 10.7.2 - AURELIUS's mail organiser works on every account again (2026-12-01)
 
 Told that AURELIUS's mail organiser kept failing for some accounts, the owner said "Fix it now". Run by hand

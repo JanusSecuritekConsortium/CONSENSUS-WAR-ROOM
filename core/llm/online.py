@@ -346,6 +346,12 @@ def save_settings(updates: Dict[str, str], *, prefix: str = "CONSENSUS_ONLINE_")
     return path
 
 
+def _still_thinking(exc: Exception) -> bool:
+    """True when a tiny test request was cut off at its small output limit: the model did answer."""
+    text = str(exc)
+    return "did not finish its answer (length)" in text or "stopped at the output limit" in text
+
+
 def test_setting(agent_id: str, raw: str, timeout: float = 120.0) -> tuple[bool, str]:
     """Send one tiny question to the model a setting names; (worked, plain words)."""
     ready, state = setting_state(agent_id, raw)
@@ -357,7 +363,7 @@ def test_setting(agent_id: str, raw: str, timeout: float = 120.0) -> tuple[bool,
         complete(route, "", "Reply with the single word READY.", temperature=None, max_tokens=TEST_OUTPUT_TOKENS,
                  timeout=timeout, small=True)
     except OnlineModelError as exc:
-        if "did not finish its answer (length)" in str(exc) or "stopped at the output limit" in str(exc):
+        if _still_thinking(exc):
             # The model answered and was still thinking when the test's small limit ran out: the setting works.
             return True, f"Answered in {time.monotonic() - started:.0f} s (it thinks before answering)."
         return False, str(exc)[:300]
@@ -658,6 +664,9 @@ def main() -> int:
                               max_tokens=TEST_OUTPUT_TOKENS, small=True)
             print(f"{agent_id}: {route.label} answered ({result.input_tokens}+{result.output_tokens} tokens)")
         except OnlineModelError as exc:
+            if _still_thinking(exc):
+                print(f"{agent_id}: {route.label} answered (it thinks before answering)")
+                continue
             failed += 1
             print(f"{agent_id}: {exc}")
     return 1 if failed else 0

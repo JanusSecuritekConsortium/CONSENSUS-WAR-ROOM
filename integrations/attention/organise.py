@@ -242,7 +242,10 @@ class Mailbox:
         self.select(raw)
         status, data = self.client.uid('search', None, 'HEADER', 'Message-ID', quote(message_id))
         found = data[0].split() if status == 'OK' and data and data[0] else []
-        return found[-1] if found else None
+        # Two messages with one Message-ID (a malformed id, or a duplicate copy) make it unclear which one
+        # is meant, so neither is returned; `ambiguous` lets the caller say why.
+        self.ambiguous = len(found) > 1
+        return found[0] if len(found) == 1 else None
 
     def move(self, source: str, uid: bytes, target: str) -> bool:
         if not self.can_move and not self.can_copy_move:
@@ -257,6 +260,10 @@ class Mailbox:
         status, _ = self.client.uid('STORE', uid, '+FLAGS.SILENT', '(\\Deleted)')
         if status == 'OK':
             status, _ = self.client.uid('EXPUNGE', uid)
+            if status != 'OK':
+                # Take the mark off again, so another mail client does not expunge it later and leave the
+                # email moved with no record and no undo.
+                self.client.uid('STORE', uid, '-FLAGS.SILENT', '(\\Deleted)')
         if status != 'OK':
             raise RuntimeError('Copied to the folder but not removed from the source folder')
         return True
@@ -628,6 +635,8 @@ def file(question_id: int, folder: str | None = None, *, choice=None, opener=Mai
                 box.create(wanted)
             inbox = next((f['raw'] for f in folders if f['name'].casefold() == 'inbox'), 'INBOX')
             uid = box.find(inbox, row['message_id'])
+            if uid is None and getattr(box, 'ambiguous', False):
+                return 'More than one email in the inbox has the same id, so I did not move any.'
             if uid is None:
                 db.execute('UPDATE questions SET answer=?,answered_at=? WHERE id=?', ('no longer in inbox', now.isoformat(), row['id']))
                 return 'That email is no longer in the inbox, so I left it where it is.'
@@ -658,6 +667,8 @@ def undo(move_id: int, *, opener=Mailbox, now=None, settings=None, home=None) ->
         box = opener(account)
         try:
             uid = box.find(row['target'], row['message_id'])
+            if uid is None and getattr(box, 'ambiguous', False):
+                return 'More than one email in that folder has the same id, so I did not move any back.'
             if uid is None or not box.move(row['target'], uid, row['source']):
                 return 'I could not find that email in the folder I moved it to.'
         finally:

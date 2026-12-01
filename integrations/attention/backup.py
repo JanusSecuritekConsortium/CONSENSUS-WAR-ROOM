@@ -62,7 +62,9 @@ def main(argv=None) -> int:
     except Exception as error:  # the log is the only place a windowless run can report
         log(f'{command} failed {type(error).__name__}: {error}\n{traceback.format_exc(limit=3)}')
         return 1
-    if args[0] == 'scan' and config.load()['organise_mail']:
+    if args[0] == 'scan' and config.load()['organise_mail'] and scan.voters_busy():
+        log('organise deferred: tribunal deliberating')  # a vote started during the scan; the next run sorts
+    elif args[0] == 'scan' and config.load()['organise_mail']:
         try:  # after the scan, so conversations with open items are known and stay in the inbox
             from . import organise
             log(f'organise ok {json.dumps(organise.run(), ensure_ascii=False, default=str)[:400]}')
