@@ -38,12 +38,41 @@ def _peer_checklist(node: NodeIdentity, deliberation: Dict[str, Any]) -> str:
             " its claim copied exactly as written here:\n" + "\n".join(lines))
 
 
+IN_EVIDENCE_PASSAGES = "(text in evidence_passages)"
+
+
+def _printed_once(context: Dict[str, Any]) -> Dict[str, Any]:
+    """The machine context as the voter reads it: an owner's answer or a looked-up passage that is also in
+    evidence_passages, word for word, is printed there only (10.7.1). Each one was printed twice, and in the test
+    vote of 1 Dec 2026 the looked-up passages pushed BELLATOR's prompt past the model's context window. The
+    context itself is unchanged; the quote checks read evidence_passages."""
+    passages = context.get("evidence_passages") if isinstance(context, dict) else None
+    if not isinstance(passages, list):
+        return context
+    known = {(item.get("source"), item.get("text")) for item in passages if isinstance(item, dict)}
+
+    def once(item: Any) -> Any:
+        if isinstance(item, dict) and (item.get("source"), item.get("text")) in known and item.get("text"):
+            return {**item, "text": IN_EVIDENCE_PASSAGES}
+        return item
+
+    view = dict(context)
+    if isinstance(view.get("owner_answers"), list):
+        view["owner_answers"] = [once(item) for item in view["owner_answers"]]
+    if isinstance(view.get("lookup_answers"), list):
+        view["lookup_answers"] = [
+            {**entry, "passages": [once(item) for item in entry["passages"]]}
+            if isinstance(entry, dict) and isinstance(entry.get("passages"), list) else entry
+            for entry in view["lookup_answers"]]
+    return view
+
+
 def assemble_monolith_prompt(node: NodeIdentity, proposal: str, context: Dict[str, Any]) -> str:
     profile = load_monolith_profile(node.codename)
     memory_context = context.get("memory_context", {}) if isinstance(context, dict) else {}
     context_summary = memory_context.get("summary", "No prior decisions retrieved.") if isinstance(memory_context, dict) else "No prior decisions retrieved."
     selected_model = context.get("model", node.model) if isinstance(context, dict) else node.model
-    shared_context = json.dumps(context, indent=2, ensure_ascii=True) if context else "{}"
+    shared_context = json.dumps(_printed_once(context), indent=2, ensure_ascii=True) if context else "{}"
     deliberation = context.get("deliberation", {})
     phase = deliberation.get("phase", "assessment")
     phase_instruction = {
@@ -56,12 +85,13 @@ def assemble_monolith_prompt(node: NodeIdentity, proposal: str, context: Dict[st
                               " so the tribunal deliberates again. Weigh the other roles' arguments and conditions afresh; change your vote"
                               " only for a stated reason, and ABSTAIN again if you remain genuinely uncertain.")
         if context.get("owner_answers"):
-            phase_instruction += (" The owner has answered the voters' open questions (owner_answers in the machine context)."
+            phase_instruction += (" The owner has answered the voters' open questions (owner_answers in the machine context; the text is in evidence_passages under its source id)."
                                   " Treat each answer as supplied evidence for this proposal, cite it by its source id"
                                   " (owner_answer_N), and reassess what it settles; if it settles your condition, vote on it.")
         if context.get("lookup_answers"):
             phase_instruction += (" Nobody could be asked during this vote, so CONSENSUS looked the voters' open questions up"
-                                  " in its own records (lookup_answers in the machine context). Treat each passage as a"
+                                  " in its own records (lookup_answers in the machine context; each passage's text is in evidence_passages under"
+                                  " its source id). Treat each passage as a"
                                   " supplied reference: cite it by its source id with a short exact quote, and reassess"
                                   " what it settles. A passage that does not answer your question settles nothing.")
     peer_checklist = _peer_checklist(node, deliberation) if phase != "assessment" else ""

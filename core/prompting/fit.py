@@ -4,16 +4,22 @@ Msty's llama.cpp server gives every model CONTEXT_TOKENS (the preset's `c = 8192
 with "exceeds the available context size" before any answer, and every other model has the same limit, so the
 vote would fail. On a busy news day BELLATOR's prompt reached 9,572 tokens. Rather than fail, background extras
 are trimmed in this order until the prompt fits: archive reference passages, news citations, news items,
-AETERNUM data items, older retrieved decisions, deliberation rounds older than the latest, and finally the
-personal brief is shortened. The proposal, the voter's instructions, the current round and the latest
-earlier round (which later rounds must answer) are never cut.
+AETERNUM data items, older retrieved decisions, deliberation rounds older than the latest, the data feeds'
+health reports, the personal brief (shortened), and last the latest earlier round, shortened to each voter's
+vote, claim, objection and conditions. The proposal, the voter's instructions, the current round and each
+peer's claim in the latest earlier round (which later rounds must answer) are never cut.
+
+The test vote of 1 Dec 2026 failed in its first extra round (10.7.1): the passages CONSENSUS looked up were
+added to prompts that were already full after every extra had gone, BELLATOR's reached 8,782 tokens and the
+server refused it. All three voters were over the budget in that round.
 """
 from __future__ import annotations
 
 from typing import Any, Callable, Dict, List, Tuple
 
 CONTEXT_TOKENS = 8192   # Msty llama.cpp preset: c = 8192
-CHARS_PER_TOKEN = 4.0   # measured 4.3 on an English vote prompt; Spanish and Catalan run lower
+CHARS_PER_TOKEN = 4.0   # measured 4.3 on an English vote prompt, 3.7 on BELLATOR's rerun prompt of 1 Dec 2026;
+                        # the output room (max_output_tokens, 1,600+) is far above a real answer (~250 tokens)
 MARGIN_TOKENS = 300     # chat template and the execution-model line
 
 # (path to a list, which end to drop, how many to always keep): least important first.
@@ -28,6 +34,16 @@ DROPPABLE = (
 )
 BRIEF = ("memory_context", "second_brain")
 BRIEF_FLOOR = 600       # characters of the personal brief always kept
+# The data feeds' health reports (which feed is off or stale and why): not evidence about the proposal, and
+# the packet's operator_note still names each feed's status (10.7.1).
+DIAGNOSTICS = (
+    ("bellator_context_packet", "sources"),
+    ("bellator_context_packet", "filters"),
+    ("bellator_context_packet", "real_data_layer", "sources"),
+    ("aeternum_data_packet", "sources"),
+)
+LATEST_ROUND = "deliberation.previous_rounds.latest"
+LATEST_REASONING_CHARS = 300   # of each peer's reasoning when the latest round is shortened
 
 
 def char_budget(max_output_tokens: int, system_prompt_chars: int = 0) -> int:
@@ -68,6 +84,42 @@ def _shorten_brief(context: Dict[str, Any]) -> bool:
     return False
 
 
+def _drop_diagnostics(context: Dict[str, Any]) -> str:
+    """Drop one data-feed health report; returns its path, or "" when none is left."""
+    for path in DIAGNOSTICS:
+        holder = _at(context, path[:-1])
+        if isinstance(holder, dict) and path[-1] in holder:
+            del holder[path[-1]]
+            return ".".join(path)
+    return ""
+
+
+def _shorten_latest_round(context: Dict[str, Any]) -> bool:
+    """Shorten the latest earlier round once, keeping what the next round must answer and what the checks read:
+    each voter's vote, confidence, flags, claim, objection, change condition and conditions. True only the first
+    time, so the fitting loop always ends."""
+    rounds = _at(context, ("deliberation", "previous_rounds"))
+    if not isinstance(rounds, list) or not rounds or not isinstance(rounds[-1], dict):
+        return False
+    changed = False
+    for assessment in (rounds[-1].get("assessments") or {}).values():
+        if not isinstance(assessment, dict) or assessment.get("shortened_to_fit"):
+            continue
+        for key in ("evidence_audit", "peer_responses", "unresolved_disagreements"):
+            assessment.pop(key, None)
+        argument = assessment.get("argument")
+        if isinstance(argument, dict):
+            argument.pop("evidence", None)
+            argument.pop("assumptions", None)
+        reasoning = assessment.get("reasoning")
+        if isinstance(reasoning, str) and len(reasoning) > LATEST_REASONING_CHARS:
+            assessment["reasoning"] = reasoning[:LATEST_REASONING_CHARS].rstrip() + " [shortened to fit]"
+        assessment["shortened_to_fit"] = True
+        assessment["excerpted"] = True
+        changed = True
+    return changed
+
+
 def fit_prompt(render: Callable[[Dict[str, Any]], str], context: Dict[str, Any], max_output_tokens: int,
                system_prompt_chars: int = 0) -> Tuple[str, List[str]]:
     """Render the prompt, trimming `context` in place until it fits. Returns the prompt and what was trimmed."""
@@ -82,9 +134,15 @@ def fit_prompt(render: Callable[[Dict[str, Any]], str], context: Dict[str, Any],
                 trimmed.append(".".join(path))
                 break
         else:
-            if not _shorten_brief(context):
+            dropped = _drop_diagnostics(context)
+            if dropped:
+                trimmed.append(dropped)
+            elif _shorten_brief(context):
+                trimmed.append(".".join(BRIEF))
+            elif _shorten_latest_round(context):
+                trimmed.append(LATEST_ROUND)
+            else:
                 break  # nothing left to trim; the server will say so
-            trimmed.append(".".join(BRIEF))
         prompt = render(context)
     return prompt, trimmed
 

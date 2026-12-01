@@ -1,5 +1,26 @@
 # Changelog
 
+## 10.7.1 - An extra round's prompt fits the voter's model (2026-12-01)
+
+The real test vote of 1 Dec ran with Msty stopped, as at night. Every answer came in without a time-out (the 10.7.0
+fix held), and after three rounds without consensus CONSENSUS looked the voters' open questions up in its own
+records, as 10.6.0 does when nobody can be asked. That first extra round then failed: the passages it found were
+added to prompts that were already full after every optional part had been cut, and each passage was printed
+twice. BELLATOR's prompt reached 8,782 tokens, more than its model's 8,192-token window, the model server refused
+it, and the vote ended without a verdict. Rebuilt from the saved record, all three voters' prompts were over the
+limit in that round. These changes change how votes run and wait for a night test vote.
+
+### Fixed
+- **An owner's answer or a looked-up passage is printed once.** Its text now sits only in `evidence_passages`,
+  where the quote checks read it; `owner_answers` and `lookup_answers` keep the questions and the source id, and
+  the rerun instruction says where the text is.
+- **More can be cut when a prompt is still too long.** After the optional parts the data feeds' health reports
+  go (which feed is off and why: the feed packet's own note still names each feed's status), then the personal
+  brief is shortened as before, and last the latest round is shortened to each voter's vote, flags, claim,
+  objection and conditions. Each peer's claim, which the next answer must quote, is never cut. Rebuilt with these
+  changes, the failed round's prompts fit: BELLATOR 22,167 characters of 24,960, AETERNUM 19,899 of 24,191 and
+  RATIONALIS 24,479 of 24,954.
+
 ## 10.7.0 - Votes keep the graphics card, and DeepSeek's settings test works (2026-12-01)
 
 Asked what else could be improved and how DeepSeek was doing, Claude looked into the daytime test vote that failed
