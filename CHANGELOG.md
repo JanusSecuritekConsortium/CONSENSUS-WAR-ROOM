@@ -1,5 +1,20 @@
 # Changelog
 
+## 10.6.1 - CONSENSUS MCP speaks the client's protocol version (2026-12-01)
+
+Msty Go's settings showed CONSENSUS MCP as "Connected using an older MCP version. Basic tools may work, but some
+features could be limited." The server always answered the 2024-11-05 protocol version, whatever the client asked
+for, while Msty Go knows versions up to 2025-11-25. Every tool worked. The owner asked to fix it ("Yes, fix it").
+Nothing changes how votes are decided.
+
+### Fixed
+- **The server answers with the client's protocol version** when it is one it knows (2025-11-25, 2025-06-18,
+  2025-03-26 or 2024-11-05), and with the newest otherwise. It offers only tools with text results, which work the
+  same in each version, and announces no other capability.
+- **`ping` is answered.** Clients use it to check the server is alive; it used to get an "Unsupported method" error.
+- **The server reports CONSENSUS's own version** instead of a stale 7.13.5.
+- AURELIUS's own MCP client asks for 2025-06-18 and now gets it; Claude Code and Codex get the version they ask for.
+
 ## 10.6.0 - Votes that finish, and a more private shared memory (2026-12-01)
 
 The owner approved everything proposed on 1 Dec ("Do all of them"): two fixes from the night test vote of 1 Dec and

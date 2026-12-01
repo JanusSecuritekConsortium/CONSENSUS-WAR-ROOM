@@ -984,6 +984,26 @@ def _mcp_result_text(data: dict[str, Any]) -> dict[str, Any]:
     return {"content": [{"type": "text", "text": _json(data)}]}
 
 
+# MCP protocol versions this server speaks, newest first (10.6.1; owner, 1 Dec 2026: Msty Go showed "Connected using
+# an older MCP version" because the server always answered 2024-11-05). It offers only tools with text results, which
+# work the same in each version, so it answers with the client's version when it knows it, else the newest it knows.
+SUPPORTED_PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
+
+
+def negotiated_protocol_version(params: Any) -> str:
+    requested = params.get("protocolVersion") if isinstance(params, dict) else None
+    return requested if requested in SUPPORTED_PROTOCOL_VERSIONS else SUPPORTED_PROTOCOL_VERSIONS[0]
+
+
+def _system_version() -> str:
+    """CONSENSUS's own version for serverInfo (it said 7.13.5 until 10.6.1)."""
+    try:
+        found = re.search(r'SYSTEM_VERSION\s*=\s*"([^"]+)"', (PROJECT_ROOT / "config" / "version.py").read_text(encoding="utf-8"))
+    except OSError:
+        return "unknown"
+    return found.group(1) if found else "unknown"
+
+
 def handle_jsonrpc(message: dict[str, Any]) -> dict[str, Any] | None:
     method = message.get("method")
     request_id = message.get("id")
@@ -991,12 +1011,14 @@ def handle_jsonrpc(message: dict[str, Any]) -> dict[str, Any] | None:
     try:
         if method == "initialize":
             result = {
-                "protocolVersion": "2024-11-05",
+                "protocolVersion": negotiated_protocol_version(message.get("params")),
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": "AURELIUS shared memory" if ONLY_TOOLS == set(MEMORY_TOOLS) else "CONSENSUS MCP",
-                               "version": "7.13.5"},
+                               "version": _system_version()},
             }
             _diagnostic_log("mcp_initialize", request_id=request_id, protocol_version=result["protocolVersion"])
+        elif method == "ping":
+            result = {}  # a client checking the server is alive (every MCP version has it)
         elif method == "tools/list":
             tools = visible_tools()
             result = {"tools": tools}

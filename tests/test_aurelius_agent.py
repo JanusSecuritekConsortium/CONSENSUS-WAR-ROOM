@@ -376,7 +376,7 @@ class MCPTests(unittest.TestCase):
         from integrations.mcp import consensus_mcp_server as server
         client = MCPConnection(server.handle_jsonrpc)
         client.initialize()
-        self.assertEqual(client.version, '2024-11-05')
+        self.assertEqual(client.version, '2025-06-18')  # since 10.6.1 the server answers with the client's version
         self.assertIn('aurelius_memory_recall', {t['name'] for t in client.discover()})
         with patch.dict(server.TOOL_HANDLERS, {'aurelius_memory_recall': lambda a: {'facts': []}}):
             result = client.call('aurelius_memory_recall', {'query': 'topic'})
