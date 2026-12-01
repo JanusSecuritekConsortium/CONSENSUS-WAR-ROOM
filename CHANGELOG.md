@@ -1,5 +1,22 @@
 # Changelog
 
+## 10.6.2 - The calendar is back in AURELIUS's briefings, and large emails are listed (2026-12-01)
+
+Asked what else could be improved, Claude found that the Proton Calendar had been missing from every morning
+briefing since 27 Nov. Its shared feed had grown to 2,000,937 bytes, 937 over the 2,000,000-byte limit AURELIUS
+used for every download, and the briefing said only "Unavailable: Proton Calendar". Every morning, Gmail, work mail
+and iCloud also reported "A message was skipped (size/metadata limit)": mail over 2 MB, usually with attachments,
+was left out entirely. The owner chose to fix both ("Fix both"). Nothing changes how votes are decided.
+
+### Fixed
+- **Calendars have their own limit of 20 MB**, with a warning in the briefing above 16 MB, so a growing calendar
+  never disappears silently again. Mail keeps its 2 MB limit for reading a message in full.
+- **An unavailable source says why**, in safe words (for example "calendar larger than the 20 MB limit", "calendar
+  download failed (HTTP 404)", "could not connect"); server responses, links and credentials are never shown.
+- **A source the previous briefing of the same kind could not read either is marked "needs checking"**.
+- **Mail over 2 MB is listed by sender, subject and date**, marked as large; its text and attachments are not read.
+  Only its headers are fetched.
+
 ## 10.6.1 - CONSENSUS MCP speaks the client's protocol version (2026-12-01)
 
 Msty Go's settings showed CONSENSUS MCP as "Connected using an older MCP version. Basic tools may work, but some

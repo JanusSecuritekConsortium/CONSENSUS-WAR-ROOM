@@ -28,14 +28,18 @@ def section(title, items, budget):
     return '\n'.join(lines)
 
 
-def personal_digest(results, now, tasks=None, weekly=False, morning=True, *, excluded_titles=(), include_locations=False, changes=(), controlled=False):
+def personal_digest(results, now, tasks=None, weekly=False, morning=True, *, excluded_titles=(), include_locations=False, changes=(), controlled=False, repeated=()):
     from .followups import task_item, mail_item
     from .interaction_store import visible
     mail, failures = [], []
     low = 0
     for source in results:
         if source['status']=='unavailable':
-            failures.append(source['label'])
+            # 10.6.2: say why, and flag a source the previous briefing could not read either (`repeated`).
+            notes = [source['reason']] if source.get('reason') else []
+            if source.get('id') in repeated:
+                notes.append('also in the previous briefing; needs checking')
+            failures.append(source['label'] + (' (' + '; '.join(notes) + ')' if notes else ''))
         if source['status']!='ok':
             continue
         priority, isolated = mail_context(source.get('messages', []), now)
@@ -78,7 +82,7 @@ def personal_digest(results, now, tasks=None, weekly=False, morning=True, *, exc
         sections.append(next((line for line in calendar if line.startswith('No overlaps detected')),
                              'No overlaps detected between events with known start and end times.'))
     if failures:
-        sections.append('Unavailable: '+short(', '.join(failures),180))
+        sections.append('Unavailable: '+short(', '.join(failures),300))
     if any('does not share the title' in line for line in calendar):
         sections.append('Some calendar titles are hidden.')
     sections.append('Partial coverage; calendar updates may lag. Details saved in the vault.')

@@ -93,7 +93,8 @@ def render(results, now, mode='weekly'):
         counts = ', '.join(str(len(result[key]))+' '+key for key in ('messages', 'events', 'files') if key in result)
         if 'messages' in result:
             counts += ' (Inbox '+str(sum(m['direction']=='inbox' for m in result['messages']))+', Sent '+str(sum(m['direction']=='sent' for m in result['messages']))+'; cap 100 per folder, 200 combined)'
-        lines.append(result['label']+': '+result['status']+(' — '+counts if counts else '')+' | checked '+result.get('checked_at', now.isoformat()))
+        reason = (' ('+result['reason']+')') if result['status'] == 'unavailable' and result.get('reason') else ''
+        lines.append(result['label']+': '+result['status']+reason+(' — '+counts if counts else '')+' | checked '+result.get('checked_at', now.isoformat()))
         lines.extend('  '+warning for warning in result.get('warnings', []))
     lines.extend(['', 'Mail review covers up to 100 Inbox and 100 Sent messages per account from the last 30 days. Other folders and older commitments are not covered.',
                   'Request matching is a conservative keyword check, not a complete semantic review. No detected email reply does not establish that you missed or failed to complete an action.'])
@@ -153,7 +154,8 @@ def render_english(results, now, mode='weekly'):
             counts = ': '+str(len(result['events']))+' calendar entries; attendance is not confirmed'
         elif 'files' in result:
             counts = ': '+str(len(result['files']))+' files returned'
-        lines.append('- '+clean(result['label'])+': '+states.get(result['status'],clean(result['status']))+counts)
+        reason = (' ('+clean(result['reason'])+')') if result.get('status') == 'unavailable' and result.get('reason') else ''
+        lines.append('- '+clean(result['label'])+': '+states.get(result['status'],clean(result['status']))+reason+counts)
         for warning in result.get('warnings',[]):
             lines.append('  Source limitation: '+warning_text(warning))
     lines.extend(['', 'LIMITATIONS',
@@ -182,12 +184,30 @@ def build(mode='weekly', *, vault=None, target_hash=None):
     summary = personal_digest(results, now, tasks, weekly=mode=='weekly', morning=mode=='morning',
                               excluded_titles=config.get('agenda_reminder_excluded_titles', []),
                               include_locations=config.get('agenda_include_locations_by_default', False) is True,
-                              changes=changes, controlled=True)
+                              changes=changes, controlled=True,
+                              repeated=previously_unavailable(vault or VAULT, mode, now))
     body = summary+'\n\nDETAILS AND SOURCES\n\n'+body
     return {'body_text': body, 'generated_at': now.isoformat(), 'mode': mode,
             'telegram_text': summary,
             'calendar_snapshot': calendar_snapshot, 'followups': followups,
-            'coverage': [{k: r[k] for k in ('id', 'label', 'status', 'checked_at', 'warnings') if k in r} for r in results]}
+            'coverage': [{k: r[k] for k in ('id', 'label', 'status', 'reason', 'checked_at', 'warnings') if k in r} for r in results]}
+
+
+def previously_unavailable(vault, mode, now):
+    """Sources the previous briefing of this mode could not read either (10.6.2; owner, 1 Dec 2026). The calendar was
+    missing for five mornings in a row before anyone noticed; a source that fails again is now flagged."""
+    import json
+    from pathlib import Path
+    today = now.astimezone(TZ).date().isoformat()
+    earlier = sorted(path for path in (Path(vault) / 'Deliveries').glob('*-' + mode + '.json') if path.name[:10] < today)
+    if not earlier:
+        return set()
+    try:
+        record = json.loads(earlier[-1].read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return set()
+    return {item.get('id') for item in record.get('coverage') or []
+            if isinstance(item, dict) and item.get('status') == 'unavailable'}
 
 
 def run(mode='weekly'):

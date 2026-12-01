@@ -18,7 +18,32 @@ from .store import secret_read, secret_write
 
 TZ = ZoneInfo('Europe/Madrid')
 MAX_BYTES = 2_000_000
+# 10.6.2 (owner, 1 Dec 2026: "Fix both"): a calendar feed is plain text and grows with every event. The owner's Proton
+# Calendar passed 2,000,000 bytes on 27 Nov (by 937 bytes) and was missing from every briefing since, shown only as
+# "Unavailable". Calendars get their own limit, and a warning when a feed nears it.
+CALENDAR_MAX_BYTES = 20_000_000
+CALENDAR_WARN_BYTES = 16_000_000
 SCOPES = ['Mail.ReadWrite', 'User.Read']  # write only for sorting into folders (attention/organise.py)
+
+
+class SourceProblem(ValueError):
+    """A source failure whose message is safe to show the owner: no URL, token, server response or credential."""
+
+
+def public_reason(error: Exception) -> str:
+    """Why a source could not be read, in a few safe words for the briefing (10.6.2)."""
+    if isinstance(error, SourceProblem):
+        return str(error)
+    name = type(error).__name__.casefold()
+    if isinstance(error, FileNotFoundError):
+        return 'file not found'
+    if 'timeout' in name or 'timedout' in name:
+        return 'the source did not answer in time'
+    if 'connection' in name or isinstance(error, OSError):
+        return 'could not connect'
+    if 'auth' in name or 'login' in name:
+        return 'sign-in failed'
+    return 'read failed (' + type(error).__name__ + ')'
 
 
 def plain(text):
@@ -92,10 +117,13 @@ def imap_mail(account, now, days=30, limit=100):
                 status, data = client.uid('fetch', uid, '(RFC822.SIZE)')
                 metadata = b' '.join(x for x in data or [] if isinstance(x, bytes))
                 size = re.search(rb'RFC822.SIZE\s+(\d+)', metadata)
-                if status != 'OK' or not size or int(size[1]) > MAX_BYTES:
+                if status != 'OK' or not size:
                     warnings.append('A message was skipped (size/metadata limit)')
                     continue
-                status, data = client.uid('fetch', uid, '(BODY.PEEK[])')
+                # 10.6.2 (owner, 1 Dec 2026): a message over 2 MB (usually attachments) was skipped whole, every day,
+                # in three accounts. Now its headers alone are read, so the briefing still shows sender and subject.
+                large = int(size[1]) > MAX_BYTES
+                status, data = client.uid('fetch', uid, '(BODY.PEEK[HEADER])' if large else '(BODY.PEEK[])')
                 part = next((x for x in data or [] if isinstance(x, tuple)), None)
                 if status != 'OK' or not part or len(part[1]) > MAX_BYTES:
                     warnings.append('A message could not be read')
@@ -108,15 +136,20 @@ def imap_mail(account, now, days=30, limit=100):
                 except (ValueError, TypeError, OverflowError):
                     warnings.append('Message with invalid date skipped')
                     continue
-                body = message.get_body(preferencelist=('plain', 'html'))
-                body_text = plain(body.get_content()) if body else ''
+                if large:
+                    body_text = ''
+                    warnings.append('Messages over 2 MB are listed by sender and subject only; their text and attachments are not read')
+                else:
+                    body = message.get_body(preferencelist=('plain', 'html'))
+                    body_text = plain(body.get_content()) if body else ''
                 if len(body_text) > 8000:
                     warnings.append('Long message bodies truncated to 8000 characters')
                 messages.append({'id': account['id']+':'+folder+':'+validity+':'+uid.decode(),
                     'message_id': str(message.get('Message-ID', '')), 'references': str(message.get('References', ''))+' '+str(message.get('In-Reply-To', '')),
                     'subject': str(message.get('Subject', ''))[:300], 'from': str(message.get('From', '')),
                     'to': str(message.get('To', '')), 'date': stamp.isoformat(), 'direction': direction,
-                    'body': body_text[:8000], 'bulk': bool(message.get('List-Unsubscribe') or message.get('List-Id'))})
+                    'body': body_text[:8000], 'bulk': bool(message.get('List-Unsubscribe') or message.get('List-Id')),
+                    **({'large': True} if large else {})})
     if not readable_folders:
         raise RuntimeError('No readable mail folders')
     return {'messages': messages, 'warnings': sorted(set(warnings)), 'readable_folders': readable_folders}
@@ -194,28 +227,32 @@ def calendar_events(account, now, mode='weekly'):
     import recurring_ical_events
     warnings = []
     path = account.get('path')
+    limit_mb = str(CALENDAR_MAX_BYTES // 1_000_000)
     if path:
         source = Path(path)
-        if source.stat().st_size > MAX_BYTES:
-            raise ValueError('Calendar export too large')
+        if source.stat().st_size > CALENDAR_MAX_BYTES:
+            raise SourceProblem('calendar export larger than the ' + limit_mb + ' MB limit')
         data = source.read_bytes()
         warnings.append('Local export last modified '+datetime.fromtimestamp(source.stat().st_mtime, TZ).isoformat()+'; refresh the export to see changes')
     else:
         import requests
         url = secret_read(account['id']).get('url', '')
         if urlparse(url).scheme != 'https':
-            raise ValueError('HTTPS calendar link or local ICS file required')
+            raise SourceProblem('HTTPS calendar link or local ICS file required')
         with requests.get(url, timeout=25, stream=True, allow_redirects=False) as response:
             if response.status_code != 200:
-                raise ValueError('Calendar download failed')
+                raise SourceProblem('calendar download failed (HTTP ' + str(response.status_code) + ')')
             chunks, length = [], 0
             for chunk in response.iter_content(65536):
                 length += len(chunk)
-                if length > MAX_BYTES:
-                    raise ValueError('Calendar too large')
+                if length > CALENDAR_MAX_BYTES:
+                    raise SourceProblem('calendar larger than the ' + limit_mb + ' MB limit')
                 chunks.append(chunk)
             data = b''.join(chunks)
         warnings.append('Shared calendar feed can lag changes; confirm urgent changes in Proton Calendar')
+    if len(data) > CALENDAR_WARN_BYTES:
+        warnings.append('Calendar is ' + str(round(len(data) / 1_000_000, 1)) + ' MB, near the ' + limit_mb
+                        + ' MB limit; old events could be archived')
     start, end = calendar_window(now, mode)
     calendar = icalendar.Calendar.from_ical(data)
     recurring_uids = {str(event.get('UID', '')) for event in calendar.walk('VEVENT')
@@ -319,6 +356,8 @@ def collect(config, now=None, mode='weekly'):
                 # An account whose setup was never finished is not an outage: no daily "Unavailable" warning.
                 unfinished = bool(missing_fields(account))
                 result.update(status='not configured' if unfinished else 'unavailable', error_type=type(error).__name__)
+                if not unfinished:
+                    result['reason'] = public_reason(error)  # 10.6.2: the briefing says why, in safe words
         return result
     with ThreadPoolExecutor(max_workers=4) as pool:
         return list(pool.map(read, config['accounts']))

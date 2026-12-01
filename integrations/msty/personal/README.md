@@ -182,7 +182,11 @@ Morning reviews collect seven days starting today; evening reviews
 collect tomorrow's events; weekly reviews collect next Monday through Sunday.
 Each includes possible unanswered requests from enabled Inbox/Sent sources and
 bounded local Drive activity. They do not prove that work was completed or that
-an unanswered email was missed. Calendar feed lag and mail/Drive caps appear in
+an unanswered email was missed. Since 10.6.2 an unavailable source says why
+(for example "calendar larger than the 20 MB limit"), and one the previous briefing
+of the same kind could not read either is marked "needs checking". Calendars may be
+up to 20 MB, with a warning above 16 MB; mail over 2 MB is listed by sender and
+subject only. Calendar feed lag and mail/Drive caps appear in
 source coverage. Existing jobs are upgraded in place, including their command
 payloads, and a full Msty database backup is created before changes.
 
