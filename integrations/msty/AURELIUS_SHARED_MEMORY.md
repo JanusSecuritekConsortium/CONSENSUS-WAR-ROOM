@@ -78,6 +78,14 @@ version these tools wrote, keeps what Msty added, changed or marked as no longer
 version. It runs at the next look-up, before the next save or forget, and at the start of the nightly learning run;
 `python -m integrations.msty.aurelius_memory repair` runs it by hand.
 
+## Privacy and corrections (10.6.0)
+
+The saved briefing is added only to AURELIUS's own look-up, never to Claude's or Codex's. When the guard repairs
+a save by Msty Go, a fact that looks like health, money or beliefs moves under its private key. The nightly
+learning run lets the local model mark a learned fact private (`private`: health, financial or beliefs), marks
+existing facts the word lists now recognise, and skips a learned fact that changed after the run read the memory,
+so a correction made through Telegram, Claude or Codex in the meantime stays.
+
 ## Politics and beliefs (10.5.0)
 
 Since 10.5.0 a third category, `beliefs.`, keeps political views and activity, religion and memberships (such as

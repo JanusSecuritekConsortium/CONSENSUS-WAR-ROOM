@@ -26,7 +26,9 @@ MIN_CHARS = 15         # "ok", "1", "Hello Aurelius" carry nothing to learn
 FORWARDED = re.compile(r'reenviad|forwarded', re.I)
 
 SCHEMA = {'type': 'object', 'properties': {'facts': {'type': 'array', 'items': {
-    'type': 'object', 'properties': {'key': {'type': 'string'}, 'value': {'type': 'string'}},
+    'type': 'object', 'properties': {'key': {'type': 'string'}, 'value': {'type': 'string'},
+                                     # 10.6.0: the model marks a private fact itself; word lists miss words.
+                                     'private': {'type': 'string', 'enum': ['none', 'health', 'financial', 'beliefs']}},
     'required': ['key', 'value']}}}, 'required': ['facts']}
 
 PROMPT = '''You keep the long-term memory of the owner's personal assistant, Aurelius.
@@ -44,6 +46,8 @@ Rules:
 - key: 2 to 5 lowercase words joined by underscores, e.g. "preferred_briefing_format".
   If a fact updates one already known, reuse its key exactly.
 - value: one short sentence in English.
+- private: "health" for health matters, "financial" for money matters, "beliefs" for political views and
+  activity, religion and memberships; otherwise "none". Work on politics, religion or geopolitics is "none".
 - If nothing lasting was said, return an empty list.
 
 Already known:
@@ -156,29 +160,42 @@ def run(*, dry=False, chat=None, send=None, db_path=None, now=None) -> dict:
             guard = memory.repair_after_msty(db_path=db_path)
         except (ValueError, sqlite3.Error, OSError):
             pass
+        # 10.6.0 (Codex review 30 Nov, approved 1 Dec 2026): facts that look private but were saved as ordinary ones
+        # (before the word lists knew a word, say) move under their private key. Counts only.
+        try:
+            guard['marked_private'] = sum(memory.mark_private_facts(db_path=db_path)['marked_now'].values())
+        except (ValueError, sqlite3.Error, OSError):
+            pass
     messages, last = new_messages(int(state.get('after', 0)), db_path=db_path)
-    learned, saved, refused = [], [], 0
+    learned, saved, refused, kept_newer = [], [], 0, 0
     for text in chunks(messages):
+        # What the memory held before the model call (minutes): a fact corrected meanwhile is not overwritten.
+        known = None if dry else memory.current_values(db_path=db_path)
         learned += learn(text, known_facts(db_path=db_path), chat=chat)
         if dry:
             continue
         for fact in learned[len(saved) + refused:]:
+            private = fact.get('private') if fact.get('private') in memory.PRIVATE_CATEGORIES else None
             try:
-                result = memory.remember(fact['key'], fact['value'], 'telegram', learned=True, db_path=db_path)
+                result = memory.remember(fact['key'], fact['value'], 'telegram', learned=True, private=private,
+                                         db_path=db_path, known=known)
             except ValueError:
                 refused += 1  # a credential, a bad key or a full pack: never saved
                 continue
-            if result.get('unchanged'):
+            if result.get('unchanged') or result.get('skipped'):
                 refused += 1
+                kept_newer += bool(result.get('skipped'))
             else:
                 saved.append({'key': result['key'], 'value': result['value']})
+                known[result['key']] = result['value']  # the run's own save is not a change made meanwhile
     if not dry:
         if saved:
             report(saved, now, send=send)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({'after': last, 'checked_at': now.isoformat()}), encoding='utf-8')
     return {'messages': len(messages), 'learned': learned if dry else saved, 'skipped': refused, 'dry_run': dry,
-            'restored_after_msty': guard['restored']}
+            'restored_after_msty': guard['restored'], 'marked_private': guard.get('marked_private', 0),
+            'kept_newer': kept_newer}
 
 
 def main(argv=None) -> int:

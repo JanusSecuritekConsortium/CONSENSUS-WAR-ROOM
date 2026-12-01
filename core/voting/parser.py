@@ -20,6 +20,21 @@ def _fold_json_fields(raw: str) -> str:
     return normalized
 
 
+# A voter's last chance (owner, 1 Dec 2026: "Do all of them"). In the test vote of 1 Dec AETERNUM's first answer
+# left out a peer in every round after the first, and in round 6 its corrected answer still quoted a peer's claim
+# inexactly, so the whole vote ended after 3 hours 20 minutes. When the corrected answer is wrong only in its peer
+# responses, the vote is kept without the faulty ones; the turn records what was dropped.
+PEER_RESPONSE_ERRORS = frozenset({
+    "invalid peer response identity or round", "peer response must quote a supplied peer claim",
+    "invalid peer response stance", "peer response needs reason", "must address each peer in the latest completed round",
+})
+KEEP_WITHOUT_BAD_PEER_RESPONSES = "keep_vote_without_bad_peer_responses"
+
+
+def only_peer_response_problems(errors: List[str]) -> bool:
+    return bool(errors) and all(error in PEER_RESPONSE_ERRORS for error in errors)
+
+
 VOTE_FIELDS = ("VOTE", "RESULT", "CONFIDENCE", "EVIDENCE_QUALITY", "CRITICAL_RISK", "RATIONALE", "REASONING", "RISKS",
                "CONDITIONS", "ARGUMENT", "PEER_RESPONSES", "REVIEW_REQUIRED", "REVIEW_REASON", "VOTE_CHANGE_REASON",
                "UNRESOLVED_DISAGREEMENTS")
@@ -183,6 +198,11 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
                 # so it is refused like a wrong quote (one correction, then the answer fails).
                 validation_errors.append(f"evidence quotes {audit['source'] or 'an unnamed source'}, but no passage from that "
                                          "source was supplied; quote only supplied passages, or cite without a quote")
+    if (context or {}).get(KEEP_WITHOUT_BAD_PEER_RESPONSES) and only_peer_response_problems(validation_errors):
+        from core.voting.arguments import valid_peer_responses
+        draft = Vote(node.codename, node.role, vote, confidence, "", peer_responses=argument_fields["peer_responses"])
+        argument_fields["peer_responses"] = valid_peer_responses(draft, context or {})
+        validation_errors = []
     if validation_errors:
         return Vote(
             node_key=node.codename,

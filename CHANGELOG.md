@@ -1,5 +1,43 @@
 # Changelog
 
+## 10.6.0 - Votes that finish, and a more private shared memory (2026-12-01)
+
+The owner approved everything proposed on 1 Dec ("Do all of them"): two fixes from the night test vote of 1 Dec and
+the five proposals of the 30 Nov Codex review. The vote changes change how votes run and wait for a night test vote.
+
+That test vote ran 3 hours 20 minutes and reached no verdict. AETERNUM's first answer left out one of the other
+voters in every round after the first, so each of its turns needed the second chance on the same model. Three
+reruns with nobody to answer the voters' questions changed nothing. In the last round AETERNUM's corrected answer
+quoted a peer's claim inexactly, both backups failed too, and the whole vote ended there.
+
+### Changed (votes)
+- **Each voter sees the peers it must answer.** From the second round on, the prompt lists every other voter with
+  its exact claim from the latest round, to copy into PEER_RESPONSES.
+- **A last-chance answer wrong only in its peer responses keeps its vote.** When the corrected answer (local or
+  online) still leaves out a peer or misquotes one, the vote counts without the faulty peer responses and the turn
+  records what was dropped (`peer_responses_dropped`). Any other fault (an invented source, a missing field, a
+  changed vote without a reason) still fails the answer as before.
+- **With nobody to ask, a rerun is no longer blind.** In a command-line or night vote the voters' open questions are
+  looked up in CONSENSUS's own records (earlier real votes and the GhostNotes archive; the personal brief is in
+  every prompt already, and nothing is fetched online). New passages become citable evidence (`lookup_answers`);
+  when nothing new is found the reruns end, as when the owner gives no answer. Voters are never told what to
+  assume: an uncertain voter may still abstain (owner rule, 17 Nov 2026). Guest votes keep their plain reruns.
+- **A stricter majority is never decided by the priority voter** (Codex review 30 Nov, proposal 20). With the
+  majority set above a simple majority (for example 3 of 3), a split such as APPROVE, DENY and ABSTAIN ends in
+  NO_CONSENSUS instead of the priority voter's vote. The usual majority of 2 is unchanged.
+
+### Changed (shared memory)
+- **The briefing reaches only AURELIUS's own look-up** (proposal 17). A look-up with "briefing" or "agenda" used to
+  hand Claude and Codex the saved briefing too, which can hold mail senders, subjects and calendar entries.
+- **Facts Msty Go saves itself are checked for privacy** (proposal 18). When the guard repairs a save by Msty Go,
+  a fact that looks like health, money or beliefs moves under its private key.
+- **Night learning can mark a fact private itself** (proposal 19). The local model may set `private` (health,
+  financial, beliefs) on a learned fact; the word lists also know a few more conditions (asthma, diabetes,
+  migraine and the like) and someone's own religion ("I am an atheist", "religion: Catholic"), while work on
+  religion or geopolitics stays ordinary. Each night run also marks existing facts the lists now recognise.
+- **Night learning never overwrites a newer correction** (proposal 21). A learned fact is skipped when the fact
+  changed after the run read the memory (the run reports it as `kept_newer`).
+
 ## 10.5.3 - Three small fixes to the shared memory (2026-12-01)
 
 The three minor fixes of the 30 Nov Codex review, released by the night run. Nothing changes how votes are decided.

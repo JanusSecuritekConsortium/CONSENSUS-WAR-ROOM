@@ -12,6 +12,7 @@ from core.voting.rules import (
     confidence_qualified_votes,
     consensus_confidence,
     majority_result,
+    majority_threshold,
     priority_ordered_votes,
     summarize_reason,
 )
@@ -218,9 +219,12 @@ class ConsensusEngine:
                 proposal_classification=classification_payload,
             )
 
-        if majority_result(qualified_votes) is not None:
+        stricter = int(self.rules.majority or 0) > majority_threshold(len(voting_votes))
+        if majority_result(qualified_votes) is not None or (
+                stricter and any(vote.vote in {VoteValue.APPROVE, VoteValue.DENY} for vote in qualified_votes)):
             # A simple majority exists but not the configured one (for example unanimity): the priority
-            # tie-break must not override the owner's stricter rule.
+            # tie-break must not override the owner's stricter rule. With a stricter rule a split with no simple
+            # majority (APPROVE, DENY, ABSTAIN) ends here too (Codex review 30 Nov, approved 1 Dec 2026).
             review_triggers.append("configured_majority_not_met")
             return self._terminal_result(
                 query, FinalVerdict.NO_CONSENSUS,

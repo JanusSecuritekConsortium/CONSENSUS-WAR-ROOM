@@ -36,6 +36,19 @@ def correction_request(problems: str) -> str:
             + " Every peer in the latest completed round must appear in PEER_RESPONSES, quoting that peer's claim word for word.")
 
 
+def _check_answer(response: str, node, elapsed: float, backend: str, context: Dict[str, Any], last_chance: bool):
+    """Parse a vote answer. On the voter's last chance (its corrected answer), an answer wrong only in its peer
+    responses is kept without the faulty ones (owner, 1 Dec 2026). Returns (vote, problems dropped or [])."""
+    from core.voting.parser import KEEP_WITHOUT_BAD_PEER_RESPONSES, only_peer_response_problems, parse_vote
+
+    parsed = parse_vote(response, node, elapsed, backend, context)
+    if last_chance and only_peer_response_problems(parsed.validation_errors):
+        kept = parse_vote(response, node, elapsed, backend, {**context, KEEP_WITHOUT_BAD_PEER_RESPONSES: True})
+        if not kept.validation_errors:
+            return kept, sorted(set(parsed.validation_errors))
+    return parsed, []
+
+
 def _cut_off(exc: BaseException) -> bool:
     """True when an answer stopped at the output limit; a content filter or any other failure is not one."""
     text = str(exc)
@@ -297,9 +310,14 @@ class MstyRuntime:
                        "token_usage_estimated": estimate_usage}
             if correction:
                 attempt["correction"] = True
+            dropped: list[str] = []
             if context.get("require_real_model") and configured_node:
-                from core.voting.parser import parse_vote
-                parsed = parse_vote(result.text, configured_node, time.perf_counter() - started, route.backend, context)
+                parsed, dropped = _check_answer(result.text, configured_node, time.perf_counter() - started, route.backend,
+                                                context, bool(correction))
+                if dropped:
+                    attempt["peer_responses_dropped"] = dropped
+                    log_event("peer_responses_dropped", {"agent_id": session.agent_id, "model": route.label,
+                                                         "problems": dropped}, level="WARNING")
                 if parsed.validation_errors:
                     problems = ", ".join(parsed.validation_errors)
                     if correction:
@@ -315,7 +333,8 @@ class MstyRuntime:
             attempts.append(attempt)
             log_event("online_model_call", {"agent_id": session.agent_id, "local_model": requested_model, **attempt})
             return result.text, {"model": route.label, "backend": route.backend, "model_fallback": False,
-                                 "model_fallback_reason": "", "model_attempts": attempts}
+                                 "model_fallback_reason": "", "model_attempts": attempts,
+                                 **({"peer_responses_dropped": dropped} if dropped else {})}
 
     def _generate_real_response(
         self, api_module, session: MstySession, preferred: str, prompt: str,
@@ -373,8 +392,12 @@ class MstyRuntime:
                 if not response.strip():
                     raise RuntimeError("Provider returned an empty response")
                 if vote_answer and configured_node:
-                    from core.voting.parser import parse_vote
-                    parsed = parse_vote(response, configured_node, time.perf_counter() - started, str(attempt["backend"]), context)
+                    parsed, dropped = _check_answer(response, configured_node, time.perf_counter() - started,
+                                                    str(attempt["backend"]), context, bool(correction))
+                    if dropped:
+                        attempt["peer_responses_dropped"] = dropped
+                        log_event("peer_responses_dropped", {"agent_id": session.agent_id, "model": model,
+                                                             "problems": dropped}, level="WARNING")
                     if parsed.validation_errors:
                         attempt["raw_response"] = response
                         raise ValueError("Invalid deliberation response: " + ", ".join(parsed.validation_errors))
@@ -385,6 +408,8 @@ class MstyRuntime:
                 if pinned and model == pinned[0]:
                     reason = pinned[1]
                 execution = {"model": model, "model_fallback": fallback, "model_fallback_reason": reason if fallback else "", "model_attempts": attempts}
+                if attempt.get("peer_responses_dropped"):
+                    execution["peer_responses_dropped"] = attempt["peer_responses_dropped"]
                 if deliberation_id and real_tribunal:
                     self._deliberation_models[key] = (model, reason)
                 if fallback:

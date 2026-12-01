@@ -168,6 +168,7 @@ class TribunalResult:
     deliberation_complete: bool = False
     simulation: bool = False
     owner_answers: List[Dict[str, Any]] = field(default_factory=list)  # answers to the voters' questions before reruns
+    lookup_answers: List[Dict[str, Any]] = field(default_factory=list)  # 10.6.0: what CONSENSUS found when nobody could be asked
 
 
 class LLMBackend(Protocol):

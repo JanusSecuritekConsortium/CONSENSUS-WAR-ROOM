@@ -37,7 +37,10 @@ HEALTH_WORDS = re.compile(
     r'\b(?:health|medic\w*|medicin\w*|pills?|tablets?|dos(?:e|es|age)|\d+\s?mg|prescri\w*|doctors?|physicians?|'
     r'gp|hospital\w*|clinic\w*|diagnos\w*|symptoms?|allerg\w*|illness\w*|disease\w*|therap\w*|surger\w*|'
     r'blood|vaccin\w*|injur\w*|mental|anxiety|depress\w*|insomnia|salud|sanidad|médic\w*|enfermedad\w*|'
-    r'alergi\w*|dolor\w*|tratamiento\w*|pastillas?|recetas?|salut|metges?|malalti\w*)\b', re.I)
+    r'alergi\w*|dolor\w*|tratamiento\w*|pastillas?|recetas?|salut|metges?|malalti\w*|'
+    # 10.6.0 (Codex review 30 Nov, approved 1 Dec 2026): common conditions the list missed.
+    r'asthma\w*|asma|diabet\w*|cancer|c[aà]ncer|tumou?rs?|migrain\w*|migra[ñn]as?|cholesterol|colesterol|'
+    r'pregnan\w*|embaraz\w*|psychiatr\w*|psiquiatr\w*|psychologists?|psic[oò]log[oa]s?|dentists?|dentistas?)\b', re.I)
 FINANCIAL_WORDS = re.compile(
     r'(?:€|\$|£)|\b(?:banks?|banco|banc|bank account|accounts?|cuentas?|comptes?|iban|salar\w*|sueldo|income|'
     r'ingresos?|debts?|deudas?|loans?|pr[eé]stamos?|mortgage|hipotecas?|invest\w*|inversi\w*|stocks?|shares|'
@@ -50,7 +53,13 @@ BELIEF_WORDS = re.compile(
     r'partidos? pol[ií]ticos?|partits? pol[ií]tics?|militan(?:t|te|cia) (?:de|del|en|a)|'
     r'afiliad[oa]s? (?:a|al)|grupo municipal|grup municipal|municipal group|ideolog[ií]a pol[ií]tica|'
     r'religious (?:beliefs?|views?|practice|affiliation)|creencias religiosas|creences religioses|'
-    r'confesi[oó]n religiosa)\b', re.I)
+    r'confesi[oó]n religiosa|'
+    # 10.6.0 (Codex review 30 Nov, approved 1 Dec 2026): someone's own religion, said of a person, not the topic,
+    # so work on religion and geopolitics stays ordinary. Words that are also first names (Christian) are left out.
+    r'(?:i am|i\'m|am|is|is an?|soy|es|s[oó]c|[eé]s|devout|practi[cs]ing|non-practi[cs]ing|lapsed|religion|'
+    r'religi[oó]n|religi[oó]|faith)\s*:?\s+(?:an?\s+)?(?:catholic|protestant|evangelical|muslim|jewish|buddhist|hindu|'
+    r'atheist|agnostic|cat[oó]lic[oa]?|protestante|evang[eé]lic[oa]|musulm[aá]n[a]?|jud[ií][oa]|jueu|jueva|budista|'
+    r'hind[uú]|ate[oau]|agn[oò]stic[oa]?|agn[oó]stic[oa]|creyente))\b', re.I)
 OBSIDIAN_PAGE = ('10 Personal', 'Shared Memory.md')
 # Health and money facts get their own page in a Private folder (owner, 30 Nov 2026): kept up to date like the
 # other page, but Claude is blocked from opening that folder and Codex is told not to, unless the owner says yes.
@@ -128,8 +137,27 @@ def _repair(db: sqlite3.Connection, state: dict, stamp: str) -> int | None:
                     and _cut_by_msty(old.get('value', ''), fact.get('value', ''))):
                 fact['value'] = old['value']
                 restored += 1
-    state['changes_since_last_revision'] = [f'Put back {restored} fact(s) that a save by Msty Go dropped or cut'
-                                            if restored else 'Arranged again after a save by Msty Go']
+    # 10.6.0 (Codex review 30 Nov, approved 1 Dec 2026): a fact Msty Go saved itself under a plain key ("medication")
+    # was never checked; anything that looks like health, money or beliefs is marked private here, as remember() does.
+    marked = 0
+    for fact in facts:
+        key = str(fact.get('key', ''))
+        if fact.get('status', 'current') != 'current' or category_of(key):
+            continue
+        category = detect_category(key, fact.get('value'))
+        if category:
+            try:
+                plain = normalize_key(key)
+            except ValueError:
+                plain = key
+            target = f'{category}.{plain}'
+            if any(other is not fact and other.get('key') == target for other in facts):
+                target = f'{category}.{plain}_from_msty'
+            fact['key'] = target
+            marked += 1
+    state['changes_since_last_revision'] = [
+        (f'Put back {restored} fact(s) that a save by Msty Go dropped or cut' if restored
+         else 'Arranged again after a save by Msty Go') + (f'; marked {marked} private' if marked else '')]
     _save_revision(db, state, 'repair', stamp)
     return restored
 
@@ -260,7 +288,9 @@ def recall(query: str = '', *, include_private: bool = True, only_private: bool 
         result['private_note'] = (f'{len(private)} private (health, money or beliefs) fact(s) match but are hidden: only Aurelius '
                                   'reads them. Use aurelius_memory_recall_private only after the owner has said yes in '
                                   'this conversation.')
-    if re.search(r'\b(?:briefing|briefings|agenda)\b', query, re.I):
+    # 10.6.0 (Codex review 30 Nov, approved 1 Dec 2026): the saved briefing can hold mail senders, subjects and
+    # calendar entries, so only AURELIUS's own look-up on this PC gets it, never Claude's or Codex's.
+    if include_private and not only_private and re.search(r'\b(?:briefing|briefings|agenda)\b', query, re.I):
         from .personal.publication import recall as briefing_recall
         result['briefing_snapshot'] = briefing_recall()
     return result
@@ -281,9 +311,11 @@ ORIGINS = ('telegram', 'mobile', 'desktop', 'claude', 'codex')
 
 
 def remember(key: str, value: str, origin: str = 'desktop', *, learned: bool = False, private: str | None = None,
-             db_path: Path | None = None) -> dict:
+             db_path: Path | None = None, known: dict | None = None) -> dict:
     """learned=True marks a fact Aurelius picked up from a chat by itself (memory_learning), not one the user asked to save.
-    private ('health', 'financial' or 'beliefs') marks a private fact; one that looks like one is marked anyway."""
+    private ('health', 'financial' or 'beliefs') marks a private fact; one that looks like one is marked anyway.
+    known (10.6.0): the memory as current_values() read it earlier; when this fact has changed since (a correction
+    through Telegram, Claude or Codex meanwhile), nothing is saved and the result says 'skipped'."""
     if private is not None and private not in PRIVATE_CATEGORIES:
         raise ValueError('Private must be health, financial or beliefs')
     value = validate_value(value)
@@ -291,7 +323,14 @@ def remember(key: str, value: str, origin: str = 'desktop', *, learned: bool = F
     category = category_of(plain) or private or detect_category(plain, value)
     if category and not category_of(plain):
         plain = f'{category}.{plain}'
-    return _write(plain, value, origin, False, db_path, learned)
+    return _write(plain, value, origin, False, db_path, learned, known)
+
+
+def current_values(*, db_path: Path | None = None) -> dict:
+    """Every current fact as {key: value}, private ones included (local use only: night learning)."""
+    with closing(sqlite3.connect((db_path or database_path()).resolve().as_uri()+'?mode=ro', uri=True, timeout=10)) as db:
+        state, _ = _load(db)
+    return {str(fact.get('key', '')): fact.get('value') for fact in _current(state['facts'])}
 
 
 def forget(key: str, origin: str = 'desktop', *, db_path: Path | None = None) -> dict:
@@ -299,7 +338,8 @@ def forget(key: str, origin: str = 'desktop', *, db_path: Path | None = None) ->
     return _write(key, None, origin, True, db_path, False)
 
 
-def _write(key: str, value: str | None, origin: str, deleting: bool, db_path: Path | None, learned: bool) -> dict:
+def _write(key: str, value: str | None, origin: str, deleting: bool, db_path: Path | None, learned: bool,
+           known: dict | None = None) -> dict:
     key = normalize_key(key)
     if re.search(r'(?:^|[_.-])(?:password|passwd|token|secret|credential|api_key)(?:$|[_.-])', key):
         raise ValueError('Credentials must not be saved as shared memories')
@@ -328,6 +368,18 @@ def _write(key: str, value: str | None, origin: str, deleting: bool, db_path: Pa
                 key = matching['key']
             if deleting and matching:
                 key = matching['key']
+            if known is not None and not deleting:
+                # 10.6.0 (Codex review 30 Nov, approved 1 Dec 2026): night learning waits minutes for the local model;
+                # a fact the owner corrected meanwhile must not be overwritten by the older learned value.
+                then = next((known[k] for k in [*([matching['key']] if matching else []), key, *sorted(aliases)]
+                             if k in known), None)
+                now = matching.get('value') if matching and matching.get('status', 'current') == 'current' else None
+                if then != now:
+                    if restored is not None and db_path is None:
+                        write_obsidian_page(state, revision)
+                    return {'pack_id': PACK_ID, 'revision': revision, 'saved': False,
+                            'key': matching['key'] if matching else key, 'value': value,
+                            'skipped': 'changed since the night run read the memory'}
             if restored is not None and db_path is None and ((deleting and not matching) or (
                     not deleting and matching and matching.get('key')==key and matching.get('value')==value)):
                 write_obsidian_page(state, revision)  # nothing else is saved below, but the guard changed the pack

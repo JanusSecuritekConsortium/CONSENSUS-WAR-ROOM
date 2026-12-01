@@ -15,6 +15,31 @@ from core.voting.orchestrator import AgentRuntime, VotingOrchestrator
 from core.voting.rules import ConsensusRules
 
 
+def look_up_questions(questions: list, memory_context: Optional[Dict[str, Any]] = None) -> list[Dict[str, Any]]:
+    """Passages from CONSENSUS's own records that may answer the voters' open questions: earlier real votes that
+    share their words, and the archived GhostNotes reference library. The personal brief is already in every
+    prompt, so it is not searched again; nothing is fetched from the internet."""
+    from core.knowledge.ghostnotes import search as search_ghostnotes
+    from core.memory.retrieval import retrieve_relevant_context
+
+    text = " ".join(" ".join(str(ask) for ask in question.get("asks", [])) for question in questions
+                    if isinstance(question, dict))[:2000].strip()
+    if not text:
+        return []
+    known = {str(item.get("session_id")) for item in (memory_context or {}).get("items", []) if isinstance(item, dict)}
+    passages = []
+    for item in retrieve_relevant_context(text, limit=3).get("items", []):
+        if item.get("score") and str(item.get("session_id")) not in known:
+            passages.append({"source": f"decision:{item.get('session_id')}",
+                             "text": f"Earlier vote: {item.get('proposal', '')} Verdict: {item.get('verdict', '')}. "
+                                     f"{item.get('summary', '')}"})
+    for match in search_ghostnotes(text, limit=2).get("matches", []):
+        passages.append({"source": match.get("source_url") or match.get("local_path") or "ghostnotes",
+                         "text": match.get("excerpt", ""), "title": match.get("title", ""),
+                         "retrieved_at": match.get("retrieved_at", "")})
+    return passages
+
+
 # What the voters see as memory in a guest deliberation: nothing of the owner's.
 GUEST_MEMORY_CONTEXT: Dict[str, Any] = {
     "prior_decisions_used": 0, "items": [],
@@ -93,10 +118,14 @@ class Tribunal:
             return result
         # A guest gets no data packets either: they come from the owner's configured sources (one is a brokerage).
         rules = self.consensus_engine.rules
+        # With nobody to ask (a night or command-line vote), the voters' open questions are looked up in
+        # CONSENSUS's own records before a rerun (10.6.0). A guest vote keeps its plain reruns.
         votes = self.orchestrator.cast_votes(query, session_id, self.theme_key, sequential, memory_context,
                                              include_enrichment=not guest, consensus_check=self.consensus_engine.rerun_check(query),
                                              extra_rounds=rules.consensus_reruns,
-                                             ask_owner=None if guest else ask_owner, on_event=on_event)
+                                             ask_owner=None if guest else ask_owner, on_event=on_event,
+                                             look_up=None if guest or ask_owner is not None else
+                                             (lambda questions: look_up_questions(questions, memory_context)))
         result = self.consensus_engine.calculate_result(query, votes, session_id)
         self.orchestrator.attach_audit(result)
         if not guest:

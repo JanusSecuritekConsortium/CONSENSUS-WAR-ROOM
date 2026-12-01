@@ -14,7 +14,7 @@ from core.llm import online as online_models
 from core.llm.generation import SubmissionCancelled
 from core.logging import log_error, log_event
 from core.models import NOT_ASKED, NodeIdentity, Vote, VoteValue
-from core.voting.parser import parse_vote
+from core.voting.parser import KEEP_WITHOUT_BAD_PEER_RESPONSES, parse_vote
 from core.voting.arguments import evidence_source_ids
 from core.voting.evidence import supplied_passages
 
@@ -22,6 +22,26 @@ from core.voting.evidence import supplied_passages
 DELIBERATION_PHASES = ("assessment", "critique", "revision")
 MAX_OWNER_ANSWER_CHARS = 4000
 MAX_QUESTIONS_PER_VOTER = 3
+MAX_LOOKUP_PASSAGES = 4
+MAX_LOOKUP_CHARS = 700
+
+
+def _words(text: Any) -> str:
+    return " ".join(str(text or "").split())
+
+
+def new_passages(found: list, query: str, context: Dict[str, Any]) -> list[Dict[str, Any]]:
+    """Passages from a look-up that the voters do not have yet, bounded for the context window."""
+    supplied = {(record["source"], _words(record["text"])) for record in supplied_passages(query, context)}
+    fresh: list[Dict[str, Any]] = []
+    for item in found or []:
+        if not isinstance(item, dict) or not isinstance(item.get("source"), str) or not _words(item.get("text")):
+            continue
+        passage = {**item, "text": _words(item["text"])[:MAX_LOOKUP_CHARS]}
+        if (passage["source"], passage["text"]) in supplied or any(p["source"] == passage["source"] for p in fresh):
+            continue
+        fresh.append(passage)
+    return fresh[:MAX_LOOKUP_PASSAGES]
 
 
 def owner_questions(votes: Dict[str, Vote]) -> list[Dict[str, Any]]:
@@ -64,6 +84,7 @@ class VotingOrchestrator:
         self.transcript: list[Dict[str, Any]] = []
         self.complete = False
         self.owner_answers: list[Dict[str, Any]] = []
+        self.lookup_answers: list[Dict[str, Any]] = []
         self.simulation = getattr(getattr(runtime, "config", None), "backend", None) == "mock"
 
     def cast_votes(
@@ -74,11 +95,14 @@ class VotingOrchestrator:
         include_enrichment: bool = True,
         consensus_check: Optional[Callable[[Dict[str, Vote]], bool]] = None, extra_rounds: int = 0,
         ask_owner: Optional[Callable[[list], Optional[str]]] = None,
+        look_up: Optional[Callable[[list], list]] = None,
     ) -> Dict[str, Vote]:
         """Run the rounds. With `consensus_check`, a completed deliberation without consensus gets up to
         `extra_rounds` further revision rounds (owner rule: uncertain voters abstain and the vote reruns).
         With `ask_owner`, each rerun first sends the voters' open questions to the owner; the answer becomes
-        citable evidence (owner_answers, source owner_answer_N), and no answer ends the reruns."""
+        citable evidence (owner_answers, source owner_answer_N), and no answer ends the reruns.
+        Without it, `look_up` searches CONSENSUS's own records for those questions; new passages become citable
+        evidence (lookup_answers), and when nothing new is found the reruns end."""
         # Kept for API compatibility. All submissions now use the same round barriers.
         self.transcript = []
         self.complete = False
@@ -109,6 +133,7 @@ class VotingOrchestrator:
         votes: Dict[str, Vote] = {}
         previous_rounds: list[Dict[str, Any]] = []
         self.owner_answers = []
+        self.lookup_answers = []
 
         def schedule():
             yield from phases
@@ -132,6 +157,27 @@ class VotingOrchestrator:
                         base_context["owner_answers"] = deepcopy(self.owner_answers)
                         log_event("owner_answered", {"session_id": session_id, "questions": len(questions),
                                                      "answer_chars": len(answer)})
+                elif look_up is not None:
+                    # Owner, 1 Dec 2026 ("Do all of them"): with nobody to ask (a night or command-line vote) a rerun
+                    # was blind; in the test vote of 1 Dec three reruns took two hours and changed nothing. The voters'
+                    # open questions are looked up in CONSENSUS's own records first. Nobody is told what to assume:
+                    # an uncertain voter may still abstain (owner rule, 17 Nov 2026). Nothing new ends the reruns.
+                    questions = owner_questions(votes)
+                    if questions:
+                        try:
+                            found = new_passages(look_up(questions), query, base_context)
+                        except Exception as exc:
+                            log_error("rerun_lookup_error", exc, {"session_id": session_id})
+                            found = []
+                        if not found:
+                            log_event("rerun_without_new_information", {"session_id": session_id,
+                                                                        "questions": len(questions)})
+                            return
+                        self.lookup_answers.append({"after_round": len(previous_rounds), "questions": deepcopy(questions),
+                                                    "passages": found})
+                        base_context["lookup_answers"] = deepcopy(self.lookup_answers)
+                        log_event("rerun_lookup", {"session_id": session_id, "questions": len(questions),
+                                                   "passages": len(found)})
                 yield "revision"
 
         for number, phase in enumerate(schedule(), 1):
@@ -198,7 +244,10 @@ class VotingOrchestrator:
                         control.check()
                     execution = getattr(self.runtime, "last_execution", {}).get(agent_id, {})
                     backend = str(execution.get("backend") or ("mock" if self.simulation else "msty-runtime"))
-                    vote = parse_vote(raw, node, time.perf_counter() - started, backend, runtime_context)
+                    # The runtime kept a corrected answer without its faulty peer responses (owner, 1 Dec 2026).
+                    parse_context = ({**runtime_context, KEEP_WITHOUT_BAD_PEER_RESPONSES: True}
+                                     if execution.get("peer_responses_dropped") else runtime_context)
+                    vote = parse_vote(raw, node, time.perf_counter() - started, backend, parse_context)
                     vote.node_key = agent_id
                     vote.backend = backend
                     vote.model = str(execution.get("model") or vote.model)
@@ -235,6 +284,8 @@ class VotingOrchestrator:
                     "model_fallback_reason": str(execution.get("model_fallback_reason", "")),
                     "model_attempts": deepcopy(execution.get("model_attempts", [])),
                 }
+                if execution.get("peer_responses_dropped") and not vote.validation_errors:
+                    entry["peer_responses_dropped"] = list(execution["peer_responses_dropped"])
                 self.transcript.append(entry)
                 log_event("deliberation_turn", {"session_id": session_id, **entry}, level="ERROR" if vote.validation_errors else "INFO")
                 if phase == "revision":
@@ -285,6 +336,7 @@ class VotingOrchestrator:
         result.deliberation_complete = self.complete
         result.simulation = self.simulation
         result.owner_answers = deepcopy(self.owner_answers)
+        result.lookup_answers = deepcopy(self.lookup_answers)
         if any(turn.get("model_fallback") for turn in self.transcript):
             result.review_triggers.append("real_model_fallback")
         final_models = [vote.model for vote in result.votes.values()]
