@@ -14,6 +14,10 @@ _scan_lock = threading.Lock()
 def _scan(arguments):
     """Start a scan and wait briefly; a first model load can take minutes."""
     global _scan_worker
+    from integrations.mcp.tribunal_job import voters_busy
+    if voters_busy():  # its model would share the graphics card with a voter's and slow both (10.7.0)
+        return {'status': 'deferred', 'detail': 'A CONSENSUS vote is using the graphics card; scan again after it '
+                                                'ends (the scheduled scan every 30 minutes catches up).'}
     with _scan_lock:
         if _scan_worker is None or not _scan_worker.is_alive():
             outcome = {}

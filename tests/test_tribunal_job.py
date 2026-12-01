@@ -192,7 +192,7 @@ class TribunalJobTest(unittest.TestCase):
     def test_the_email_scan_waits_for_a_deliberation(self):
         from unittest import mock
         from integrations.attention import backup
-        with mock.patch.object(job, "deliberation_running", return_value=True), \
+        with mock.patch.object(job, "voters_busy", return_value=True), \
                 mock.patch.object(backup, "log") as log, mock.patch.object(backup.scan, "run") as scan:
             self.assertEqual(backup.main(["scan"]), 0)
         scan.assert_not_called()

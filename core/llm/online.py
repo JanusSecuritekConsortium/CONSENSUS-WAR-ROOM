@@ -31,6 +31,9 @@ ENV_PREFIX = "CONSENSUS_ONLINE_MODEL_"
 DEFAULT_TOKEN_BUDGET = 250_000
 # Reasoning models spend output tokens before they answer; the local 900-token limit is too small online.
 MIN_OUTPUT_TOKENS = 4000
+# A settings test or --ping asks for one word, but a thinking model (DeepSeek V4 Pro) thinks first: with 16 tokens
+# it stopped before answering and the test said it failed, although the model worked (1 Dec 2026). Still small.
+TEST_OUTPUT_TOKENS = 300
 DEFAULT_TIMEOUT_SECONDS = 180.0
 
 
@@ -276,7 +279,16 @@ CHOICES: list[tuple[str, str]] = [
 ]
 
 
+# Names DeepSeek no longer lists but still answers under its current model (checked 1 Dec 2026: a request for
+# deepseek-chat comes back from deepseek-flash). A saved old name keeps working and is shown for what it is.
+OLD_NAMES = {"deepseek:deepseek-chat": "deepseek:deepseek-flash"}
+
+
 def choice_label(value: str) -> str:
+    if value in OLD_NAMES:
+        current = OLD_NAMES[value]
+        label = next((label for key, label in CHOICES if key == current), current)
+        return f"{label} (saved under its old name {value.split(':', 1)[1]})"
     return next((label for key, label in CHOICES if key == value), value)
 
 
@@ -342,9 +354,12 @@ def test_setting(agent_id: str, raw: str, timeout: float = 120.0) -> tuple[bool,
     route = parse_route(agent_id if agent_id in TRIBUNAL_AGENT_IDS else TRIBUNAL_AGENT_IDS[0], raw)
     started = time.monotonic()
     try:
-        complete(route, "", "Reply with the single word READY.", temperature=None, max_tokens=16, timeout=timeout,
-                 small=True)
+        complete(route, "", "Reply with the single word READY.", temperature=None, max_tokens=TEST_OUTPUT_TOKENS,
+                 timeout=timeout, small=True)
     except OnlineModelError as exc:
+        if "did not finish its answer (length)" in str(exc) or "stopped at the output limit" in str(exc):
+            # The model answered and was still thinking when the test's small limit ran out: the setting works.
+            return True, f"Answered in {time.monotonic() - started:.0f} s (it thinks before answering)."
         return False, str(exc)[:300]
     return True, f"Answered in {time.monotonic() - started:.0f} s."
 
@@ -639,8 +654,8 @@ def main() -> int:
         if route is None:
             continue
         try:
-            result = complete(route, "", "Reply with the single word READY.", temperature=None, max_tokens=16,
-                              small=True)
+            result = complete(route, "", "Reply with the single word READY.", temperature=None,
+                              max_tokens=TEST_OUTPUT_TOKENS, small=True)
             print(f"{agent_id}: {route.label} answered ({result.input_tokens}+{result.output_tokens} tokens)")
         except OnlineModelError as exc:
             failed += 1

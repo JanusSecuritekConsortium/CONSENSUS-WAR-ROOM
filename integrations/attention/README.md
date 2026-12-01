@@ -105,6 +105,9 @@ Tasks in the Task Scheduler folder `\CONSENSUS\` run `pythonw -m integrations.at
 with `scan` (every 30 minutes), `brief` (08:05), `briefing morning` (07:05) and
 `briefing evening` (17:35), only while the user is signed in. A briefing outside its
 window is skipped, never sent late. Results go to `<state folder>/system/backup.log`.
+A scan, scheduled or asked for, is skipped while a CONSENSUS vote, talk, voice or voter check
+uses the graphics card (since 10.7.0 also one from the desktop window or the command line); the
+next scheduled scan catches up. A vote paused for the owner's answers does not stop it.
 
 ### Msty Go jobs: known failure
 

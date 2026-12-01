@@ -25,7 +25,7 @@ def _light(theme: Theme, ready: Optional[bool]) -> str:
 def _options(theme: Theme, value: str) -> List[ft.dropdown.Option]:
     choices = list(online.CHOICES)
     if value and value not in {key for key, _ in choices}:
-        choices.append((value, value))  # a hand-written setting stays selectable
+        choices.append((value, online.choice_label(value)))  # a hand-written or old setting stays selectable
     return [ft.dropdown.Option(key or "local", label) for key, label in choices]
 
 

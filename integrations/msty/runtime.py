@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import threading
 import time
 import uuid
@@ -102,6 +103,9 @@ class SessionRegistry:
 OWN_SERVER_WAIT_SECONDS = 600  # Msty's model server restarted within ~6 minutes in test vote 7
 OWN_SERVER_POLL_SECONDS = 20
 MEMORY_WAIT_SECONDS = 600  # a voter waits this long for memory to free up before it fails openly
+# Msty Local AI's address (AURELIUS's assistant and mail-scan models) when it differs from the settings file's;
+# set it empty to turn off freeing Local AI during a vote and the time-out note (the tests do) (10.7.0).
+LOCAL_AI_ENV = "CONSENSUS_LOCAL_AI_URL"
 
 
 class MstyRuntime:
@@ -424,6 +428,8 @@ class MstyRuntime:
                 self.last_execution[session.agent_id] = {"status": "failed", "model": model, "backend": attempt["backend"], "model_attempts": list(attempts)}
                 self._check_stop()  # a stopped talk tries no backup, also after an error that ends the loop
                 if _timed_out(exc):
+                    if real_tribunal and hasattr(api_module, "timeout_note"):
+                        last_error = self._note_timeout(api_module, health, exc, attempt, session.agent_id)
                     break  # the provider is busy or still loading; starting another model would only add to the load
                 if "context window" in str(exc):
                     break  # every model on the server shares the same window; a backup would be refused too
@@ -439,6 +445,27 @@ class MstyRuntime:
                     queue.insert(0, (model, cut_off_request()))
         assert last_error is not None
         raise last_error
+
+    def _note_timeout(self, api_module, health: Dict[str, Any], exc: Exception, attempt: Dict[str, Any],
+                      agent_id: str) -> Exception:
+        """Add what filled the graphics card to a timed-out voter's record and error (10.7.0). Never fails."""
+        if os.environ.get(LOCAL_AI_ENV) == "":
+            return exc
+        try:
+            note = api_module.timeout_note(self._local_ai_url(health.get("base_url")))
+        except Exception:
+            note = ""
+        if not note:
+            return exc
+        attempt["graphics_at_timeout"] = note
+        log_event("voter_timed_out", {"agent_id": agent_id, "model": attempt.get("model"), "note": note},
+                  level="WARNING")
+        try:
+            noted = type(exc)(f"{exc} {note}")
+        except Exception:
+            return exc
+        noted.__cause__ = exc
+        return noted
 
     def _check_stop(self) -> None:
         """Raise SubmissionCancelled when the vote's control was cancelled or the owner stopped the talk."""
@@ -468,6 +495,21 @@ class MstyRuntime:
 
         threading.Thread(target=watch, name="talk-stop-watch", daemon=True).start()
         return ended
+
+    def _local_ai_url(self, voters_url: Optional[str]) -> str:
+        """Msty Local AI's address when it is a different server from the voters' one; "" otherwise."""
+        from urllib.parse import urlparse
+
+        configured = os.environ.get(LOCAL_AI_ENV)
+        local_ai = str(configured if configured is not None else getattr(self.config, "msty_base_url", "") or "").rstrip("/")
+        if not local_ai or not voters_url:
+            return ""
+        try:
+            if urlparse(local_ai).port == urlparse(str(voters_url)).port:
+                return ""  # the voters run on Local AI itself: unloading it would unload the voter
+        except ValueError:
+            return ""
+        return local_ai
 
     def _tell_memory(self, notice: Dict[str, Any]) -> None:
         """Pass a memory-wait notice to the listener, if any. A listener's error never stops the voter."""
@@ -499,6 +541,7 @@ class MstyRuntime:
         needed += api_module.MEMORY_HEADROOM_BYTES
         deadline = time.monotonic() + MEMORY_WAIT_SECONDS
         waited = False
+        local_ai = self._local_ai_url(base_url) if hasattr(api_module, "unload_ollama_models") else ""
         while True:
             resident = needed - api_module.MEMORY_HEADROOM_BYTES if keep in api_module.loaded_models(base_url) else 0
             free = api_module.free_memory_bytes() + resident
@@ -506,6 +549,15 @@ class MstyRuntime:
                 if waited:
                     self._tell_memory({"model": keep, "waiting": False})
                 return
+            if local_ai:
+                # Msty Local AI is a separate server the voters' router cannot unload. Its models (AURELIUS's
+                # assistant, the mail scan's) are freed once when the voter's model does not fit, as background votes
+                # do at their start; each reloads on its next use. On 1 Dec 2026 this was done by hand (10.7.0).
+                freed = api_module.unload_ollama_models(local_ai)
+                local_ai = ""
+                if freed:
+                    log_event("local_ai_models_unloaded", {"models": freed, "to_load": keep})
+                    continue
             gb = lambda value: f"{value / 2**30:.0f} GB"
             if time.monotonic() >= deadline:
                 if waited:

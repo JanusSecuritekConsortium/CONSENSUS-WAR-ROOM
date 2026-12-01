@@ -52,8 +52,8 @@ def main(argv=None) -> int:
         return 2
     command = ' '.join(args)
     if args[0] == 'scan':
-        from integrations.mcp.tribunal_job import deliberation_running
-        if deliberation_running():  # the voters need the whole GPU; the next scan, 30 minutes on, catches up
+        from integrations.mcp.tribunal_job import voters_busy
+        if voters_busy():  # the voters need the whole GPU; the next scan, 30 minutes on, catches up
             log('scan deferred: tribunal deliberating')
             return 0
     try:

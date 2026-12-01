@@ -346,8 +346,9 @@ def test_the_online_voters_screen_saves_only_online_settings(tmp_path, monkeypat
     assert text == (f"# keep me\r\nDEEPSEEK_API_KEY={KEY}\r\n{online.ENV_PREFIX}BELLATOR=deepseek:deepseek-chat\r\n"
                     f"{online.BACKUP_ENV}=\r\n")
     rows = {row["key"]: row for row in online.voter_overview()}
-    # An older saved model name is kept and shown as it is.
-    assert rows[BELLATOR]["label"] == "deepseek:deepseek-chat" and rows[BELLATOR]["ready"] is True
+    # An older saved model name is kept, and shown with the model DeepSeek now answers it with (10.7.0).
+    assert rows[BELLATOR]["label"] == "DeepSeek Flash - paid API (saved under its old name deepseek-chat)"
+    assert rows[BELLATOR]["ready"] is True
     assert rows[RATIONALIS]["ready"] is None and rows["BACKUP"]["state"] == "local"
     assert KEY not in json.dumps(list(rows.values()))
     for bad in ({"DEEPSEEK_API_KEY": "x"}, {online.ENV_PREFIX + BELLATOR: "a\nDEEPSEEK_API_KEY=x"}):

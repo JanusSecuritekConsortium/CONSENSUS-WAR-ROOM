@@ -1289,6 +1289,38 @@ def free_gpu_bytes() -> int:
         return 0
 
 
+def gpu_memory_gb() -> Optional[tuple[float, float]]:
+    """(used, total) graphics memory in GB from nvidia-smi; None when it cannot be read."""
+    import subprocess
+
+    try:
+        completed = subprocess.run(["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"],
+                                   capture_output=True, text=True, timeout=10,
+                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        rows = [[float(part) for part in line.split(",")] for line in completed.stdout.splitlines() if line.strip()]
+        if not rows:
+            return None
+        return sum(row[0] for row in rows) / 1024, sum(row[1] for row in rows) / 1024
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return None
+
+
+def timeout_note(local_ai_url: str = "") -> str:
+    """For a voter that ran out of time: how full the graphics card was and what Msty Local AI held (10.7.0).
+
+    On 1 Dec 2026 BELLATOR timed out because the mail scan loaded a model beside it; the record only said
+    "Read timed out", and the cause had to be found by hand. "" when nothing can be read.
+    """
+    parts = []
+    gpu = gpu_memory_gb()
+    if gpu:
+        parts.append(f"the graphics card had {gpu[0]:.1f} of {gpu[1]:.1f} GB in use")
+    held = ollama_loaded_models(local_ai_url) if local_ai_url else []
+    if held:
+        parts.append("Msty Local AI (AURELIUS and its mail scan) held " + ", ".join(held))
+    return ("When it ran out of time, " + "; ".join(parts) + ".") if parts else ""
+
+
 def free_memory_bytes() -> int:
     """Free RAM plus free graphics memory: what a model loaded now can use without pushing the PC into swap."""
     import psutil
@@ -1317,17 +1349,24 @@ def model_file_sizes(base_url: str) -> Dict[str, int]:
     return sizes
 
 
+def ollama_loaded_models(base_url: str) -> list[str]:
+    """The models an Ollama-compatible server (Msty Local AI) holds now; empty when it cannot tell."""
+    from core.llm import backends
+
+    try:
+        response = backends.requests.get(f"{base_url.rstrip('/')}/api/ps", timeout=5)
+        response.raise_for_status()
+        return [str(item.get("name")) for item in response.json().get("models", []) if item.get("name")]
+    except Exception:
+        return []
+
+
 def unload_ollama_models(base_url: str) -> list[str]:
     """Unload every model an Ollama-compatible server holds; each reloads on its next use. Returns the names."""
     from core.llm import backends
 
     base = base_url.rstrip("/")
-    try:
-        response = backends.requests.get(f"{base}/api/ps", timeout=5)
-        response.raise_for_status()
-        names = [str(item.get("name")) for item in response.json().get("models", []) if item.get("name")]
-    except Exception:
-        return []
+    names = ollama_loaded_models(base)
     freed = []
     for name in names:
         try:

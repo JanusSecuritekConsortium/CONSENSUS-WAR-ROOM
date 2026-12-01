@@ -1,5 +1,34 @@
 # Changelog
 
+## 10.7.0 - Votes keep the graphics card, and DeepSeek's settings test works (2026-12-01)
+
+Asked what else could be improved and how DeepSeek was doing, Claude looked into the daytime test vote that failed
+that morning. BELLATOR ran out of time (25 minutes) because AURELIUS's mail scan, which runs every 30 minutes,
+loaded its model onto the graphics card 13 minutes into the vote and slowed both. The scan waited only for votes
+started from the phone, MCP or web API, never for a desktop or command-line vote. DeepSeek itself was found
+working: its key and credit are fine, and as the second reviewer it agreed with every finding in the last three
+reviews. Its settings test, though, wrongly said DeepSeek V4 Pro failed. These changes change how votes run (only
+when memory is short) and wait for a night test vote.
+
+### Fixed
+- **AURELIUS's mail scan waits for every vote**, from the desktop window and the command line too, and for a talk,
+  a monolith's voice or the voter check. A vote waiting for the owner's answers still lets it run. When AURELIUS is
+  asked to scan during a vote, it says a vote is using the graphics card and the scheduled scan catches up.
+- **The guest door reports "busy"** during a desktop or command-line vote, not only during a background one.
+- **The "test this setting" button and `--ping` work for thinking models.** DeepSeek V4 Pro thinks before it
+  answers, and the test's 16-token limit ran out before the answer; the test now allows 300 tokens, and a model
+  still thinking at that limit counts as working.
+
+### Changed
+- **A voter whose model does not fit frees Msty Local AI's idle models once** (AURELIUS's assistant model and the
+  mail scan's) before it waits for memory, as votes from the phone, MCP and web API already did at their start.
+  Each model reloads on its next use. Before, this had to be done by hand.
+- **A voter that runs out of time says what filled the graphics card**: how much graphics memory was in use and
+  which models Msty Local AI held, in the vote's record and in its failure message.
+- **An old saved DeepSeek model name is shown for what it is**: `deepseek-chat` is no longer on DeepSeek's model
+  list, and DeepSeek answers it with `deepseek-flash`, so the Online voters screen shows "DeepSeek Flash - paid API
+  (saved under its old name deepseek-chat)". The setting itself is unchanged and keeps working.
+
 ## 10.6.2 - The calendar is back in AURELIUS's briefings, and large emails are listed (2026-12-01)
 
 Asked what else could be improved, Claude found that the Proton Calendar had been missing from every morning

@@ -34,6 +34,9 @@ if not os.environ.get("CONSENSUS_VOTE_LOCK"):
     os.environ["CONSENSUS_VOTE_LOCK"] = os.path.join(_lock, "vote_in_progress.lock")
     atexit.register(shutil.rmtree, _lock, ignore_errors=True)
 
+# Msty Local AI: a test vote must never unload AURELIUS's model on the owner's PC or read its graphics card (10.7.0).
+os.environ["CONSENSUS_LOCAL_AI_URL"] = ""
+
 # The world map downloads GDELT news events; tests must not reach the network for them.
 os.environ.setdefault("BELLATOR_GDELT_EVENTS", "0")
 

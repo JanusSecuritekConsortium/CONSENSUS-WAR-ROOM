@@ -100,7 +100,7 @@ def create_app(*, password: Optional[str] = None, jobs_dir: Path = tribunal_job.
     def health() -> Dict[str, Any]:
         used = tribunal_job.guest_daily_count(jobs_dir)
         return {"service": "CONSENSUS guest door", "version": SYSTEM_VERSION,
-                "busy": tribunal_job.deliberation_running(jobs_dir),
+                "busy": tribunal_job.voters_busy(jobs_dir),
                 "questions_left_today": max(0, daily_limit() - used)}
 
     @app.post("/guest/v1/deliberations", status_code=202, dependencies=[Depends(check_password)])

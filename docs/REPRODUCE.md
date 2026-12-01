@@ -36,8 +36,12 @@ size plus about 3 GB, split between the graphics card and RAM.
 | BELLATOR | 13.3 GB | 16.5 GB |
 
 With a 12 GB card, the rest comes from RAM, so keep about 10 GB of RAM free during a vote. Close games,
-large browser sessions and other AI apps first. When memory is short, the tribunal waits up to 10 minutes,
-then stops with a clear message instead of answering from swap, where one answer can take 20 minutes.
+large browser sessions and other AI apps first. When memory is short, the tribunal first unloads Msty Local
+AI's idle models once (AURELIUS's assistant and mail-scan models; each reloads on its next use), then waits up
+to 10 minutes, then stops with a clear message instead of answering from swap, where one answer can take
+20 minutes. AURELIUS's mail scan waits while any vote runs (10.7.0). A voter that runs out of time records how
+full the graphics card was and which Local AI models were loaded. `CONSENSUS_LOCAL_AI_URL` sets Local AI's
+address when it is not the settings file's `msty_base_url`; empty turns the unloading and that note off.
 
 To check before a vote whether the largest voter fits now, run
 `.\.venv\Scripts\python.exe tools\vote_memory_check.py` (10.2.0). It counts free RAM, free graphics memory

@@ -190,6 +190,21 @@ def deliberation_running(jobs_dir: Path = JOBS_DIR) -> bool:
     return record is not None and record.get("status") not in WAITING
 
 
+def voters_busy(jobs_dir: Path = JOBS_DIR) -> bool:
+    """True while anything uses the voters' graphics card: a background vote (not one paused for the owner's
+    answers), or a desktop or command-line vote, a talk, a voice or the voter check, which hold only the shared
+    vote lock. AURELIUS's mail scan checked only background votes; on 1 Dec 2026 it loaded its model 13 minutes
+    into a command-line test vote, and BELLATOR ran out of time (10.7.0)."""
+    record = _running(jobs_dir)
+    if record is not None:
+        return record.get("status") not in WAITING  # a paused ticket's worker still holds the lock
+    from core import vote_lock
+    try:
+        return vote_lock.holder() is not None
+    except OSError:
+        return False
+
+
 def _free_local_ai() -> list:
     """Unload Msty's Local AI models (an Ollama-compatible server), which would otherwise hold the GPU and RAM."""
     from config.runtime import load_runtime_config
