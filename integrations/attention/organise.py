@@ -7,7 +7,9 @@ for that sender before, or the local model is at least `high_confidence` sure of
 A new folder is created only when at least `organise_new_folder_min` emails in one run clearly need it.
 Everything else becomes a question. Messages in a conversation with an open attention item, and
 flagged messages, stay in the inbox. Every move is recorded and can be undone. Nothing is deleted,
-marked read or sent anywhere except the questions to the owner's own Aurelius Telegram chat.
+marked read or sent anywhere except the questions to the owner's own Aurelius Telegram chat. A server without
+the IMAP MOVE command (iCloud) gets a copy to the folder and then that one message removed from the source
+folder (UID EXPUNGE, which needs UIDPLUS); a server with neither cannot be sorted.
 IMAP accounts only; Outlook needs write permission first (Mail.ReadWrite).
 """
 from __future__ import annotations
@@ -21,6 +23,7 @@ import json
 import re
 import sqlite3
 import sys
+import traceback
 from uuid import uuid4
 
 from . import classify, config, sources, store
@@ -173,7 +176,11 @@ class Mailbox:
         self.client.login(account['username'], password)
         self.selected = None
         status, caps = self.client.capability()
-        self.can_move = b'MOVE' in b' '.join(caps or []).upper().split()
+        offered = b' '.join(caps or []).upper().split()
+        self.can_move = b'MOVE' in offered
+        # iCloud offers no MOVE, so every move there failed; with UIDPLUS one message can be removed after copying
+        # it, without expunging anything else marked deleted in that folder (10.7.2).
+        self.can_copy_move = b'UIDPLUS' in offered
 
     def close(self):
         try:
@@ -214,7 +221,7 @@ class Mailbox:
         if status != 'OK' or not part:
             return {}
         message = BytesParser(policy=policy.default).parsebytes(part[1], headersonly=True)
-        result = {name.casefold(): str(message.get(name, '')) for name in fields.split()}
+        result = {name.casefold(): header(message, name) for name in fields.split()}
         result['flagged'] = b'\\Flagged' in part[0]
         return result
 
@@ -238,17 +245,47 @@ class Mailbox:
         return found[-1] if found else None
 
     def move(self, source: str, uid: bytes, target: str) -> bool:
-        if not self.can_move:
+        if not self.can_move and not self.can_copy_move:
             raise RuntimeError('This mail server cannot move messages')
         self.select(source, write=True)
-        status, _ = self.client.uid('MOVE', uid, quote(target))
-        return status == 'OK'
+        if self.can_move:
+            status, _ = self.client.uid('MOVE', uid, quote(target))
+            return status == 'OK'
+        status, _ = self.client.uid('COPY', uid, quote(target))
+        if status != 'OK':
+            return False
+        status, _ = self.client.uid('STORE', uid, '+FLAGS.SILENT', '(\\Deleted)')
+        if status == 'OK':
+            status, _ = self.client.uid('EXPUNGE', uid)
+        if status != 'OK':
+            raise RuntimeError('Copied to the folder but not removed from the source folder')
+        return True
 
     def create(self, raw: str) -> None:
         status, _ = self.client.create(quote(raw))
         if status != 'OK':
             raise RuntimeError('Folder could not be created')
         self.client.subscribe(quote(raw))
+
+
+def header(message, name: str) -> str:
+    """One header as text. Python's header parser raises on some malformed headers (an IndexError on a bad
+    Message-ID stopped a whole account on every run until 10.7.2), so the raw value is the fallback."""
+    try:
+        return str(message.get(name, ''))
+    except Exception:
+        raw = next((value for key, value in message.raw_items() if key.casefold() == name.casefold()), '')
+        return ' '.join(str(raw).split())
+
+
+def failed_at(error: BaseException) -> str:
+    """Where an account's run failed: file, line and function in the organiser and where the error was raised.
+    Enough to find the cause from the next log line, without server responses, credentials or mail (10.7.2)."""
+    frames = traceback.extract_tb(error.__traceback__)
+    ours = [frame for frame in frames if 'attention' in frame.filename.replace('\\', '/')]
+    picked = ours[-1:] + [frame for frame in frames[-1:] if not ours or frame is not ours[-1]]
+    return ' > '.join(f"{frame.filename.replace(chr(92), '/').rsplit('/', 1)[-1]}:{frame.lineno} {frame.name}"
+                      for frame in picked)
 
 
 def candidates(account: dict, folders: list[dict]) -> list[dict]:
@@ -506,7 +543,8 @@ def run(*, settings=None, now=None, opener=Mailbox, notify=None, post=None, home
                     result[account['id']] = {'status': 'model unavailable'}
                     break
                 except Exception as error:  # never surface server responses or credentials
-                    result[account['id']] = {'status': 'unavailable', 'error_type': type(error).__name__}
+                    result[account['id']] = {'status': 'unavailable', 'error_type': type(error).__name__,
+                                             'at': failed_at(error)}
                 finally:
                     if box:
                         box.close()

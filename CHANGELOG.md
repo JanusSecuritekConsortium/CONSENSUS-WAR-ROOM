@@ -1,5 +1,20 @@
 # Changelog
 
+## 10.7.2 - AURELIUS's mail organiser works on every account again (2026-12-01)
+
+Told that AURELIUS's mail organiser kept failing for some accounts, the owner said "Fix it now". Run by hand
+with moves blocked, it showed two causes. These changes do not touch how votes run.
+
+### Fixed
+- **A malformed header no longer stops an account.** Python's mail parser raises an IndexError on some malformed
+  Message-ID headers. The organiser stopped the whole account at that message, which it met again on every run.
+  Such a header is now read as its raw text.
+- **Mail servers without the IMAP MOVE command can be sorted.** iCloud's server has no MOVE, so every move there
+  failed. When the server offers UIDPLUS, a move is now a copy to the folder, then removing only that message from
+  the inbox. Nothing else marked deleted in the inbox is touched. A server with neither still says it cannot move.
+- **A failing account says where it failed.** Its log line now names the file, line and function, in the
+  organiser and where the error came from. It still contains no server responses, credentials or mail.
+
 ## 10.7.1 - An extra round's prompt fits the voter's model (2026-12-01)
 
 The real test vote of 1 Dec ran with Msty stopped, as at night. Every answer came in without a time-out (the 10.7.0
