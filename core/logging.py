@@ -84,6 +84,7 @@ def log_decision_trace(result: Any) -> None:
             "confidence": vote.confidence,
             "evidence_quality": vote.evidence_quality,
             "critical_risk": vote.critical_risk,
+            "low_stakes": vote.low_stakes,
             "model": vote.model,
             "backend": vote.backend,
             "argument": vote.argument, "peer_responses": vote.peer_responses,

@@ -11,6 +11,7 @@ from core.voting.rules import (
     average_confidence,
     confidence_qualified_votes,
     consensus_confidence,
+    low_stakes_approval,
     majority_result,
     majority_threshold,
     priority_ordered_votes,
@@ -174,7 +175,10 @@ class ConsensusEngine:
                 vote.critical_domain_relevance and vote.evidence_quality < self.rules.evidence_threshold
                 for vote in voting_votes
             )
-            if mean_evidence < self.rules.evidence_threshold or domain_critical_starved:
+            evidence_short = mean_evidence < self.rules.evidence_threshold or domain_critical_starved
+            if evidence_short and decided == VoteValue.APPROVE and low_stakes_approval(voting_votes):
+                review_triggers.append("low_stakes_evidence_gate_waived")
+            elif evidence_short:
                 review_triggers.append("insufficient_evidence")
                 if domain_critical_starved:
                     review_triggers.append("domain_critical_evidence_starved")

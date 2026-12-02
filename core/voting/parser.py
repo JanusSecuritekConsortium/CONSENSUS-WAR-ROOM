@@ -35,7 +35,7 @@ def only_peer_response_problems(errors: List[str]) -> bool:
     return bool(errors) and all(error in PEER_RESPONSE_ERRORS for error in errors)
 
 
-VOTE_FIELDS = ("VOTE", "RESULT", "CONFIDENCE", "EVIDENCE_QUALITY", "CRITICAL_RISK", "RATIONALE", "REASONING", "RISKS",
+VOTE_FIELDS = ("VOTE", "RESULT", "CONFIDENCE", "EVIDENCE_QUALITY", "CRITICAL_RISK", "LOW_STAKES", "RATIONALE", "REASONING", "RISKS",
                "CONDITIONS", "ARGUMENT", "PEER_RESPONSES", "REVIEW_REQUIRED", "REVIEW_REASON", "VOTE_CHANGE_REASON",
                "UNRESOLVED_DISAGREEMENTS")
 
@@ -81,6 +81,7 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
     confidence = 0.5
     evidence_quality: Optional[float] = None
     critical_risk: Optional[bool] = None
+    low_stakes = False
     reasoning_lines: List[str] = []
     risks: List[str] = []
     conditions: List[str] = []
@@ -99,7 +100,7 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
             continue  # some models wrap the whole answer in a code block; the fence carries no field
 
         match = re.match(
-            r"^(VOTE|RESULT|CONFIDENCE|EVIDENCE_QUALITY|CRITICAL_RISK|RATIONALE|REASONING|RISKS|CONDITIONS|ARGUMENT|PEER_RESPONSES|REVIEW_REQUIRED|REVIEW_REASON|VOTE_CHANGE_REASON|UNRESOLVED_DISAGREEMENTS)\s*:\s*(.*)$",
+            r"^(VOTE|RESULT|CONFIDENCE|EVIDENCE_QUALITY|CRITICAL_RISK|LOW_STAKES|RATIONALE|REASONING|RISKS|CONDITIONS|ARGUMENT|PEER_RESPONSES|REVIEW_REQUIRED|REVIEW_REASON|VOTE_CHANGE_REASON|UNRESOLVED_DISAGREEMENTS)\s*:\s*(.*)$",
             stripped,
             re.I,
         )
@@ -133,6 +134,9 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
             critical_risk = parse_bool(value)
             if critical_risk is None:
                 validation_errors.append(f"invalid critical_risk: {value}")
+        elif active_field == "LOW_STAKES":
+            # Optional (10.8.0): a missing or unreadable value only keeps the normal evidence bar.
+            low_stakes = parse_bool(value) is True
         elif active_field in {"RATIONALE", "REASONING"}:
             reasoning_lines.append(value)
         elif active_field == "RISKS":
@@ -236,6 +240,8 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
         response_time=elapsed,
         raw_response=raw,
         evidence_audit=evidence_audit,
+        # A step with a critical risk or a request for human review is never low-stakes, whatever the voter wrote.
+        low_stakes=low_stakes and not critical_risk and not argument_fields["review_required"],
         **argument_fields,
     )
 

@@ -100,6 +100,19 @@ def majority_result(votes: Sequence[Vote], required: int = 0) -> Optional[VoteVa
     return None
 
 
+def low_stakes_approval(votes: Sequence[Vote]) -> bool:
+    """Every valid voter judged the proposal cheap, low-risk and easy to undo, and none reported a critical risk
+    or asked for human review (owner, 2 Dec 2026: "Yes, draft it").
+
+    In the test votes of 1 and 2 Dec two voters abstained in every round on a small, harmless step because it came
+    without figures (how often desks move, what labels cost), and an approval needs a mean evidence quality of 0.4.
+    For such a step a wrong decision costs little and is undone easily, so trying it is the cheapest test: the
+    evidence bar is waived when all voters agree it is low-stakes. Contradicted or stale evidence still blocks.
+    """
+    valid = [vote for vote in votes if not vote.validation_errors]
+    return bool(valid) and all(vote.low_stakes and not vote.critical_risk and not vote.review_required for vote in valid)
+
+
 def confidence_qualified_votes(votes: Sequence[Vote], minimum_confidence: float) -> List[Vote]:
     return [
         vote

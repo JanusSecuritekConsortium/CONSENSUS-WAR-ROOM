@@ -147,6 +147,8 @@ class Vote:
     vote_change_reason: str = ""
     unresolved_disagreements: List[str] = field(default_factory=list)
     evidence_audit: List[Dict[str, Any]] = field(default_factory=list)
+    # The voter judged the proposal cheap, low-risk and easy to undo (10.8.0); see ConsensusRules.low_stakes_approval.
+    low_stakes: bool = False
 
 
 @dataclass

@@ -29,6 +29,11 @@ Required fields:
 - `critical_risk`: boolean; the only monolith field that triggers the CAUTION path.
 - `rationale`: human-readable reasoning; never parsed for numeric fields.
 
+Optional field (10.8.0): `low_stakes`, boolean, default `false`. True when the
+monolith judges the proposal cheap, low-risk and easy to undo. It is forced to
+`false` when the same answer reports `critical_risk` or asks for review, and a
+missing or unreadable value is simply `false`.
+
 Voting monoliths must not emit Arbiter-only terminal results:
 
 - `NO_CONSENSUS`
@@ -122,6 +127,14 @@ M = floor(N / 2) + 1
 
 If `APPROVE` or `DENY` reaches majority, that result is final. Tie-break logic
 does not run.
+
+A majority `APPROVE` still needs a mean `evidence_quality` of at least
+`evidence_threshold` (and no domain-critical monolith below it), unless every
+valid monolith marked the proposal `low_stakes` and none reported
+`critical_risk` or asked for review. Then the evidence bar is waived and the
+verdict records `low_stakes_evidence_gate_waived` (owner, 2 Dec 2026: two test
+votes on harmless steps stalled because the steps came without figures).
+Contradicted or stale evidence and the confidence threshold still apply.
 
 ## Tie-Break State Machine
 

@@ -1,5 +1,25 @@
 # Changelog
 
+## 10.8.0 - A cheap step that is easy to undo is decided, not stalled for figures (2026-12-02)
+
+Owner-approved ("Yes, draft it"). In the test votes of 1 and 2 Dec two voters abstained in every round, up to the
+extra rounds, on small harmless steps because the proposals came without figures (how often something happens,
+what it costs). Abstaining is right for a decision that is costly or hard to undo; for a step that costs little
+and can be reversed, trying it is the cheapest test.
+
+### Changed
+- **Each voter says whether the proposal is low-stakes.** Answers gain an optional `LOW_STAKES: true | false`
+  line, true only for a cheap, low-risk step that is easy to undo. It is ignored (false) when the same answer
+  reports a critical risk or asks for human review, and a missing or unreadable value is simply false.
+- **Missing figures alone are no reason to abstain on a low-stakes step.** The voters are told to decide APPROVE
+  or DENY on the supplied facts and common sense, keep their confidence and evidence scores honest, and list the
+  figures they would still like as follow-up conditions. AETERNUM's and RATIONALIS's doctrines say the same.
+- **The evidence bar is waived for an agreed low-stakes approval.** An approval normally needs a mean evidence
+  quality of 0.4. When every valid voter marked the step low-stakes and none reported a critical risk or asked
+  for review, the approval stands without it, and the verdict lists `low_stakes_evidence_gate_waived`.
+  Contradicted or stale evidence still blocks it, the confidence threshold is unchanged, and a denial is
+  unaffected. Each turn's record and the vote record now include `low_stakes`.
+
 ## 10.7.3 - The mail scan steps aside for a vote that starts midway (2026-12-02)
 
 Four minor fixes from the daily review of 1 Dec, released by the night run. They do not change how votes run or

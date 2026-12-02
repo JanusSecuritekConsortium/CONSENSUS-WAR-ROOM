@@ -213,6 +213,7 @@ class Tribunal:
                     "confidence": vote.confidence,
                     "evidence_quality": vote.evidence_quality,
                     "critical_risk": vote.critical_risk,
+                    "low_stakes": vote.low_stakes,
                     "critical_domain_relevance": vote.critical_domain_relevance,
                     "validation_errors": vote.validation_errors,
                     "reasoning": vote.reasoning,

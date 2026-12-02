@@ -272,7 +272,7 @@ class VotingOrchestrator:
                     "temperature": node.temperature, "max_output_tokens": node.max_output_tokens,
                     "sampling": node.sampling(),
                     "vote": vote.vote.value, "confidence": vote.confidence, "evidence_quality": vote.evidence_quality,
-                    "critical_risk": vote.critical_risk, "reasoning": vote.reasoning,
+                    "critical_risk": vote.critical_risk, "low_stakes": vote.low_stakes, "reasoning": vote.reasoning,
                     "argument": deepcopy(vote.argument), "peer_responses": deepcopy(vote.peer_responses),
                     "evidence_audit": deepcopy(vote.evidence_audit),
                     "review_required": vote.review_required, "review_reason": vote.review_reason,
