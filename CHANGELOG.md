@@ -1,5 +1,23 @@
 # Changelog
 
+## 10.8.2 - An extra round uses only looked-up passages about the proposal (2026-12-02)
+
+Owner-approved ("Yes, draft it").
+
+### Changed
+- **Unrelated looked-up passages are left out.** With nobody to ask, CONSENSUS looks the voters' open questions
+  up in its earlier votes and the GhostNotes archive before each extra round. The questions are worded
+  generically ("annual frequency", "baseline data", "a pilot test result"), so in the test votes of 1 and 2 Dec
+  all nine passages found were unrelated to the proposals: news of a hijacked airliner's pilot for "a pilot
+  test", an undersea cable cut for "cables", radio equipment for "frequency". Each cost prompt room and an extra
+  round of about 50 minutes, and changed no vote. A passage is now used only when it shares at least two key
+  words with the proposal itself (one when the proposal has only one); the questions' own words do not count.
+  Key words leave out common English and Spanish words, ignore accents and match word forms (cable/cables,
+  label/labelling, move/moved). When nothing related is found the reruns end, as when nothing new is found; the
+  `rerun_lookup` and `rerun_without_new_information` events now say how many passages were unrelated. Checked
+  on every recorded lookup: all nine passages are left out, so both test votes would have ended their extra
+  rounds at once.
+
 ## 10.8.1 - A second extra round's prompt fits the voter's model (2026-12-02)
 
 ### Fixed

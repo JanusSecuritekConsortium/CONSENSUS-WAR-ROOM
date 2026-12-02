@@ -17,6 +17,7 @@ from core.models import NOT_ASKED, NodeIdentity, Vote, VoteValue
 from core.voting.parser import KEEP_WITHOUT_BAD_PEER_RESPONSES, parse_vote
 from core.voting.arguments import evidence_source_ids
 from core.voting.evidence import supplied_passages
+from core.voting.relevance import about_the_proposal
 
 
 DELIBERATION_PHASES = ("assessment", "critique", "revision")
@@ -30,12 +31,18 @@ def _words(text: Any) -> str:
     return " ".join(str(text or "").split())
 
 
-def new_passages(found: list, query: str, context: Dict[str, Any]) -> list[Dict[str, Any]]:
-    """Passages from a look-up that the voters do not have yet, bounded for the context window."""
+def new_passages(found: list, query: str, context: Dict[str, Any],
+                 unrelated: Optional[list] = None) -> list[Dict[str, Any]]:
+    """Passages from a look-up that the voters do not have yet and that are about the proposal (10.8.2), bounded
+    for the context window. The sources of unrelated passages are added to `unrelated` when it is given."""
     supplied = {(record["source"], _words(record["text"])) for record in supplied_passages(query, context)}
     fresh: list[Dict[str, Any]] = []
     for item in found or []:
         if not isinstance(item, dict) or not isinstance(item.get("source"), str) or not _words(item.get("text")):
+            continue
+        if not about_the_proposal(item, query):
+            if unrelated is not None:
+                unrelated.append(item["source"])
             continue
         passage = {**item, "text": _words(item["text"])[:MAX_LOOKUP_CHARS]}
         if (passage["source"], passage["text"]) in supplied or any(p["source"] == passage["source"] for p in fresh):
@@ -164,20 +171,22 @@ class VotingOrchestrator:
                     # an uncertain voter may still abstain (owner rule, 17 Nov 2026). Nothing new ends the reruns.
                     questions = owner_questions(votes)
                     if questions:
+                        unrelated: list = []
                         try:
-                            found = new_passages(look_up(questions), query, base_context)
+                            found = new_passages(look_up(questions), query, base_context, unrelated)
                         except Exception as exc:
                             log_error("rerun_lookup_error", exc, {"session_id": session_id})
                             found = []
                         if not found:
                             log_event("rerun_without_new_information", {"session_id": session_id,
-                                                                        "questions": len(questions)})
+                                                                        "questions": len(questions),
+                                                                        "unrelated": len(unrelated)})
                             return
                         self.lookup_answers.append({"after_round": len(previous_rounds), "questions": deepcopy(questions),
                                                     "passages": found})
                         base_context["lookup_answers"] = deepcopy(self.lookup_answers)
                         log_event("rerun_lookup", {"session_id": session_id, "questions": len(questions),
-                                                   "passages": len(found)})
+                                                   "passages": len(found), "unrelated": len(unrelated)})
                 yield "revision"
 
         for number, phase in enumerate(schedule(), 1):

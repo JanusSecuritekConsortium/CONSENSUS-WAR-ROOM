@@ -41,12 +41,12 @@ def peers_of(raw):
 # ---- votes -------------------------------------------------------------------------------------------------------
 
 def test_the_prompt_lists_each_peer_to_answer_with_its_exact_claim():
-    prompt = build_node_prompt(DEFAULT_NODES[AETERNUM], "Buy a rack", prior_context("revision"))
+    prompt = build_node_prompt(DEFAULT_NODES[AETERNUM], "Buy a kettle", prior_context("revision"))
     assert "PEERS TO ANSWER" in prompt
     assert '- BELLATOR, round 2: "BELLATOR requires a verified audit"' in prompt
     assert '- RATIONALIS, round 2: "RATIONALIS requires a verified audit"' in prompt
     assert "- AETERNUM, round" not in prompt
-    first = build_node_prompt(DEFAULT_NODES[AETERNUM], "Buy a rack", {"deliberation": {"round": 1, "phase": "assessment"}})
+    first = build_node_prompt(DEFAULT_NODES[AETERNUM], "Buy a kettle", {"deliberation": {"round": 1, "phase": "assessment"}})
     assert "PEERS TO ANSWER" not in first
 
 
@@ -111,7 +111,7 @@ class _DroppingRuntime(_ScriptedRuntime):
 
 def test_a_kept_vote_counts_and_the_turn_says_what_was_dropped():
     orchestrator = VotingOrchestrator(DEFAULT_NODES, _DroppingRuntime())
-    orchestrator.cast_votes("Buy a rack", "s1", "military", include_enrichment=False)
+    orchestrator.cast_votes("Buy a kettle", "s1", "military", include_enrichment=False)
     assert orchestrator.complete
     turn = next(t for t in orchestrator.transcript if t["agent_id"] == AETERNUM and t["round"] == 2)
     assert turn["status"] != "failed" and turn["peer_responses_dropped"]
@@ -136,13 +136,14 @@ def _deliberate_looking_up(runtime, look_up):
     def wrapped(questions):
         asked.append(questions)
         return look_up(questions)
-    found = orchestrator.cast_votes("Buy a rack", "s1", "military", include_enrichment=False,
+    found = orchestrator.cast_votes("Buy a kettle", "s1", "military", include_enrichment=False,
                                     consensus_check=rules.consensus_reached, extra_rounds=3, look_up=wrapped)
     return orchestrator, found, asked
 
 
 def test_with_nobody_to_ask_a_rerun_uses_what_consensus_found():
-    passage = {"source": "decision:earlier", "text": "Earlier vote: Buy a NAS. Verdict: APPROVE. Drives are checked weekly."}
+    # About the proposal: since 10.8.2 an unrelated passage is not used.
+    passage = {"source": "decision:earlier", "text": "Earlier vote: Buy a kettle. Verdict: APPROVE. The kettle is descaled weekly."}
     runtime = _LookingRuntime(agree_from=99)
     orchestrator, found, asked = _deliberate_looking_up(runtime, lambda questions: [passage])
     assert len(asked) == 1 and {item["agent"] for item in asked[0]} == {AETERNUM, RATIONALIS}
@@ -155,7 +156,7 @@ def test_with_nothing_new_found_the_reruns_end_instead_of_repeating():
     _, _, asked = _deliberate_looking_up(runtime, lambda questions: [])
     assert len(asked) == 1 and max(runtime.rounds_seen) == 3
     runtime = _ScriptedRuntime(agree_from=99)
-    already = {"source": "proposal", "text": "Buy a rack"}  # the voters have it already
+    already = {"source": "proposal", "text": "Buy a kettle"}  # the voters have it already
     _deliberate_looking_up(runtime, lambda questions: [already])
     assert max(runtime.rounds_seen) == 3
 
