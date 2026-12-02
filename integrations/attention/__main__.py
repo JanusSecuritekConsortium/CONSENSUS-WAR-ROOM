@@ -64,7 +64,7 @@ def main(argv=None):
             if key != 'email_accounts':
                 print(f'{key.replace("_", " "):24} {value}')
     elif args.command == 'scan':
-        print(json.dumps(scan.run(), indent=2))
+        print(json.dumps(scan.run(wait_for_game=False), indent=2))  # asked for, so it runs during a game
     elif args.command == 'brief':
         print(api.current_brief(save=args.archive)['brief'])
     elif args.command == 'list':

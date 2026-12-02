@@ -25,6 +25,16 @@ def voters_busy() -> bool:
         return False
 
 
+def game_running() -> str:
+    """Why the owner is gaming ("Steam app ..."), or "". While a game runs, the scheduled scan leaves the model
+    out of the graphics card and the next scan after the game catches up (10.9.0)."""
+    try:
+        from integrations.msty.game_mode import game_running as playing
+        return playing()
+    except Exception:  # never let the check itself stop the scan
+        return ''
+
+
 def similar(a: str, b: str) -> bool:
     left, right = set(store.normalized(a).split()), set(store.normalized(b).split())
     return bool(left and right) and len(left & right) / len(left | right) >= 0.5
@@ -265,7 +275,8 @@ def local_drafter(settings: dict):
 
 
 def run(now: datetime | None = None, *, settings=None, readers=None, classifier=None, availability=None,
-        drafter=None, notify=None) -> dict:
+        drafter=None, notify=None, wait_for_game: bool = True) -> dict:
+    """One scan. `wait_for_game=False` is for a scan the owner asks for, which runs even during a game."""
     settings = settings or config.load()
     now = now or store.utcnow()
     readers = readers if readers is not None else source_readers.default_readers(settings)
@@ -328,10 +339,12 @@ def run(now: datetime | None = None, *, settings=None, readers=None, classifier=
                                (NO_ACTION, thread['key']))
                     db.commit()
                     continue
-                if voters_busy():  # a vote started meanwhile: leave the rest for the next scan
+                # A vote, or a game, started meanwhile: leave the rest (and the drafts) for the next scan.
+                reason = 'vote' if voters_busy() else 'game' if wait_for_game and game_running() else ''
+                if reason:
                     summary['pending'] = sum(not t['automated'] for t in changed[index:])
-                    summary['deferred'] = 'vote'
-                    log.event('scan_deferred', reason='vote', pending=summary['pending'])
+                    summary['deferred'] = reason
+                    log.event('scan_deferred', reason=reason, pending=summary['pending'])
                     break
                 calls += 1
                 try:

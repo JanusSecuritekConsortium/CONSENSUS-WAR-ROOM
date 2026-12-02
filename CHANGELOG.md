@@ -1,5 +1,28 @@
 # Changelog
 
+## 10.9.0 - AURELIUS steps out of the graphics card during a game (2026-12-02)
+
+Owner-approved ("Yes, draft it").
+
+### Added
+- **Game mode for AURELIUS.** On 2 Dec 2026 AURELIUS's model stayed loaded in the graphics card beside a game
+  for over an hour, because each mail scan keeps it for 30 minutes; the card overflowed into ordinary memory
+  and the PC ran short of it. While a game runs now:
+  - the scheduled mail scan still reads and records new mail but does not load the model (`deferred: game`),
+    makes no drafts, and the organiser after it waits; the first scan after the game sorts the rest. A scan
+    the owner asks for (through AURELIUS or the command line) still runs;
+  - the new Windows task `\CONSENSUS\AURELIUS game mode` (`python -m integrations.msty.game_mode watch`, at
+    sign-in) unloads any model Msty Local AI holds once it has sat idle for about a minute, so a chat with
+    AURELIUS mid-game frees the card again afterwards. A model in use is never cut off: each request moves its
+    unload time, and only an unchanged time counts as idle.
+- A game counts when Steam reports one (only while Steam runs, so a value left after a crash is ignored), when
+  Windows reports a full-screen game, or when a process named in `CONSENSUS_GAME_PROCESSES` (comma-separated
+  .exe names) runs. Windows' looser "full-screen app" state does not count, since a video or a window left
+  full-screen on another screen would keep the mail waiting, and neither does a launcher on its own.
+  `CONSENSUS_GAME_MODE=0` turns game mode off; the tests set it, so a game being played cannot change their
+  results. `python -m integrations.msty.game_mode status` shows what it sees.
+- `tests/test_game_mode_10_9_0.py` (14 tests). Nothing changes how votes are decided.
+
 ## 10.8.2 - An extra round uses only looked-up passages about the proposal (2026-12-02)
 
 Owner-approved ("Yes, draft it").

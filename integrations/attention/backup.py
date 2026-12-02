@@ -64,6 +64,8 @@ def main(argv=None) -> int:
         return 1
     if args[0] == 'scan' and config.load()['organise_mail'] and scan.voters_busy():
         log('organise deferred: tribunal deliberating')  # a vote started during the scan; the next run sorts
+    elif args[0] == 'scan' and config.load()['organise_mail'] and scan.game_running():
+        log('organise deferred: a game is running')  # its model stays out of the graphics card (10.9.0)
     elif args[0] == 'scan' and config.load()['organise_mail']:
         try:  # after the scan, so conversations with open items are known and stay in the inbox
             from . import organise

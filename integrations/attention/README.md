@@ -109,6 +109,18 @@ A scan, scheduled or asked for, is skipped while a CONSENSUS vote, talk, voice o
 uses the graphics card (since 10.7.0 also one from the desktop window or the command line); the
 next scheduled scan catches up. A vote paused for the owner's answers does not stop it.
 
+Game mode (10.9.0): while a game runs, the scheduled scan reads and records new mail but leaves
+the model out of the graphics card (`deferred: game`), makes no drafts, and the organiser after it
+waits ("organise deferred: a game is running"); the first scan after the game sorts the rest. A
+scan the owner asks for (through AURELIUS or `python -m integrations.attention scan`) still runs.
+The task `\CONSENSUS\AURELIUS game mode` (`pythonw -m integrations.msty.game_mode watch`, at
+sign-in) unloads any model Msty Local AI holds once it has sat idle for about a minute during a
+game, so a chat with AURELIUS mid-game frees the card again afterwards. A game counts when Steam
+reports one (while Steam runs), when Windows reports a full-screen game, or when a process named
+in `CONSENSUS_GAME_PROCESSES` (comma-separated .exe names) runs; a launcher alone does not count.
+`CONSENSUS_GAME_MODE=0` turns it off. `python -m integrations.msty.game_mode status` shows what it
+sees; the watcher writes to `_ARBITER/logs/game_mode.log`.
+
 ### Msty Go jobs: known failure
 
 Since Msty Go 1.1.0-beta.3 (installed 2026-10-28 18:33), every job that reads a

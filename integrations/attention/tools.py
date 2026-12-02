@@ -24,7 +24,7 @@ def _scan(arguments):
 
             def run():
                 try:
-                    outcome['result'] = scan.run()
+                    outcome['result'] = scan.run(wait_for_game=False)  # asked for, so it runs during a game
                 except Exception as error:  # reported in the result and the event log
                     outcome['error'] = f'{type(error).__name__}: {error}'[:300]
                     print(f'attention scan failed: {outcome["error"]}', file=sys.stderr)
