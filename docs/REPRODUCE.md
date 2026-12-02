@@ -193,7 +193,8 @@ A real vote runs three rounds with each of the three voters: nine model answers.
 they abstain and the vote reruns up to three more times. Before each rerun their open questions go to the
 owner; in a command-line vote, where nobody can be asked, CONSENSUS looks them up in its earlier votes and
 the GhostNotes archive instead, and ends the reruns when it finds nothing new about the proposal (a passage
-must share at least two key words with it). On the tested PC one answer takes about 1 to 3 minutes once the
+must share at least two key words with it). The system log names each passage it leaves out (`left_out`: its
+source, title and the key words it did share), so the rule can be checked for being too strict. On the tested PC one answer takes about 1 to 3 minutes once the
 model is loaded, so a vote takes roughly 15 to 60 minutes. The result says which model
 gave each answer. A real vote never falls back to the mock voters.
 

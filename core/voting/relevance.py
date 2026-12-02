@@ -46,10 +46,30 @@ def key_words(text: Any) -> Set[str]:
     return {_stem(word) for word in re.findall(r"[a-z]{4,}", plain) if word not in COMMON}
 
 
+def shared_key_words(passage: Dict[str, Any], query: str) -> Set[str]:
+    """The key words the passage (its title and text) has in common with the proposal."""
+    return key_words(query) & key_words(f"{passage.get('title', '')} {passage.get('text', '')}")
+
+
 def about_the_proposal(passage: Dict[str, Any], query: str) -> bool:
     """True when the passage (its title and text) shares enough key words with the proposal."""
     proposal = key_words(query)
     if not proposal:
         return True  # nothing to compare with: keep the old behaviour
-    shared = proposal & key_words(f"{passage.get('title', '')} {passage.get('text', '')}")
-    return len(shared) >= min(2, len(proposal))
+    return len(shared_key_words(passage, query)) >= min(2, len(proposal))
+
+
+# What the system log keeps of each passage left out (10.9.1, Gemini's idea 4, owner: "add Gemini's idea 4, log
+# the left-out passages", 2 Dec 2026): enough to judge later whether the two-word rule is too strict.
+LEFT_OUT_TITLE_CHARS = 120
+LEFT_OUT_LOGGED = 8
+
+
+def left_out_record(passage: Dict[str, Any], query: str) -> Dict[str, Any]:
+    """A short record of a passage left out: where it came from, its title (or its first words, for an earlier
+    vote, which has no title) and the key words it did share with the proposal."""
+    title = " ".join(str(passage.get("title") or passage.get("text") or "").split())
+    if len(title) > LEFT_OUT_TITLE_CHARS:
+        title = title[:LEFT_OUT_TITLE_CHARS - 3].rstrip() + "..."
+    return {"source": str(passage.get("source", "")), "title": title,
+            "shared": sorted(shared_key_words(passage, query))}

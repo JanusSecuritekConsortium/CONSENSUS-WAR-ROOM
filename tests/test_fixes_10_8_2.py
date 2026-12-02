@@ -52,7 +52,7 @@ def test_new_passages_leaves_out_unrelated_ones_and_says_which():
     unrelated = []
     kept = new_passages(found, DOORS, {}, unrelated)
     assert [item["source"] for item in kept] == ["decision:x"]
-    assert unrelated == ["https://example.test/wire"]
+    assert [item["source"] for item in unrelated] == ["https://example.test/wire"]  # records since 10.9.1
 
 
 def test_only_unrelated_passages_end_the_reruns(monkeypatch):

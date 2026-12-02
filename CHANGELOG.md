@@ -1,5 +1,17 @@
 # Changelog
 
+## 10.9.1 - The log names the passages an extra round leaves out (2026-12-02)
+
+Owner-approved ("add Gemini's idea 4, log the left-out passages"), from Gemini's outside-the-box review of 10.8.2.
+
+### Changed
+- **Left-out passages are named in the system log.** Since 10.8.2 a looked-up passage is used in an extra round
+  only when it shares at least two key words with the proposal, and the log counted the others. The
+  `rerun_lookup` and `rerun_without_new_information` events now also list them under `left_out` (up to 8): the
+  source, the title (an earlier vote's first words, as it has no title; at most 120 characters) and the key words
+  it did share with the proposal. A passage left out with one shared word shows whether the rule is too strict.
+  Nothing changes which passages the voters get.
+
 ## 10.9.0 - AURELIUS steps out of the graphics card during a game (2026-12-02)
 
 Owner-approved ("Yes, draft it").
