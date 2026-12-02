@@ -1,5 +1,20 @@
 # Changelog
 
+## 10.8.1 - A second extra round's prompt fits the voter's model (2026-12-02)
+
+### Fixed
+- **Looked-up passages from earlier extra rounds no longer fill the prompt.** When nobody can be asked,
+  CONSENSUS looks up the voters' questions before each extra round, and every round's passages were kept for
+  all later rounds with nothing able to trim them. In the test vote of 2 Dec the first extra round worked (the
+  10.7.1 fix), but in the second BELLATOR's prompt was still about 1,900 characters over its budget after every
+  other trim. Its passages' sources are long web addresses, which take more of the model's window than prose,
+  so no room was left for the answer: the voter's model, its corrected answer and its backup model all stopped
+  at "length" and the vote ended without a verdict. Trimming now drops an earlier extra round's passages
+  (already weighed in the round they were added for) before shortening the personal brief, and as the very last
+  step shortens the latest round's passages to 300 characters each. A dropped passage can no longer be cited,
+  and a quote is checked against the shortened text the voter saw. Rebuilt from the saved record, that round's
+  prompts now fit: BELLATOR 22,364 of 24,960 characters, AETERNUM 20,287 of 24,191, RATIONALIS 24,866 of 24,954.
+
 ## 10.8.0 - A cheap step that is easy to undo is decided, not stalled for figures (2026-12-02)
 
 Owner-approved ("Yes, draft it"). In the test votes of 1 and 2 Dec two voters abstained in every round, up to the

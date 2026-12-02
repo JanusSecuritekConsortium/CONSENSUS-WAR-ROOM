@@ -5,13 +5,20 @@ with "exceeds the available context size" before any answer, and every other mod
 vote would fail. On a busy news day BELLATOR's prompt reached 9,572 tokens. Rather than fail, background extras
 are trimmed in this order until the prompt fits: archive reference passages, news citations, news items,
 AETERNUM data items, older retrieved decisions, deliberation rounds older than the latest, the data feeds'
-health reports, the personal brief (shortened), and last the latest earlier round, shortened to each voter's
-vote, claim, objection and conditions. The proposal, the voter's instructions, the current round and each
+health reports, the passages looked up for earlier extra rounds, the personal brief (shortened), the latest
+earlier round, shortened to each voter's vote, claim, objection and conditions, and last the latest extra
+round's looked-up passages, shortened. The proposal, the voter's instructions, the current round and each
 peer's claim in the latest earlier round (which later rounds must answer) are never cut.
 
 The test vote of 1 Dec 2026 failed in its first extra round (10.7.1): the passages CONSENSUS looked up were
 added to prompts that were already full after every extra had gone, BELLATOR's reached 8,782 tokens and the
 server refused it. All three voters were over the budget in that round.
+
+The test vote of 2 Dec 2026 failed in its second extra round (10.8.1): each extra round's looked-up passages
+were kept for every later round, and nothing could trim them. BELLATOR's prompt stayed at 26,829 characters
+after every other trim (budget about 24,960); its source ids are long web addresses, which take more of the
+window per character than prose, so the prompt left no room for the answer and three attempts in a row
+stopped at "length".
 """
 from __future__ import annotations
 
@@ -44,6 +51,10 @@ DIAGNOSTICS = (
 )
 LATEST_ROUND = "deliberation.previous_rounds.latest"
 LATEST_REASONING_CHARS = 300   # of each peer's reasoning when the latest round is shortened
+# Looked-up passages (10.8.1): an earlier extra round's were already weighed in the round they were added for.
+EARLIER_LOOKUP = "lookup_answers.earlier"
+LATEST_LOOKUP = "lookup_answers.latest"
+LOOKUP_PASSAGE_CHARS = 300     # of each of the latest extra round's passages when they are shortened
 
 
 def char_budget(max_output_tokens: int, system_prompt_chars: int = 0) -> int:
@@ -120,6 +131,29 @@ def _shorten_latest_round(context: Dict[str, Any]) -> bool:
     return changed
 
 
+def _drop_earlier_lookup(context: Dict[str, Any]) -> bool:
+    """Drop the oldest extra round's looked-up passages while a later round's remain."""
+    answers = context.get("lookup_answers")
+    if isinstance(answers, list) and len(answers) > 1:
+        answers.pop(0)
+        return True
+    return False
+
+
+def _shorten_latest_lookup(context: Dict[str, Any]) -> bool:
+    """Shorten each remaining looked-up passage once. A quote must match the shortened text the voter saw, and
+    evidence_passages follows the context, so the quote check stays consistent. True only if something changed."""
+    changed = False
+    for entry in context.get("lookup_answers") or []:
+        for passage in (entry.get("passages") or []) if isinstance(entry, dict) else []:
+            text = passage.get("text") if isinstance(passage, dict) else None
+            if isinstance(text, str) and len(text) > LOOKUP_PASSAGE_CHARS and not passage.get("shortened_to_fit"):
+                passage["text"] = text[:LOOKUP_PASSAGE_CHARS].rstrip() + " [shortened to fit]"
+                passage["shortened_to_fit"] = True
+                changed = True
+    return changed
+
+
 def fit_prompt(render: Callable[[Dict[str, Any]], str], context: Dict[str, Any], max_output_tokens: int,
                system_prompt_chars: int = 0) -> Tuple[str, List[str]]:
     """Render the prompt, trimming `context` in place until it fits. Returns the prompt and what was trimmed."""
@@ -137,10 +171,14 @@ def fit_prompt(render: Callable[[Dict[str, Any]], str], context: Dict[str, Any],
             dropped = _drop_diagnostics(context)
             if dropped:
                 trimmed.append(dropped)
+            elif _drop_earlier_lookup(context):
+                trimmed.append(EARLIER_LOOKUP)
             elif _shorten_brief(context):
                 trimmed.append(".".join(BRIEF))
             elif _shorten_latest_round(context):
                 trimmed.append(LATEST_ROUND)
+            elif _shorten_latest_lookup(context):
+                trimmed.append(LATEST_LOOKUP)
             else:
                 break  # nothing left to trim; the server will say so
         prompt = render(context)
