@@ -29,6 +29,7 @@ from core.directorate import Directorate, STARTUP_COMPONENTS, DISPATCH_ARCHIVE_P
 from core.export.cable import export_cable, export_dispatch, render_cable, retrieved_sources
 from ui.directorate import add_cable_controls, build_activity, build_boot, build_dispatch_desk, build_dispatch_roll, build_dispatch_actions
 from ui.deliberation import assessment_record, build_assessments
+from ui.components.deliberation_board import build_deliberation_board
 from core.decision_trace import list_recent_traces, read_latest_trace
 from core.identity import current_operator_name
 from core.health import run_health_check
@@ -287,6 +288,7 @@ class GuiState:
     deliberation_viewer_open: bool = False
     deliberation_records: List[Dict[str, Any]] = field(default_factory=list)
     deliberation_pending: Dict[str, str] = field(default_factory=dict)
+    deliberation_round: str = ""  # 10.10.0: the tribunal board's round line
     monolith_feedback: Dict[str, tuple[str, float]] = field(default_factory=dict)
     # 10.0.0: each monolith reads its answers aloud; TALK TO A MONOLITH holds a one-to-one conversation.
     monolith_voice_status: Dict[str, tuple[str, str]] = field(default_factory=dict)
@@ -879,6 +881,7 @@ def _run_window_vote(
             label = f"Rerun {event['rerun']} (round {event['round']})" if event.get("rerun") else f"Round {event['round']}/3"
             state.directorate.emit("TRIBUNAL", "ROUND_STARTED", "RUNNING", f"{label}: {phase}", session_id)
             current_round_votes.clear()
+            state.deliberation_round = f"{label}: {phase}"
             if phase == "critique":
                 _set_lifecycle(state, LIFECYCLE_DELIBERATING, on_update)
             append_reasoning_event(state.reasoning_stream, f"{label}: {phase}")
@@ -2794,6 +2797,7 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
         state.deliberation_viewer_open = state.watch_deliberation
         state.deliberation_records = []
         state.deliberation_pending = {}
+        state.deliberation_round = ""
         state.current_result = None
         state.current_proposal = proposal.strip()
         state.last_proposal_record_id = ""
@@ -3508,6 +3512,11 @@ def _render_overlays(page: ft.Page, state: GuiState, h: SimpleNamespace) -> None
                                     weight=ft.FontWeight.BOLD, expand=True),
                             ft.TextButton("CLOSE", on_click=h.close_deliberation,
                                           style=ft.ButtonStyle(color=state.theme.accent_color))]),
+                    # 10.10.0: the tribunal board, after the three-computer vote screen the owner sent.
+                    _register_live_panel(state, "deliberation_board", lambda: build_deliberation_board(
+                        state.theme, state.monolith_statuses, proposal=state.current_proposal,
+                        round_label=state.deliberation_round, lifecycle=state.lifecycle_state,
+                        verdict=state.current_result.verdict.value if state.current_result else None)),
                     _register_live_panel(state, "deliberation_assessments",
                                          lambda: build_assessments(state, h.speak_assessment, h.stop_speaking)),
                 ], expand=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),

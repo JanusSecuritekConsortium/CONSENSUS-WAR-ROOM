@@ -259,7 +259,12 @@ The active release provides:
   conversation with one voter on its own local model that is never a vote. When that
   model has to wait for free memory, the window says how much it needs and how much
   is free (10.1.2). Closing the window stops an answer still being made, so it
-  never holds the voters or speaks later (10.2.0).
+  never holds the voters or speaks later (10.2.0);
+- the tribunal board (10.10.0) at the top of LIVE DELIBERATION: the three voters' panels
+  fill with each one's latest answer (approve, deny, hold) or show that it is still
+  deliberating, with ARBITER's verdict below, the proposal on the left and the round and
+  tally on the right. The EVA/MAGI and NERV themes show the MAGI names and Japanese vote
+  words.
 
 Generated verdicts, dossiers, screenshots, manifests, caches, and histories are
 written locally and intentionally excluded from Git.

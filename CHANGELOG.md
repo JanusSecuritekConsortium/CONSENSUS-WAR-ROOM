@@ -1,5 +1,21 @@
 # Changelog
 
+## 10.10.0 - The tribunal board in LIVE DELIBERATION (2026-12-02)
+
+Owner's request ("consensus is well inspired on this, why not make under a deliberation you can see something like
+the picture", about the three-computer vote screen of Neon Genesis Evangelion).
+
+### Added
+- **The tribunal board.** LIVE DELIBERATION now opens with a board drawn after that screen
+  (`ui/components/deliberation_board.py`): the three voters' panels around the tribunal's name, each filled
+  with the colour of its latest answer (approve, deny, hold), outlined while it is still deliberating, or on
+  standby before its turn; ARBITER's box below shows the verdict once there is one; the motion (the proposal)
+  is on the left, and the round, the tribunal's state and the tally on the right. It follows the theme's
+  colours. The EVA/MAGI and NERV themes name the voters CASPER-3, BALTHASAR-2 and MELCHIOR-1, put MAGI in the
+  middle and use the Japanese vote words (承認 approve, 否定 deny, 保留 hold, 審議中 deliberating), with each
+  voter's own name and the English word underneath. The board updates in place with every answer, like the
+  rest of the window, and changes nothing about how votes run.
+
 ## 10.9.1 - The log names the passages an extra round leaves out (2026-12-02)
 
 Owner-approved ("add Gemini's idea 4, log the left-out passages"), from Gemini's outside-the-box review of 10.8.2.
