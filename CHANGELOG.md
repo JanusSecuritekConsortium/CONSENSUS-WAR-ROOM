@@ -1,5 +1,16 @@
 # Changelog
 
+## 10.10.1 - Three small fixes from the 2 December review (2026-12-03)
+
+### Fixed
+- **AURELIUS's scheduled mail scan no longer writes reply drafts during a game or a vote.** It checked only while
+  reading changed conversations; when nothing had changed it went straight on to drafting, which loads the model.
+  It now checks again just before drafting and leaves the drafts for a later scan (`scan_deferred` in the log).
+  A scan the owner asks for still drafts during a game.
+- **A voter that is not asked no longer shows its earlier vote** on the tribunal board and its panel: it reads
+  NOT ASKED and is left out of the tally. A cancelled vote's panels read CANCELLED instead of STANDBY.
+- **The old-history migration skips a vote from an unknown voter name** instead of stopping with an error.
+
 ## 10.10.0 - The tribunal board in LIVE DELIBERATION (2026-12-02)
 
 Owner's request ("consensus is well inspired on this, why not make under a deliberation you can see something like

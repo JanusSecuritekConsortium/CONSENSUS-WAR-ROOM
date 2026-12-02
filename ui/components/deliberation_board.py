@@ -62,6 +62,10 @@ def panel_state(status: str) -> Tuple[str, str]:
         return "error", "ERROR"
     if normalized == "DEGRADED":
         return "idle", "DEGRADED"
+    if normalized == "NOT_ASKED":
+        return "idle", "NOT ASKED"
+    if normalized == "CANCELLED":
+        return "idle", "CANCELLED"
     return "idle", "STANDBY"
 
 

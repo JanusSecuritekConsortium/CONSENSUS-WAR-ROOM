@@ -178,7 +178,7 @@ def migrate_legacy_history(
                     str(legacy_name).upper(),
                     str(legacy_name).upper(),
                 )
-                if key is None or not isinstance(vote_data, dict):
+                if key is None or key not in DEFAULT_NODES or not isinstance(vote_data, dict):
                     continue
                 vote_value = str(vote_data.get("vote", "ERROR")).upper()
                 if vote_value not in VoteValue.__members__:

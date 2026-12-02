@@ -368,7 +368,13 @@ def run(now: datetime | None = None, *, settings=None, readers=None, classifier=
             refresh(db, now, settings)
             db.commit()
             if settings['auto_drafts'] and msty != 'unavailable' and 'deferred' not in summary:
-                summary['drafts'] = draft_missing(db, threads, settings, now, drafter, hold)
+                # Drafting loads the model too: check again, also when no conversation changed.
+                reason = 'vote' if voters_busy() else 'game' if wait_for_game and game_running() else ''
+                if reason:
+                    summary['deferred'] = reason
+                    log.event('scan_deferred', reason=reason, pending=0)
+                else:
+                    summary['drafts'] = draft_missing(db, threads, settings, now, drafter, hold)
             hold()
             if settings['alert_now']:
                 summary['alerts'] = len(alert(db, settings, now, notify))

@@ -902,6 +902,7 @@ def _run_window_vote(
             agent_id = str(event["agent_id"])
             note = f"{agent_id} not asked: {event['failed_first']} failed first in {phase}, so the round stopped"
             state.monolith_activity_states[agent_id] = "IDLE"
+            state.monolith_statuses[agent_id] = "NOT_ASKED"  # not the previous round's vote
             append_reasoning_event(state.reasoning_stream, note)
             state.directorate.emit(agent_id, "ASSESSMENT_SKIPPED", "DEGRADED", note, session_id)
         elif event_type == "vote_received":
