@@ -1,5 +1,17 @@
 # Changelog
 
+## 10.12.2 - WH40K and Helldivers answer cards draw properly (2026-12-03)
+
+### Fixed
+- **WH40K answer cards were grey boxes.** In the Cogitator theme every answer in LIVE DELIBERATION showed as a
+  plain grey box instead of its text: the spacer that pushed the purity seal to the right sat in a line that
+  wraps, which the window cannot draw. The seal now sits beside the title, and the text shows again. Found in the
+  on-screen check of 10.12.1.
+- **The Helldivers answer cards now show their hazard band.** The striped band at the top of each card had no
+  width, so it was never drawn.
+- A new test renders LIVE DELIBERATION in every theme and refuses a wrapping line that holds a stretching part,
+  and a drawing with no width.
+
 ## 10.12.1 - Conditional approvals stay distinct in LIVE DELIBERATION (2026-12-03)
 
 ### Fixed

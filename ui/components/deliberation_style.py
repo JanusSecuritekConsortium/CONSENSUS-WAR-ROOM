@@ -217,5 +217,7 @@ def stripe_strip(theme, height: float = 7, length: float = 2400) -> ft.Container
                                cv.Path.LineTo(x + 2 * height, 0), cv.Path.LineTo(x + height, height), cv.Path.Close()],
                               paint=ft.Paint(color=color, style=ft.PaintingStyle.FILL)))
         x += 2.6 * height
-    return ft.Container(cv.Canvas(shapes=shapes, height=height), height=height, bgcolor=dark,
+    # The width matters: without one the band took no width and the stripes never showed (10.12.2). The window
+    # trims it to the card's width.
+    return ft.Container(cv.Canvas(shapes=shapes, height=height), width=length, height=height, bgcolor=dark,
                         clip_behavior=ft.ClipBehavior.HARD_EDGE, data={"role": "card_stripe"})

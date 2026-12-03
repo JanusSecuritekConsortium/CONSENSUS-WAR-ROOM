@@ -198,10 +198,14 @@ def assessment_card(theme, style: DeliberationStyle, record: Dict[str, Any], bef
     if node != agent:
         header.append(_text(theme, f"({agent})", _muted(theme), 10))
     header += vote_badge(theme, style, record["vote"])
+    title: ft.Control = ft.Row(header, wrap=True, spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER)
     if style.card_mark == "double":
-        header += [ft.Container(expand=True),
-                   ft.Container(_text(theme, "+ PURITY SEAL +", "#fff1b8", 10, True), bgcolor=SEAL_RED,
-                                padding=ft.padding.symmetric(horizontal=6, vertical=1), data={"role": "card_seal"})]
+        # A wrapping row cannot hold a stretching spacer: the window drew the whole card as a grey box (10.12.2).
+        # The seal sits in an ordinary row instead, beside the title that still wraps.
+        seal = ft.Container(_text(theme, "+ PURITY SEAL +", "#fff1b8", 10, True), bgcolor=SEAL_RED,
+                            padding=ft.padding.symmetric(horizontal=6, vertical=1), data={"role": "card_seal"})
+        title = ft.Row([ft.Container(title, expand=True), seal], spacing=8,
+                       vertical_alignment=ft.CrossAxisAlignment.CENTER)
     rows: List[ft.Control] = []
     if style.card_mark == "stripe":
         rows.append(stripe_strip(theme))
@@ -209,7 +213,7 @@ def assessment_card(theme, style: DeliberationStyle, record: Dict[str, Any], bef
         rows.append(_text(theme, "CONFIDENTIAL · INTERNAL USE ONLY", theme.primary_color, 10, True))
     if style.card_mark == "double":
         rows.append(_double_rule(theme))
-    rows.append(ft.Row(header, wrap=True, spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER))
+    rows.append(title)
     rows.append(_text(theme, f"{clock_text(style, record.get('timestamp'))} · {record.get('model', '')}",
                       theme.secondary_text or theme.text_color, 10))
     parts = record.get("parts") or [{"kind": "reasoning", "text": record.get("body", "")}]
