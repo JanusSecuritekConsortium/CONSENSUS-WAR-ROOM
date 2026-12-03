@@ -132,6 +132,16 @@ def vote_badge(theme, style: DeliberationStyle, vote: str) -> List[ft.Control]:
     return [badge] + ([_text(theme, english, _muted(theme), 10)] if word != english else [])
 
 
+def invalid_badge(theme) -> List[ft.Control]:
+    """A failed answer's badge: INVALID in the theme's error colour, the same word in every theme (10.12.3).
+
+    A malformed answer is counted as ABSTAIN inside the engine; the tribunal board shows ERROR for it, so the card
+    must not suggest a valid undecided vote either."""
+    return [ft.Container(_text(theme, "INVALID", theme.background_color, 11, True), bgcolor=theme.error_color,
+                         padding=ft.padding.symmetric(horizontal=8, vertical=1),
+                         data={"role": "vote_badge", "kind": "invalid"})]
+
+
 def round_divider(theme, style: DeliberationStyle, round_number, phase: str) -> ft.Container:
     return ft.Container(_text(theme, f"— {round_label(style, round_number, phase)} —", theme.primary_color, 12, True,
                               text_align=ft.TextAlign.CENTER),
@@ -197,7 +207,7 @@ def assessment_card(theme, style: DeliberationStyle, record: Dict[str, Any], bef
     header: List[ft.Control] = [_text(theme, node, color, 13, True)]
     if node != agent:
         header.append(_text(theme, f"({agent})", _muted(theme), 10))
-    header += vote_badge(theme, style, record["vote"])
+    header += vote_badge(theme, style, record["vote"]) if record.get("valid", True) else invalid_badge(theme)
     title: ft.Control = ft.Row(header, wrap=True, spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER)
     if style.card_mark == "double":
         # A wrapping row cannot hold a stretching spacer: the window drew the whole card as a grey box (10.12.2).

@@ -1,5 +1,13 @@
 # Changelog
 
+## 10.12.3 - Failed answers show INVALID in LIVE DELIBERATION (2026-12-04)
+
+### Fixed
+- **A failed answer no longer looks like an abstention.** When a voter's answer fails its checks, the engine counts
+  it as ABSTAIN, and its LIVE DELIBERATION card showed the theme's ABSTAIN badge, as if the voter had chosen not to
+  decide. The tribunal board already shows ERROR for it. The card now shows one INVALID badge in the theme's error
+  colour, the same word in every theme. Nothing else changes; votes are decided as before. Found in the 3 Dec review.
+
 ## 10.12.2 - WH40K and Helldivers answer cards draw properly (2026-12-03)
 
 ### Fixed
