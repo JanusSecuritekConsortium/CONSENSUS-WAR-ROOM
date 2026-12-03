@@ -49,6 +49,17 @@ def unlock_console(
     if not operators:
         identity.sign_in(None)
         return True, None
+    try:
+        pc_check = identity.pc_check_on()
+    except IdentityError as exc:
+        say(f"IDENTITY CHECK: {exc}")
+        say("ACCESS DENIED")
+        return False, None
+    if not pc_check:
+        # The profiles serve the phone page only (10.11.0): the PC opens straight away, signed in as nobody, as
+        # before any profile existed, so a proposal made here is not credited to a person nobody confirmed.
+        identity.sign_in(None)
+        return True, None
 
     say("")
     say("IDENTITY CHECK")

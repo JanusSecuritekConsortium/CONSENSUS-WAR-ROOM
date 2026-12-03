@@ -12,6 +12,8 @@ only shows the page.
 1. **Operator profiles.** The phone page uses the same profiles and PINs as the
    lock before boot (docs/OPERATOR_LOCK.md). Without at least one profile the
    page refuses to start. Create them with `tools\launchers\manage_users.cmd`.
+   To keep them for the phone page only, so the PC opens without the check,
+   choose **5 PC check on/off** in the same menu.
 2. **Tailscale on the PC and on the phone.** Tailscale is a private network
    between your own devices: the phone can reach the PC from anywhere, and
    nothing is opened to the internet. Install it from tailscale.com on both,

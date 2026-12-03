@@ -1,5 +1,14 @@
 # Changelog
 
+## 10.11.0 - Operator profiles for the phone page only (2026-12-03)
+
+### Added
+- **The identity check at the PC can be switched off while the profiles stay for the phone page.** The phone page
+  signs in with the same profiles as the check before boot, so removing them would also have closed the phone
+  page. In the profile menu (`tools\launchers\manage_users.cmd`), an owner now chooses **5 PC check on/off**. With
+  the check off, CONSENSUS opens straight away on the PC, signed in as nobody (as before any profile existed);
+  the phone page still asks for a profile and PIN. The check stays on unless an owner switches it off.
+
 ## 10.10.3 - LIVE DELIBERATION uses the theme's names for the voters (2026-12-03)
 
 ### Changed

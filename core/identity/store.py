@@ -176,6 +176,22 @@ def set_windows_hello(name: str, enabled: bool, path: Path | None = None) -> Non
         _write(data, target)
 
 
+def pc_check_on(path: Path | None = None) -> bool:
+    """Whether starting CONSENSUS on this PC asks who is there, once profiles exist. On unless the owner switched
+    it off: the profiles can serve the phone page only (owner, 3 Dec 2026: "make the check apply only to the
+    phone page, so the PC opens straight away"). The phone page always asks."""
+    with _lock:
+        return _read(path or USERS_PATH).get("pc_check", True) is not False
+
+
+def set_pc_check(enabled: bool, path: Path | None = None) -> None:
+    target = path or USERS_PATH
+    with _lock:
+        data = _read(target)
+        data["pc_check"] = bool(enabled)
+        _write(data, target)
+
+
 def remove_operator(name: str, path: Path | None = None) -> None:
     target = path or USERS_PATH
     with _lock:

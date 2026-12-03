@@ -29,6 +29,16 @@ Three wrong PINs for a profile start a wait of 5 seconds, which doubles with eac
 further wrong PIN up to 5 minutes. The wait is stored with the profile, so
 closing and reopening CONSENSUS does not clear it. A correct PIN resets it.
 
+## Profiles for the phone page only (PC check off)
+
+The profiles can serve the phone page (docs/PHONE_ACCESS.md) without the check
+at the PC. In the menu, an owner chooses **5 PC check on/off**. With the check
+off, `CONSENSUS.exe` opens straight away on this PC, signed in as nobody (as
+before any profile existed, so `submitted_by` stays empty), while the phone page
+still asks for a profile and PIN. The menu shows whether the check is on. The
+setting is stored as `"pc_check": false` in `_ARBITER/users.json`; a file without
+it keeps the check on. Choose 5 again to switch it back on.
+
 ## Windows Hello (fingerprint, face or the Windows PIN)
 
 An owner can switch Windows Hello on for a profile. At start, Windows then shows
