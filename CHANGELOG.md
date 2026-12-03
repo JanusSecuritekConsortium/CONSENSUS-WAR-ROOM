@@ -1,5 +1,16 @@
 # Changelog
 
+## 10.12.1 - Conditional approvals stay distinct in LIVE DELIBERATION (2026-12-03)
+
+### Fixed
+- **A conditional approval no longer looks like a plain approval.** In 10.12.0 the themes with their own vote words
+  (EVA, NERV, WH40K, Helldivers, Arasaka, Janus) showed the same word for both on ARBITER's box, in the RESOLUTION
+  box and on the verdict banner, and the banner dropped "conditional" in every theme. A conditional approval (and
+  a voter's CONDITIONAL vote) is now shown by its exact English name, like a hold verdict. Found in the 3 Dec review.
+- **Reduced motion now also stops the pulse redraws.** With reduced motion or animation off, the board and the
+  "now answering" line were no longer blinking but were still redrawn every 1.2 seconds while a voter answered;
+  now they only change with the usual refresh.
+
 ## 10.12.0 - A themed LIVE DELIBERATION (2026-12-03)
 
 ### Added

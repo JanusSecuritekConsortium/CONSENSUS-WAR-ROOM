@@ -120,9 +120,23 @@ def fill_color(theme: Theme, kind: str) -> Optional[str]:
     return None
 
 
-def _word(theme: Theme, kind: str, english: str) -> str:
-    """The vote word in the theme's words (10.12.0); the MAGI themes keep the Japanese words of the original screen."""
-    return vote_word(style_for(theme), kind, english)
+PLAIN_VOTES = (APPROVE_STATUSES - {"CONDITIONAL", "CONDITIONAL_APPROVAL"}) | DENY_STATUSES
+
+
+def status_words(theme: Theme, status: str, *, verdict: bool = False) -> Tuple[str, str, str]:
+    """(kind, word, english) for a vote or verdict: the theme's word for a plain approve or deny (and a voter's hold),
+    with `english` its exact English name, shown beside a themed word (10.12.0). A conditional approval keeps its exact
+    English as the word, so it never looks like a plain approval (10.12.1, from the 3 Dec review); so does a hold
+    verdict (NO CONSENSUS, ESCALATE...), because which kind of hold it is matters. The MAGI themes keep the Japanese
+    words of the original screen."""
+    kind, label = panel_state(status)
+    normalized = str(status or "").upper()
+    if kind not in {"approve", "deny", "hold"}:
+        return kind, vote_word(style_for(theme), kind, label), label
+    exact = normalized.replace("_", " ")
+    if normalized in PLAIN_VOTES or (kind == "hold" and not verdict):
+        return kind, vote_word(style_for(theme), kind, exact), exact
+    return kind, exact, exact
 
 
 def outline(theme: Theme, agent: str, kind: str, now: Optional[float] = None,
@@ -205,7 +219,7 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
     connector = ft.Paint(color=theme.primary_color, stroke_width=3)
     shapes += [cv.Line(380, 120, 380, 132, connector), cv.Line(350, 195, 410, 195, connector)]
     for agent, points in PANELS.items():
-        kind, english = panel_state(statuses.get(agent, ""))
+        kind, word, english = status_words(theme, statuses.get(agent, ""))
         working = working or kind == "working"
         if kind in tally:
             tally[kind] += 1
@@ -228,7 +242,6 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
         (name_x, name_y), name_size, name_width, name_lines = name_layout(agent, name)
         shapes.append(_text(name_x, name_y, name, ink, name_size, theme, bold=True, rotate=rotation,
                             max_width=name_width, max_lines=name_lines, data={"role": "board_name", "agent": agent}))
-        word = _word(theme, kind, english)
         shapes.append(_text(word_x, word_y, word, ink, 24 if fill and magi else 18 if fill else 13, theme,
                             bold=True, max_width=150, data={"role": "board_word", "agent": agent, "kind": kind}))
         if word != english:
@@ -246,13 +259,9 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
     shapes.append(_path(ARBITER_BOX, ft.Paint(color=verdict_fill or theme.accent_color, stroke_width=2,
                                               style=ft.PaintingStyle.STROKE)))
     arbiter_ink = theme.background_color if verdict_fill else theme.text_color
-    verdict_english = verdict_text.replace("_", " ")
-    # The theme's word for an approve or deny verdict; a hold verdict (NO CONSENSUS, ESCALATE...) keeps its English,
-    # because which kind of hold it is matters.
-    verdict_word = (vote_word(style, verdict_kind, verdict_english) if verdict_kind in {"approve", "deny"}
-                    else verdict_english)
-    arbiter_title = f"ARBITER · {panel_state(verdict_text)[1]}" if verdict_text and verdict_word != verdict_english \
-        else "ARBITER"
+    # The theme's word for a plain approve or deny verdict, its exact English above; any other verdict in English.
+    _, verdict_word, verdict_english = status_words(theme, verdict_text, verdict=True)
+    arbiter_title = f"ARBITER · {verdict_english}" if verdict_text and verdict_word != verdict_english else "ARBITER"
     shapes.append(_text(380, 262, arbiter_title, arbiter_ink, 9, theme, bold=True, max_width=124, max_lines=1,
                         data={"role": "board_arbiter_title"}))
     shapes.append(_text(380, 287, verdict_word if verdict_text else "AWAITING", arbiter_ink,

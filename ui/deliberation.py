@@ -13,9 +13,9 @@ import flet.canvas as cv
 from config.names import TRIBUNAL_AGENT_IDS
 from core.models import Vote
 from core.public_text import public_text
-from ui.components.deliberation_board import PULSE_SECONDS, fill_color, panel_state
+from ui.components.deliberation_board import PULSE_SECONDS, fill_color, status_words
 from ui.components.deliberation_style import (ALERT_RED, JANUS_COLD, SEAL_RED, DeliberationStyle, clock_text,
-                                              round_label, stripe_strip, style_for, vote_word, voter_color)
+                                              round_label, stripe_strip, style_for, voter_color)
 
 
 def assessment_record(vote: Vote, round_number: int, phase: str, *, simulation: bool = False) -> dict:
@@ -124,8 +124,7 @@ def _text(theme, value, color=None, size=12, bold=False, selectable=True, **extr
 
 def vote_badge(theme, style: DeliberationStyle, vote: str) -> List[ft.Control]:
     """A filled badge with the vote in the theme's word, and the English vote beside it when the word differs."""
-    kind, english = panel_state(vote)
-    word = vote_word(style, kind, english) if kind in {"approve", "deny", "hold"} else english
+    kind, word, english = status_words(theme, vote)
     color = fill_color(theme, kind) or (theme.error_color if kind == "error" else _muted(theme))
     badge = ft.Container(_text(theme, word, theme.background_color, 11, True), bgcolor=color,
                          padding=ft.padding.symmetric(horizontal=8, vertical=1),
@@ -247,8 +246,7 @@ def assessment_card(theme, style: DeliberationStyle, record: Dict[str, Any], bef
 def verdict_banner(theme, style: DeliberationStyle, result) -> ft.Container:
     """ARBITER's verdict at the end, filled in the verdict's colour, with the confidence as a bar."""
     verdict = str(getattr(result.verdict, "value", result.verdict) or "")
-    kind, english = panel_state(verdict)
-    word = vote_word(style, kind, english) if kind in {"approve", "deny"} else english
+    kind, word, english = status_words(theme, verdict, verdict=True)
     fill = fill_color(theme, kind)
     ink = theme.background_color if fill else theme.text_color
     lines: List[ft.Control] = [_text(theme, f"ARBITER · {style.verdict_title}", ink, 11, True),

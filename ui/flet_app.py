@@ -3847,8 +3847,10 @@ def _poll_directorate_roll(page: ft.Page, state: GuiState) -> None:
 
 
 def _pulse_deliberation(page: ft.Page, state: GuiState) -> None:
-    """10.12.0: while a voter answers, redraw the board and the "now answering" line so its outline pulses."""
-    if not state.deliberation_viewer_open:
+    """10.12.0: while a voter answers, redraw the board and the "now answering" line so its outline pulses.
+    With reduced motion (or animation off) nothing pulses, so nothing is redrawn here either (10.12.1); the usual
+    refresh still keeps them current."""
+    if not state.deliberation_viewer_open or state.reduced_motion or not state.directorate_animation:
         return
     if not state.deliberation_pending and not any(panel_state(status)[0] == "working"
                                                   for status in state.monolith_statuses.values()):
