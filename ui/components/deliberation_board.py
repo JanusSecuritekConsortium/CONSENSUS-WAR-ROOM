@@ -5,9 +5,11 @@ screen from Neon Genesis Evangelion).
 Three voter panels around the tribunal's name, each coloured by its latest answer (approve, deny, hold) or showing
 that it is still deliberating; ARBITER's verdict sits below them, the motion on the left and the round and tally on
 the right. Colours come from the theme. Each panel shows the theme's name for its voter, with the voter's own name
-below (10.10.3). The two MAGI themes ("eva", "nerv") put MAGI in the middle and add the Japanese vote words of the
-original screen; every other theme uses English words. The board only shows what the deliberation already reports;
-it changes no vote.
+below (10.10.3). The two MAGI themes ("eva", "nerv") put MAGI in the middle. Since 10.12.0 each panel is outlined in
+its voter's colour (the same colour marks that voter's answers below), the outline of a voter still answering pulses,
+and the vote words, box titles and status follow the theme (ui/components/deliberation_style.py): the MAGI themes keep
+the Japanese words of the original screen, and a themed word always has the English meaning on the small line. The
+board only shows what the deliberation already reports; it changes no vote.
 """
 from __future__ import annotations
 
@@ -19,12 +21,12 @@ import flet.canvas as cv
 
 from config.names import AETERNUM, BELLATOR, RATIONALIS
 from core.models import Theme
+from ui.components.deliberation_style import style_for, vote_word, voter_color
 from ui.components.monolith_panel import feedback_color
 
 WIDTH, HEIGHT = 760, 310
 MAGI_THEMES = frozenset({"eva", "nerv"})
-JAPANESE = {"APPROVE": "承認", "DENY": "否定", "HOLD": "保留", "DELIBERATING": "審議中",
-            "MOTION": "提訴", "RESOLUTION": "決議"}
+PULSE_SECONDS = 1.2  # the outline of a voter still answering dims and brightens at this pace
 
 APPROVE_STATUSES = {"APPROVE", "APPROVED", "CONDITIONAL", "CONDITIONAL_APPROVAL"}
 DENY_STATUSES = {"DENY", "DENIED"}
@@ -119,11 +121,21 @@ def fill_color(theme: Theme, kind: str) -> Optional[str]:
 
 
 def _word(theme: Theme, kind: str, english: str) -> str:
-    """The vote word: the MAGI themes use the Japanese word of the original screen."""
-    if theme.key not in MAGI_THEMES:
-        return english
-    return {"approve": JAPANESE["APPROVE"], "deny": JAPANESE["DENY"], "hold": JAPANESE["HOLD"],
-            "working": JAPANESE["DELIBERATING"]}.get(kind, english)
+    """The vote word in the theme's words (10.12.0); the MAGI themes keep the Japanese words of the original screen."""
+    return vote_word(style_for(theme), kind, english)
+
+
+def outline(theme: Theme, agent: str, kind: str, now: Optional[float] = None,
+            reduced_motion: bool = False) -> Tuple[str, float]:
+    """(colour, width) of a panel's outline: the voter's colour, pulsing while it answers; red on an error."""
+    if kind == "error":
+        return theme.error_color, 2
+    color = voter_color(theme, agent)
+    if kind != "working":
+        return color, 3
+    if now is not None and not reduced_motion and int(now / PULSE_SECONDS) % 2 == 0:
+        color = _shade(color, -0.55)
+    return color, 3.5
 
 
 def _path(points: List[Point], paint: ft.Paint, data=None) -> cv.Path:
@@ -182,9 +194,11 @@ def _info_box(theme: Theme, left: float, title: str, lines: List[Tuple[str, str]
 
 
 def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal: str = "", round_label: str = "",
-                             lifecycle: str = "", verdict: Optional[str] = None) -> ft.Container:
+                             lifecycle: str = "", verdict: Optional[str] = None, now: Optional[float] = None,
+                             reduced_motion: bool = False) -> ft.Container:
     """The board as a fixed-size canvas, centred above the assessments."""
     magi = theme.key in MAGI_THEMES
+    style = style_for(theme)
     shapes: List[cv.Shape] = _decor(theme)
     tally = {"approve": 0, "deny": 0, "hold": 0}
     working = False
@@ -207,19 +221,18 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
         else:
             paint = ft.Paint(color=theme.surface_color, style=ft.PaintingStyle.FILL)
             ink = theme.accent_color if kind == "working" else theme.error_color if kind == "error" else theme.text_color
-        border = (theme.accent_color if kind == "working" else theme.error_color if kind == "error"
-                  else fill or theme.primary_color)
+        border, border_width = outline(theme, agent, kind, now, reduced_motion)
         shapes.append(_path(points, paint, data={"role": "board_panel", "agent": agent, "kind": kind}))
-        shapes.append(_path(points, ft.Paint(color=border, stroke_width=3 if kind == "working" else 2,
-                                             style=ft.PaintingStyle.STROKE)))
+        shapes.append(_path(points, ft.Paint(color=border, stroke_width=border_width, style=ft.PaintingStyle.STROKE),
+                            data={"role": "board_outline", "agent": agent}))
         (name_x, name_y), name_size, name_width, name_lines = name_layout(agent, name)
         shapes.append(_text(name_x, name_y, name, ink, name_size, theme, bold=True, rotate=rotation,
                             max_width=name_width, max_lines=name_lines, data={"role": "board_name", "agent": agent}))
         word = _word(theme, kind, english)
         shapes.append(_text(word_x, word_y, word, ink, 24 if fill and magi else 18 if fill else 13, theme,
                             bold=True, max_width=150, data={"role": "board_word", "agent": agent, "kind": kind}))
-        if magi and word != english:
-            small = f"{small} · {english}" if small else english  # the Japanese word above, its meaning here
+        if word != english:
+            small = f"{small} · {english}" if small else english  # the theme's word above, its meaning here
         shapes.append(_text(small_x, small_y, small, ink, 9, theme, max_width=small_width, max_lines=1,
                             data={"role": "board_small", "agent": agent}))
     shapes.append(_text(380, 146, "MAGI" if magi else "CONSENSUS", theme.primary_color, 20 if magi else 15, theme,
@@ -233,16 +246,21 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
     shapes.append(_path(ARBITER_BOX, ft.Paint(color=verdict_fill or theme.accent_color, stroke_width=2,
                                               style=ft.PaintingStyle.STROKE)))
     arbiter_ink = theme.background_color if verdict_fill else theme.text_color
-    shapes.append(_text(380, 262, "ARBITER", arbiter_ink, 9, theme, bold=True))
-    shapes.append(_text(380, 287, verdict_text.replace("_", " ") if verdict_text else "AWAITING", arbiter_ink,
+    verdict_english = verdict_text.replace("_", " ")
+    # The theme's word for an approve or deny verdict; a hold verdict (NO CONSENSUS, ESCALATE...) keeps its English,
+    # because which kind of hold it is matters.
+    verdict_word = (vote_word(style, verdict_kind, verdict_english) if verdict_kind in {"approve", "deny"}
+                    else verdict_english)
+    arbiter_title = f"ARBITER · {panel_state(verdict_text)[1]}" if verdict_text and verdict_word != verdict_english \
+        else "ARBITER"
+    shapes.append(_text(380, 262, arbiter_title, arbiter_ink, 9, theme, bold=True, max_width=124, max_lines=1,
+                        data={"role": "board_arbiter_title"}))
+    shapes.append(_text(380, 287, verdict_word if verdict_text else "AWAITING", arbiter_ink,
                         11, theme, bold=True, max_width=124, max_lines=2,
                         data={"role": "board_verdict", "kind": verdict_kind}))
 
-    motion_title = f"{JAPANESE['MOTION']}  MOTION" if magi else "MOTION"
-    resolution_title = f"{JAPANESE['RESOLUTION']}  RESOLUTION" if magi else "RESOLUTION"
-    status = (verdict_text.replace("_", " ") if verdict_text
-              else (f"{JAPANESE['DELIBERATING']}  DELIBERATING" if magi else "DELIBERATING") if working
-              else str(lifecycle or "STANDBY").upper())
+    motion_title, resolution_title = style.motion, style.resolution
+    status = (verdict_word if verdict_text else style.busy if working else str(lifecycle or "STANDBY").upper())
     shapes += _info_box(theme, 10, motion_title,
                         [(" ".join(str(proposal or "No proposal yet.").split()), "body")], "motion")
     shapes += _info_box(theme, WIDTH - 250, resolution_title,

@@ -114,8 +114,9 @@ def test_live_deliberation_shows_the_board_above_the_assessments_and_keeps_it_cu
     gui._render_page(page, state)
     board = state.live_panels["deliberation_board"][0]
     overlay = next(control for control in page.overlay if getattr(control, "data", None) == "live_deliberation")
-    column = overlay.content.controls
-    assert column[1] is board and column[2] is state.live_panels["deliberation_assessments"][0]
+    column = overlay.content.content.controls  # inside the striped frame since 10.12.0
+    assert column[1] is board and column[2] is state.live_panels["deliberation_speaking"][0]
+    assert column[3] is state.live_panels["deliberation_assessments"][0]
     state.monolith_statuses = {**state.monolith_statuses, AETERNUM: "APPROVE"}
     state.deliberation_round = "Round 1/3: assessment"
     gui._refresh_live_page(page, state)
@@ -124,7 +125,8 @@ def test_live_deliberation_shows_the_board_above_the_assessments_and_keeps_it_cu
     assert "Round 1/3: assessment" in text(board, "board_line", box="resolution")
     state.current_result = type("Result", (), {"verdict": FinalVerdict.APPROVE})()
     builder = state.live_panels["deliberation_board"][1]  # what the next refresh shows once ARBITER has ruled
-    assert text(builder(), "board_verdict") == ["APPROVE"]
+    assert text(builder(), "board_verdict") == ["承認"]  # the theme's word since 10.12.0, with its meaning above
+    assert text(builder(), "board_arbiter_title") == ["ARBITER · APPROVE"]
 
 
 def test_shades():

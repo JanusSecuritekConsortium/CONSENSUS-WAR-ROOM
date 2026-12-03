@@ -264,7 +264,13 @@ The active release provides:
   fill with each one's latest answer (approve, deny, hold) or show that it is still
   deliberating, with ARBITER's verdict below, the proposal on the left and the round and
   tally on the right. The EVA/MAGI and NERV themes show the MAGI names and Japanese vote
-  words.
+  words;
+- a themed LIVE DELIBERATION (10.12.0): each voter has its own colour on the board and on
+  its answer cards, which show a vote badge, labelled parts, a line when a voter changes
+  its vote, dividers between rounds and a verdict banner with the confidence. Each theme
+  uses its own words (for example litanies in WH40K, agenda items in Arasaka) with the
+  plain English vote beside a themed word, its own card marks, and a hazard-stripe frame
+  in its colours.
 
 Generated verdicts, dossiers, screenshots, manifests, caches, and histories are
 written locally and intentionally excluded from Git.

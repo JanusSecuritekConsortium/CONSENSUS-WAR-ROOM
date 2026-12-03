@@ -1,5 +1,30 @@
 # Changelog
 
+## 10.12.0 - A themed LIVE DELIBERATION (2026-12-03)
+
+### Added
+- **LIVE DELIBERATION is easier to read and each theme has its own look.** Built from the mock-up the owner
+  approved:
+  - Each voter has its own colour. It outlines the voter's panel on the board and runs down the side of its answer
+    cards. A voter still answering has a pulsing outline, and a line under the board names it (steady with reduced
+    motion).
+  - Each answer shows its vote as a coloured badge, and its claim, evidence (with the source and the quote),
+    objection, risks and conditions as labelled parts. Answers that reply to another voter carry a small tag such
+    as "CHALLENGES BELLATOR".
+  - When a voter changes its vote, a highlighted line shows the old and new vote with its reason.
+  - Dividers separate the rounds. ARBITER's verdict ends the list as a banner in the verdict's colour, with the
+    confidence as a bar.
+  - Each theme uses its own words for the rounds, the parts, the votes, the verdict and the board's boxes (for
+    example litanies and SANCTIONED in WH40K, agenda items and RATIFIED in Arasaka, Japanese labels in EVA and
+    NERV). A themed vote word always has the plain English vote beside it, and a hold verdict keeps its exact
+    English name.
+  - Each theme marks its cards: cut corners (Military, EVA), a gothic double line and purity seal (WH40K), hazard
+    stripes (Helldivers), a confidential line (Arasaka), a two-coloured edge (Janus). Timestamps follow the theme
+    too.
+  - The window has a title bar in the theme's style, a LATEST button that scrolls to the newest answer, and a
+    hazard-stripe frame in the theme's colours.
+- Nothing changes how votes are decided; only what LIVE DELIBERATION shows and how.
+
 ## 10.11.0 - Operator profiles for the phone page only (2026-12-03)
 
 ### Added

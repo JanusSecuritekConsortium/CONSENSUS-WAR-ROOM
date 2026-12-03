@@ -28,8 +28,9 @@ from core.llm.generation import GenerationControl, SubmissionCancelled
 from core.directorate import Directorate, STARTUP_COMPONENTS, DISPATCH_ARCHIVE_PATH, provider_observation, read_preferences, write_preferences
 from core.export.cable import export_cable, export_dispatch, render_cable, retrieved_sources
 from ui.directorate import add_cable_controls, build_activity, build_boot, build_dispatch_desk, build_dispatch_roll, build_dispatch_actions
-from ui.deliberation import assessment_record, build_assessments
-from ui.components.deliberation_board import build_deliberation_board
+from ui.deliberation import assessment_record, build_assessments, build_deliberation_header, build_speaking_line
+from ui.components.deliberation_style import stripe_gradient
+from ui.components.deliberation_board import build_deliberation_board, panel_state
 from core.decision_trace import list_recent_traces, read_latest_trace
 from core.identity import current_operator_name
 from core.health import run_health_check
@@ -2963,6 +2964,15 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
         state.deliberation_viewer_open = False
         _render_page(page, state)
 
+    def latest_deliberation(_=None) -> None:
+        """10.12.0: LATEST scrolls the answers to the newest one."""
+        registered = state.live_panels.get("deliberation_assessments")
+        if registered:
+            try:
+                registered[0].scroll_to(offset=-1, duration=300)
+            except Exception as exc:  # not on screen (yet); nothing to scroll
+                log_error("gui_deliberation_scroll_error", exc)
+
     # --- 10.0.0: monolith voices and TALK TO A MONOLITH --------------------------------------------------
     def _voice_changed(key: str, status: str, message: str) -> None:
         state.monolith_voice_status = {**state.monolith_voice_status, key: (status, message)}
@@ -3507,23 +3517,30 @@ def _render_overlays(page: ft.Page, state: GuiState, h: SimpleNamespace) -> None
         }
         overlay[:] = [control for control in overlay if getattr(control, "data", None) not in operator_overlays]
         if state.deliberation_viewer_open:
+            calm = lambda: state.reduced_motion or not state.directorate_animation  # noqa: E731
+            frame_width = (getattr(page, "width", None) or 0) - 48
+            frame_height = (getattr(page, "height", None) or 0) - FOOTER_HEIGHT - 48
+            # 10.12.0: a hazard-stripe frame in the theme's colours around the window, the theme's title bar, the
+            # board, the voter writing now (pulsing), then the answer cards.
             overlay.append(ft.Container(
-                ft.Column([
-                    ft.Row([ft.Text("LIVE DELIBERATION", color=state.theme.primary_color,
-                                    weight=ft.FontWeight.BOLD, expand=True),
-                            ft.TextButton("CLOSE", on_click=h.close_deliberation,
-                                          style=ft.ButtonStyle(color=state.theme.accent_color))]),
-                    # 10.10.0: the tribunal board, after the three-computer vote screen the owner sent.
-                    _register_live_panel(state, "deliberation_board", lambda: build_deliberation_board(
-                        state.theme, state.monolith_statuses, proposal=state.current_proposal,
-                        round_label=state.deliberation_round, lifecycle=state.lifecycle_state,
-                        verdict=state.current_result.verdict.value if state.current_result else None)),
-                    _register_live_panel(state, "deliberation_assessments",
-                                         lambda: build_assessments(state, h.speak_assessment, h.stop_speaking)),
-                ], expand=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
-                top=24, bottom=FOOTER_HEIGHT + 24, left=24, right=24, padding=16,
-                border=ft.border.all(2, state.theme.accent_color),
-                bgcolor=state.theme.surface_color, data="live_deliberation"))
+                ft.Container(
+                    ft.Column([
+                        build_deliberation_header(state.theme, h.close_deliberation, h.latest_deliberation),
+                        # 10.10.0: the tribunal board, after the three-computer vote screen the owner sent.
+                        _register_live_panel(state, "deliberation_board", lambda: build_deliberation_board(
+                            state.theme, state.monolith_statuses, proposal=state.current_proposal,
+                            round_label=state.deliberation_round, lifecycle=state.lifecycle_state,
+                            verdict=state.current_result.verdict.value if state.current_result else None,
+                            now=time.monotonic(), reduced_motion=calm())),
+                        _register_live_panel(state, "deliberation_speaking", lambda: build_speaking_line(
+                            state.theme, dict(state.deliberation_pending), time.monotonic(), calm())),
+                        _register_live_panel(state, "deliberation_assessments",
+                                             lambda: build_assessments(state, h.speak_assessment, h.stop_speaking)),
+                    ], expand=True, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
+                    padding=12, bgcolor=state.theme.surface_color, data="live_deliberation_inside"),
+                top=24, bottom=FOOTER_HEIGHT + 24, left=24, right=24, padding=9,
+                gradient=stripe_gradient(state.theme, frame_width, frame_height),
+                data="live_deliberation"))
         if state.talk_open:
             from ui.components.monolith_talk import build_talk_overlay, build_talk_turns
             turns = _register_live_panel(state, "monolith_talk_turns", lambda: build_talk_turns(
@@ -3829,11 +3846,30 @@ def _poll_directorate_roll(page: ft.Page, state: GuiState) -> None:
             log_error("gui_directorate_reveal_error", exc)
 
 
+def _pulse_deliberation(page: ft.Page, state: GuiState) -> None:
+    """10.12.0: while a voter answers, redraw the board and the "now answering" line so its outline pulses."""
+    if not state.deliberation_viewer_open:
+        return
+    if not state.deliberation_pending and not any(panel_state(status)[0] == "working"
+                                                  for status in state.monolith_statuses.values()):
+        return
+    refreshed = []
+    for name in ("deliberation_board", "deliberation_speaking"):
+        registered = state.live_panels.get(name)
+        if registered:
+            panel, builder = registered
+            panel.content = builder().content
+            refreshed.append(panel)
+    if refreshed:
+        page.update(*refreshed)
+
+
 def _poll_monolith_feedback(page: ft.Page, state: GuiState) -> None:
     """Update only the borders, preserving focus and the model turn lifecycle."""
     while not state.ui_stopped.wait(1.2):
         try:
             with state.render_lock:
+                _pulse_deliberation(page, state)
                 registered = state.live_panels.get("build_monolith_panel")
                 if not registered:
                     continue
