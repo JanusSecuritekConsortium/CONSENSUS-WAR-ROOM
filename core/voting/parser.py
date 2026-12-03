@@ -189,14 +189,20 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
                 validation_errors.append(f"missing {field.lower()}")
         draft = Vote(node.codename, node.role, vote, confidence, " ".join(reasoning_lines), evidence_quality=evidence_quality or 0.0, critical_risk=bool(critical_risk), **argument_fields)
         validation_errors.extend(validate_argument(draft, context or {}))
-    from core.voting.evidence import audit_evidence
+    from core.voting.evidence import audit_evidence, passage_start
     evidence_audit = audit_evidence(argument_fields["argument"], context or {})
     if (context or {}).get("require_traceable_argument"):
         for audit in evidence_audit:
             if audit["anchor"] == "mismatch":
                 validation_errors.append("evidence quote does not match supplied passage")
             elif audit["anchor"] == "missing_quote":
-                validation_errors.append(f"evidence from {audit['source']} needs a short exact quote from its supplied passage")
+                # Name the field and show where the passage starts: in the test vote of 3 Dec 2026 both voters told
+                # only "needs a short exact quote" put the quote inside detail and were refused again (10.10.2).
+                start = passage_start(audit["source"], context or {})
+                validation_errors.append(
+                    f"evidence from {audit['source']} needs a short exact quote from its supplied passage: copy a few of "
+                    "its words exactly into a separate \"quote\" field of that evidence entry"
+                    + (f" (its text in evidence_passages begins \"{start}\")" if start else ""))
             elif audit["anchor"] == "passage_unavailable":
                 # Owner decision (28 Nov 2026): a quote from a source CONSENSUS never supplied cannot be checked,
                 # so it is refused like a wrong quote (one correction, then the answer fails).

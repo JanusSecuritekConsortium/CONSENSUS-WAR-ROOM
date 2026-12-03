@@ -1,5 +1,19 @@
 # Changelog
 
+## 10.10.2 - A cited reference collection needs its quote too (2026-12-03)
+
+### Fixed
+- **Citing a reference collection by its name no longer skips the quote check.** An archived reference packet has
+  a name of its own and lists its passages under it, each named by its web address. A voter citing a web address
+  without an exact quote was sent back, while one citing the collection's name passed unchecked. In a test vote two
+  voters' own models were refused for the precise citation and their smaller backups passed with the vague one. The
+  name now stands for its passages: citing it needs a quote from one of them.
+- **An exact quote written inside an evidence entry's detail now counts.** Told to add a quote, both voters copied
+  the passage's words exactly but into `detail` instead of a `quote` field, and were refused again. Quoted words of
+  at least three words that match the passage word for word are now accepted as the quote.
+- **The correction says what to do.** It now asks for a separate `"quote"` field and shows how the passage begins.
+  Changes which answers are accepted; waiting for a night test vote.
+
 ## 10.10.1 - Three small fixes from the 2 December review (2026-12-03)
 
 ### Fixed

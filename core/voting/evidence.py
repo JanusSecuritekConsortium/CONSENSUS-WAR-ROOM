@@ -3,11 +3,97 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import math
+import re
 from typing import Any
 
 
 def _text(value: str) -> str:
     return " ".join(value.split())
+
+
+# Quoted words inside an evidence entry's detail: "...", “...”, ‘...’ or '...' (not an apostrophe inside a word).
+QUOTED_IN_DETAIL = re.compile(r'"([^"]+)"|“([^”]+)”|‘([^’]+)’|(?<!\w)\'([^\']+)\'(?!\w)')
+MIN_DETAIL_QUOTE_WORDS = 3
+_SKIPPED_KEYS = {"deliberation", "system_prompt", "evidence_passages", "claim_reviews"}
+
+
+def _identity(value: dict) -> Any:
+    return value.get("source_url") or value.get("url") or value.get("source_id") or value.get("source")
+
+
+def _own_text(value: dict) -> str:
+    text = value.get("excerpt") or value.get("text") or value.get("body")
+    return text if isinstance(text, str) and text.strip() else ""
+
+
+def collection_members(label: Any, context: dict) -> set[str]:
+    """The passages a collection's label stands for (3 Dec 2026). GhostNotes' reference packet is named by its own
+    source ("S2 Underground GhostNotes") but has no text; its passages are listed under it, each named by its web
+    address. Both names are supplied source ids, so a citation of the label is checked against those passages like
+    a citation of one of them. Before, the label needed no quote while the web address did, and in the test vote
+    of 3 Dec two voters' own models were refused for citing the address while their backups passed with the label."""
+    members: set[str] = set()
+    if not isinstance(label, str) or not label.strip():
+        return members
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            if _identity(value) == label and not _own_text(value):
+                for child in value.values():
+                    for item in child if isinstance(child, list) else [child]:
+                        if isinstance(item, dict) and _own_text(item):
+                            source = _identity(item)
+                            if isinstance(source, str) and source.strip() and source != label:
+                                members.add(source)
+            for key, item in value.items():
+                if key not in _SKIPPED_KEYS:
+                    walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    walk(context)
+    return members
+
+
+def _candidates(source: Any, records: list) -> list[dict]:
+    return [r for r in records if isinstance(r, dict) and r.get("source") == source]
+
+
+def passages_for(source: Any, context: dict) -> list[dict]:
+    """The supplied passages a cited source points to: its own, or those of the collection it names."""
+    records = context.get("evidence_passages", []) or []
+    found = _candidates(source, records)
+    if not found:
+        members = collection_members(source, context)
+        found = [r for r in records if isinstance(r, dict) and r.get("source") in members]
+    return found
+
+
+def quote_in_detail(detail: Any, passages: list[dict]) -> str:
+    """Words quoted inside detail that match a passage exactly. In the test vote of 3 Dec 2026 two voters, told to
+    add a quote, copied the passage's words exactly but into detail instead of a "quote" field, and were refused."""
+    if not isinstance(detail, str):
+        return ""
+    texts = [_text(str(r.get("text", ""))) for r in passages if r.get("kind") == "reference"]
+    for match in QUOTED_IN_DETAIL.finditer(detail):
+        span = _text(next(group for group in match.groups() if group))
+        for words in dict.fromkeys((span, span.rstrip(".,;:!?"))):
+            if len(words.split()) >= MIN_DETAIL_QUOTE_WORDS and any(words in text for text in texts):
+                return words
+    return ""
+
+
+def passage_start(source: Any, context: dict, chars: int = 60) -> str:
+    """The first words of the passage a voter must quote, for the correction message."""
+    for record in passages_for(source, context):
+        text = _text(str(record.get("text", "")))
+        if record.get("kind") == "reference" and text:
+            if len(text) <= chars:
+                return text
+            cut = text[:chars]
+            return cut if text[chars] == " " else (cut.rsplit(" ", 1)[0] or cut)
+    return ""
 
 
 def supplied_passages(query: str, context: dict) -> list[dict]:
@@ -47,7 +133,9 @@ def audit_evidence(argument: dict, context: dict, now: datetime | None = None) -
         if not isinstance(item, dict):
             continue
         source, quote = item.get("source"), item.get("quote")
-        candidates = [r for r in records if isinstance(r, dict) and r.get("source") == source]
+        candidates = passages_for(source, context) if records else []
+        if not quote:
+            quote = quote_in_detail(item.get("detail"), candidates) or quote
         anchored = [r for r in candidates if isinstance(quote, str) and _text(quote) and _text(quote) in _text(r.get("text", ""))]
         audit = {"source": source, "anchor": "matched" if anchored else ("mismatch" if quote else "not_quoted"),
                  "support": "unreviewed", "freshness": "not_required"}
