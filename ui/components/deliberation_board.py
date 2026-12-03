@@ -4,9 +4,10 @@ screen from Neon Genesis Evangelion).
 
 Three voter panels around the tribunal's name, each coloured by its latest answer (approve, deny, hold) or showing
 that it is still deliberating; ARBITER's verdict sits below them, the motion on the left and the round and tally on
-the right. Colours come from the theme. The two MAGI themes ("eva", "nerv") name the voters after their MAGI labels,
-put MAGI in the middle and add the Japanese vote words of the original screen; every other theme uses the voters'
-own names and English words. The board only shows what the deliberation already reports; it changes no vote.
+the right. Colours come from the theme. Each panel shows the theme's name for its voter, with the voter's own name
+below (10.10.3). The two MAGI themes ("eva", "nerv") put MAGI in the middle and add the Japanese vote words of the
+original screen; every other theme uses English words. The board only shows what the deliberation already reports;
+it changes no vote.
 """
 from __future__ import annotations
 
@@ -70,12 +71,30 @@ def panel_state(status: str) -> Tuple[str, str]:
 
 
 def voter_names(theme: Theme, agent: str) -> Tuple[str, str]:
-    """(big name, small name): a MAGI theme shows CASPER-3 with RATIONALIS below; other themes show RATIONALIS
-    with the theme's label for it below."""
-    node = str(theme.monolith_labels.get(agent, {}).get("node", agent))
+    """(big name, small name): the theme's name for the voter with the voter's own name below, in every theme
+    (owner, 3 Dec 2026: the names should follow the theme in LIVE DELIBERATION too). A MAGI theme shows CASPER-3,
+    since MAGI already stands in the middle; the military theme shows LOGICAL ANALYSIS MATRIX over RATIONALIS."""
+    node = str(theme.monolith_labels.get(agent, {}).get("node") or agent)
     if node.upper().startswith("MAGI "):
-        return node[5:], agent
-    return agent, node
+        node = node[5:]
+    return (node, agent) if node != agent else (agent, "")
+
+
+# A theme name longer than this is drawn smaller, on up to two lines, inside its panel (10.10.3).
+SHORT_NAME = 12
+LONG_NAME_SIZE = 11
+LONG_NAME_WIDTH = {AETERNUM: 170, RATIONALIS: 116, BELLATOR: 116}
+# The side panels' names sit just inside their outer slanted edge; two lines need a few pixels more room.
+LONG_NAME_SHIFT = {AETERNUM: (0, 0), RATIONALIS: (4, 4), BELLATOR: (-4, 4)}
+
+
+def name_layout(agent: str, name: str) -> Tuple[Point, float, Optional[float], Optional[int]]:
+    """(position, size, max width, max lines) of a voter's big name on the board."""
+    (x, y), *_ = PANEL_TEXT[agent]
+    if len(name) <= SHORT_NAME:
+        return (x, y), 15, None, None
+    dx, dy = LONG_NAME_SHIFT[agent]
+    return (x + dx, y + dy), LONG_NAME_SIZE, LONG_NAME_WIDTH[agent], 2
 
 
 def _shade(color: str, amount: float) -> str:
@@ -193,13 +212,14 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
         shapes.append(_path(points, paint, data={"role": "board_panel", "agent": agent, "kind": kind}))
         shapes.append(_path(points, ft.Paint(color=border, stroke_width=3 if kind == "working" else 2,
                                              style=ft.PaintingStyle.STROKE)))
-        shapes.append(_text(name_x, name_y, name, ink, 15, theme, bold=True, rotate=rotation,
-                            data={"role": "board_name", "agent": agent}))
+        (name_x, name_y), name_size, name_width, name_lines = name_layout(agent, name)
+        shapes.append(_text(name_x, name_y, name, ink, name_size, theme, bold=True, rotate=rotation,
+                            max_width=name_width, max_lines=name_lines, data={"role": "board_name", "agent": agent}))
         word = _word(theme, kind, english)
         shapes.append(_text(word_x, word_y, word, ink, 24 if fill and magi else 18 if fill else 13, theme,
                             bold=True, max_width=150, data={"role": "board_word", "agent": agent, "kind": kind}))
         if magi and word != english:
-            small = f"{small} · {english}"  # the Japanese word above, its meaning here
+            small = f"{small} · {english}" if small else english  # the Japanese word above, its meaning here
         shapes.append(_text(small_x, small_y, small, ink, 9, theme, max_width=small_width, max_lines=1,
                             data={"role": "board_small", "agent": agent}))
     shapes.append(_text(380, 146, "MAGI" if magi else "CONSENSUS", theme.primary_color, 20 if magi else 15, theme,

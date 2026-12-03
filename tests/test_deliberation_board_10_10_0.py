@@ -38,7 +38,8 @@ def test_each_voter_panel_shows_its_vote():
     kinds = {shape.data["agent"]: shape.data["kind"] for shape in find(board, "board_panel")}
     assert kinds == {AETERNUM: "approve", RATIONALIS: "approve", BELLATOR: "deny"}
     assert text(board, "board_word", agent=BELLATOR) == ["DENY"]
-    assert text(board, "board_name", agent=RATIONALIS) == ["RATIONALIS"]
+    assert text(board, "board_name", agent=RATIONALIS) == ["LOGICAL ANALYSIS MATRIX"]  # the theme's name (10.10.3)
+    assert text(board, "board_small", agent=RATIONALIS) == ["RATIONALIS"]
     assert text(board, "board_centre") == ["CONSENSUS"]
     assert "APPROVE 2 · DENY 1 · HOLD 0" in text(board, "board_line", box="resolution")
     assert text(board, "board_line", box="motion") == ["Put name cards on the doors?"]

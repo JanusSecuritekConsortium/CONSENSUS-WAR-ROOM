@@ -42,6 +42,14 @@ def assessment_record(vote: Vote, round_number: int, phase: str, *, simulation: 
 SPEAKING = {"preparing", "playing"}
 
 
+def node_title(theme, agent: str) -> str:
+    """A voter as the theme names it, with its own name after: "TACTICAL OPERATIONS CENTER (BELLATOR)" (owner,
+    3 Dec 2026: the names should follow the theme in LIVE DELIBERATION too)."""
+    labels = (getattr(theme, "monolith_labels", None) or {}).get(agent) or {}
+    node = str(labels.get("node") or "")
+    return f"{node} ({agent})" if node and node != agent else str(agent)
+
+
 def voice_controls(theme, key: str, status, on_speak, on_stop, label: str = "SPEAK") -> ft.Row:
     """A SPEAK (or STOP) button and the voice's current state for one answer."""
     state, message = status or ("", "")
@@ -67,12 +75,13 @@ def build_assessments(state, on_speak=None, on_stop=None) -> ft.Column:
         controls.append(text("SIMULATION — mock assessments", theme.warning_color))
     controls.append(text(f"TRIBUNAL: {state.lifecycle_state}"))
     for agent, turn in tuple(state.deliberation_pending.items()):
-        controls.append(text(f"{agent} / {turn} — preparing assessment", theme.accent_color))
+        controls.append(text(f"{node_title(theme, agent)} / {turn} — preparing assessment", theme.accent_color))
     if not records:
         controls.append(text("No completed assessments in this session."))
     for record in records:
         card = [
-            text(f"ROUND {record['round']} / {record['phase'].upper()} / {record['agent_id']} / {record['vote']}",
+            text(f"ROUND {record['round']} / {record['phase'].upper()} / {node_title(theme, record['agent_id'])}"
+                 f" / {record['vote']}",
                  theme.accent_color),
             text(f"{record['timestamp']} · {record['model']}", size=10),
             text(record["body"]),

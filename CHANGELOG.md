@@ -1,5 +1,14 @@
 # Changelog
 
+## 10.10.3 - LIVE DELIBERATION uses the theme's names for the voters (2026-12-03)
+
+### Changed
+- **The voters' names in LIVE DELIBERATION now follow the theme, as on the main screen.** The tribunal board shows
+  each theme's name for a voter in large letters with the voter's own name below (the military theme: LOGICAL
+  ANALYSIS MATRIX over RATIONALIS); before, only the two MAGI themes did. A long name is drawn smaller, on up to two
+  lines, inside its panel. The assessment lines read "TACTICAL OPERATIONS CENTER (BELLATOR)" instead of "BELLATOR".
+  Nothing changes how votes are decided.
+
 ## 10.10.2 - A cited reference collection needs its quote too (2026-12-03)
 
 ### Fixed
