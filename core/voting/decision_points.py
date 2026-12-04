@@ -24,9 +24,24 @@ from core.voting.relevance import key_words
 MAX_POINTS = 8         # of each kind, so a long list never buries the verdict
 MAX_POINT_CHARS = 220  # of each condition or suggestion shown
 NUMBER = re.compile(r"\d+(?:[.,]\d+)?\s*%?")
+# Numbers written as words (10.16.0): "after three missed payments" and "after five missed payments" have the same
+# key words, and with only digits compared they counted as the same condition, an invented agreement. "One", "un"
+# and "una" are left out: they are mostly articles or pronouns.
+NUMBER_WORDS = {
+    "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9",
+    "ten": "10", "eleven": "11", "twelve": "12", "fifteen": "15", "twenty": "20", "thirty": "30", "forty": "40",
+    "fifty": "50", "hundred": "100", "dos": "2", "tres": "3", "cuatro": "4", "cinco": "5", "seis": "6", "siete": "7",
+    "ocho": "8", "nueve": "9", "diez": "10", "once": "11", "doce": "12", "quince": "15", "veinte": "20",
+    "treinta": "30", "cincuenta": "50", "cien": "100",
+}
+_NUMBER_WORD = re.compile(r"\b(" + "|".join(NUMBER_WORDS) + r")\b", re.I)
+_PERCENT_WORD = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:percent|per cent|por ciento)\b", re.I)
 
 
 def _numbers(text: str) -> frozenset:
+    """The numbers a condition sets: digits or number words, with "percent" read as %."""
+    text = _NUMBER_WORD.sub(lambda match: NUMBER_WORDS[match.group(1).lower()], text)
+    text = _PERCENT_WORD.sub(lambda match: match.group(1) + "%", text)
     return frozenset(value.replace(",", ".").replace(" ", "") for value in NUMBER.findall(text))
 
 

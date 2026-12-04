@@ -1,5 +1,24 @@
 # Changelog
 
+## 10.16.0 - Proposal only and the decision lists on the phone; numbers read right (2026-12-04)
+
+Made while the owner is away, under their go-ahead to improve CONSENSUS.
+
+### Added
+- **The phone page** has a "Proposal only" box under the proposal, and a finished vote shows what is settled, what
+  is for you to decide, the optional suggestions and the next steps, not only the verdict.
+- **The web API** accepts `proposal_only` for a real vote.
+
+### Fixed
+- **Different numbers written as words could be listed as settled.** "Stop after three missed payments" and "Stop
+  after five missed payments" were read as the same condition, because only digits counted as numbers: an invented
+  agreement. Number words (English and Spanish) now count, and "5%", "five percent" and "5 per cent" are the same.
+- **Words that say nothing about a subject** ("three", "hundred", "likely", "given", "recent", "whether" and their
+  Spanish counterparts) no longer make a reference or a news item look related. In a check on the real news store, a
+  question about Red Sea shipping in "the next three months" had received a story about three software flaws.
+- **A model-server test used the live model-list cache**, so it passed or failed depending on what CONSENSUS had
+  cached in the last two minutes, and wrote its example model list into that cache. It has its own cache now.
+
 ## 10.15.1 - The news refresh runs again (2026-12-04)
 
 ### Fixed

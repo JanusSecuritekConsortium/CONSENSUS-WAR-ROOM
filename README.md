@@ -66,7 +66,8 @@ BELLATOR's news) must be about the question: they share a quarter of its key
 words, at least two and at most four. **Proposal only** (the checkbox next to
 "Watch deliberation", `--proposal-only`, or `proposal_only` in MCP) gives the
 voters the proposal and nothing else: no earlier votes, references, news or
-look-ups (10.15.0).
+look-ups (10.15.0). The phone page and the web API (`proposal_only`) offer it too, and the phone shows the settled
+and for-you-to-decide lists (10.16.0).
 
 The default temperatures are Rationalis 0.1, Aeternum 0.3, and Bellator 0.6.
 Each node can override its temperature and maximum output tokens (900 by

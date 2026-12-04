@@ -24,10 +24,21 @@ would your with will shall must might every still even like many much less able 
 team teams shared share make made need needs want wants fast faster slow slower quick quickly time times cost costs
 data provide proposal vote votes test tests tested week weekly month monthly year years short long small large first
 second third next last today
+fourth fifth sixth seventh eighth ninth tenth three four five seven eight nine eleven twelve fifteen twenty thirty
+forty fifty sixty hundred hundreds thousand thousands million millions billion billions percent half
+likely unlikely given recent recently indicate indicates conduct assess assessment whether around within without
+toward towards despite according
 para como esta este estos estas pero porque cuando donde debo debemos deberia deberiamos hacer tiene tener sobre
 entre desde hasta todo todos toda todas cada mismo misma otro otra otros otras mucho mucha poco poca ahora solo
 tambien seria puede pueden semana semanas meses anos equipo
+cuatro cinco seis siete ocho nueve diez once doce quince veinte treinta cuarenta cincuenta cien ciento cientos
+mil miles millon millones ciento mitad probable reciente recientes
 """.split())
+
+
+# 10.16.0: number words and words such as "likely", "given" or "recent" say nothing about a subject. In a check of
+# 4 Dec 2026 "three" in "the next three months" let "CISA Adds Three Known Exploited Vulnerabilities" count as
+# news about Red Sea shipping (it shared "attacks" and "three").
 
 
 def _stem(word: str) -> str:

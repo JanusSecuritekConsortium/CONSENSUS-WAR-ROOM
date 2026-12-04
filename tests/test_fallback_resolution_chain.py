@@ -35,10 +35,14 @@ class ChainBackend:
         raise RuntimeError(f"unreachable {self.base_url}")
 
 
-def test_fallback_chain_uses_msty_llama_cpp_before_ollama() -> None:
+def test_fallback_chain_uses_msty_llama_cpp_before_ollama(tmp_path: Path) -> None:
+    # Its own model cache (10.16.0): with the live one, the result depended on what CONSENSUS had cached in
+    # the last two minutes, and the example model list was written into the live cache.
     original_backend = api_module.OllamaBackend
+    original_cache = api_module.MODEL_CACHE_PATH
     try:
         api_module.OllamaBackend = ChainBackend
+        api_module.MODEL_CACHE_PATH = tmp_path / "provider_model_cache.json"
         status = api_module.health_check(RuntimeConfig(backend="msty-local"))
 
         assert status["status"] == "ready"
@@ -50,8 +54,11 @@ def test_fallback_chain_uses_msty_llama_cpp_before_ollama() -> None:
         assert status["missing_required_models"] == {}
     finally:
         api_module.OllamaBackend = original_backend
+        api_module.MODEL_CACHE_PATH = original_cache
 
 
 if __name__ == "__main__":
-    test_fallback_chain_uses_msty_llama_cpp_before_ollama()
+    import tempfile
+    with tempfile.TemporaryDirectory() as folder:
+        test_fallback_chain_uses_msty_llama_cpp_before_ollama(Path(folder))
     print("test_fallback_resolution_chain PASS")

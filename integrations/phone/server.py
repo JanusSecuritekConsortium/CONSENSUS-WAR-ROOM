@@ -50,6 +50,7 @@ class Login(BaseModel):  # module level: FastAPI cannot see a request model defi
 
 class Proposal(BaseModel):
     question: str = Field(..., min_length=1, max_length=MAX_QUESTION_CHARS)
+    proposal_only: bool = False  # 10.16.0: the voters read only the question (no earlier votes, references or news)
 
 
 class Answer(BaseModel):
@@ -103,6 +104,8 @@ def _view(record: Dict[str, Any]) -> Dict[str, Any]:
     result = record.get("result")
     if isinstance(result, dict):
         view["result"] = {key: result.get(key) for key in ("verdict", "confidence", "reason", "next_steps")}
+        if result.get("decision_points"):  # 10.16.0: what an approval settles and what the owner decides
+            view["result"]["decision_points"] = result["decision_points"]
     return view
 
 
@@ -212,7 +215,8 @@ def create_app(*, jobs_dir: Path = tribunal_job.JOBS_DIR,
     @app.post("/phone/v1/proposals", status_code=202)
     def submit(body: Proposal, name: str = Depends(signed_in)) -> Any:
         try:
-            started = start(body.question, jobs_dir=jobs_dir, submitted_by=name)
+            started = start(body.question, jobs_dir=jobs_dir, submitted_by=name,
+                            **({"options": {"proposal_only": True}} if body.proposal_only else {}))
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
         if started.get("status") == "busy":

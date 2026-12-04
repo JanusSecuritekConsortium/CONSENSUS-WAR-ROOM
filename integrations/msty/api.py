@@ -83,6 +83,7 @@ class ConsensusRequest(BaseModel):
     backend: Optional[str] = None
     sequential: Optional[bool] = None
     minimum_confidence: Optional[float] = Field(None, ge=0.0, le=1.0)
+    proposal_only: bool = False  # 10.16.0: a real vote's voters read only the query
 
 
 class OwnerAnswerRequest(BaseModel):
@@ -1817,7 +1818,7 @@ def create_api_app(config: RuntimeConfig, nodes: Dict[str, NodeIdentity]):
 
     async def run_real_vote(query: str, theme: Optional[str], sequential: Optional[bool],
                             minimum_confidence: Optional[float], source: str,
-                            backend_name: Optional[str] = None) -> Dict[str, Any]:
+                            backend_name: Optional[str] = None, proposal_only: bool = False) -> Dict[str, Any]:
         theme_key = resolve_theme_key(theme or config.theme)
         if theme_key not in THEMES:
             raise HTTPException(status_code=400, detail=f"Unknown theme: {theme_key}")
@@ -1825,7 +1826,7 @@ def create_api_app(config: RuntimeConfig, nodes: Dict[str, NodeIdentity]):
         # background vote runs by the API's rules instead of the default settings file (10.1.0).
         settings = {**asdict(config), "backend": backend_name or config.backend}
         options = {"theme": theme_key, "sequential": sequential, "minimum_confidence": minimum_confidence,
-                   "source": "the web API", "settings": settings}
+                   "source": "the web API", "settings": settings, **({"proposal_only": True} if proposal_only else {})}
         try:
             started = await run_in_threadpool(tribunal_job.start, query, options=options)
         except ValueError as exc:
@@ -1904,7 +1905,8 @@ def create_api_app(config: RuntimeConfig, nodes: Dict[str, NodeIdentity]):
     async def consensus(request: ConsensusRequest):
         if real_vote(request.backend):
             return ticket_reply(await run_real_vote(request.query, request.theme, request.sequential,
-                                                    request.minimum_confidence, "api", request.backend))
+                                                    request.minimum_confidence, "api", request.backend,
+                                                    proposal_only=request.proposal_only))
         result = await run_consensus_with_events(
             request.query,
             request.theme,

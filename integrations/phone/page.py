@@ -21,6 +21,8 @@ PAGE = r"""<!doctype html>
   input, select, textarea, button { width:100%; font:inherit; color:var(--text); background:var(--bg);
           border:1px solid var(--line); padding:12px; border-radius:0; }
   textarea { min-height:140px; resize:vertical; }
+  label.check { display:flex; gap:8px; align-items:center; font-size:13px; }
+  label.check input { width:auto; padding:0; margin:0; }
   button { background:var(--accent); color:#111; border-color:var(--accent); font-weight:bold; margin-top:12px; }
   button.quiet { background:transparent; color:var(--muted); border-color:var(--line); font-weight:normal; }
   button:disabled { opacity:.5; }
@@ -58,6 +60,7 @@ PAGE = r"""<!doctype html>
     <div class="panel">
       <label for="question">Proposal for the tribunal</label>
       <textarea id="question" maxlength="4000"></textarea>
+      <label class="check"><input type="checkbox" id="proposalOnly"> Proposal only: no earlier votes, references or news</label>
       <button id="submit">Submit to tribunal</button>
       <div id="submitNote" class="note"></div>
     </div>
@@ -98,6 +101,13 @@ function ticketView(item) {
     const confidence = item.result.confidence != null ? ' (' + Math.round(item.result.confidence * 100) + '%)' : '';
     add('verdict', 'Verdict: ' + (item.result.verdict || '?') + confidence);
     if (item.result.reason) add('reason', item.result.reason);
+    const points = item.result.decision_points || {};
+    [['settled', 'Settled'], ['decide', 'For you to decide'], ['suggestions', 'Suggestions (optional)']].forEach(([key, title]) => {
+      if ((points[key] || []).length) { add('meta', title + ':'); points[key].forEach(text => add('reason', '- ' + text)); }
+    });
+    if ((item.result.next_steps || []).length) {
+      add('meta', 'Next steps:'); item.result.next_steps.forEach(text => add('reason', '- ' + text));
+    }
   }
   if (item.error) add('reason bad', item.error);
   if (item.voter_questions) box.appendChild(answerForm(item));
@@ -175,10 +185,11 @@ $('submit').onclick = async () => {
   const question = $('question').value.trim();
   if (!question) return note('submitNote', 'Write a proposal first.', 'bad');
   $('submit').disabled = true; note('submitNote', 'Sending...');
-  const {ok, status, data} = await api('/proposals', {method: 'POST', body: JSON.stringify({question})});
+  const proposal_only = $('proposalOnly').checked;
+  const {ok, status, data} = await api('/proposals', {method: 'POST', body: JSON.stringify({question, proposal_only})});
   $('submit').disabled = false;
   if (status === 401) return showLogin();
-  if (ok) { $('question').value = ''; note('submitNote', 'Submitted. Local models can take up to an hour.', 'ok'); loadTickets(); }
+  if (ok) { $('question').value = ''; $('proposalOnly').checked = false; note('submitNote', 'Submitted. Local models can take up to an hour.', 'ok'); loadTickets(); }
   else {
     note('submitNote', data.detail || 'Could not submit.', 'bad');
     if (data.ticket) { await loadTickets(); openTicket(data.ticket); }
