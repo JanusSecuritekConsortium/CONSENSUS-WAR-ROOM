@@ -23,7 +23,7 @@ FINE_RESULTS = {0: "ended normally", 0x41301: "running now", 0x41303: "not run y
 SKIPPED_WHILE_RUNNING = 0x800710E0
 _SCRIPT = (
     "Get-ScheduledTask -TaskPath '" + TASK_PATH + "' -ErrorAction SilentlyContinue | ForEach-Object { "
-    "$info = $_ | Get-ScheduledTaskInfo; [pscustomobject]@{ name = $_.TaskName; state = [string]$_.State; "
+    "$info = $_ | Get-ScheduledTaskInfo -ErrorAction Stop; [pscustomobject]@{ name = $_.TaskName; state = [string]$_.State; "
     "result = [int64]$info.LastTaskResult; last = $(if ($info.LastRunTime) { $info.LastRunTime.ToString('s') } "
     "else { '' }) } } | ConvertTo-Json -Compress"
 )

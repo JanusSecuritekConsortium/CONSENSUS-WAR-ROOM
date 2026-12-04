@@ -578,7 +578,9 @@ def _progress(path: Path, record: Dict[str, Any]) -> Callable[[Dict[str, Any]], 
     its answer first; the model calls themselves are unchanged."""
     def note(event: Dict[str, Any]) -> None:
         kind = event.get("type")
-        if kind in ("round_started", "agent_started") and _cancel_requested(path):
+        # 10.19.1: also at a round's end, so a cancel during the last voter's answer saves no verdict
+        # (Codex review 2026-12-04).
+        if kind in ("round_started", "agent_started", "round_completed") and _cancel_requested(path):
             from core.llm.generation import SubmissionCancelled
             raise SubmissionCancelled(CANCELLED_DETAIL)
         if kind not in ("round_started", "agent_started", "vote_received", "round_completed"):

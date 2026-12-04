@@ -171,6 +171,7 @@ class MstyRuntime:
 
             # The voter's own online model first, then the shared backup, then the local model below.
             for route in online.routes_for(session.agent_id):
+                route_started = time.perf_counter()
                 try:
                     response, execution = self._generate_online_response(
                         route, session, rendered_prompt, context or {}, requested_model,
@@ -186,7 +187,9 @@ class MstyRuntime:
                     raise
                 except Exception as exc:
                     online_attempts.append({"model": route.label, "backend": route.backend, "status": "failed",
-                                            "error_type": type(exc).__name__, "error": str(exc)})
+                                            "error_type": type(exc).__name__, "error": str(exc),
+                                            # 10.19.1: the time lost, so tools/vote_timing.py counts it
+                                            "response_time": time.perf_counter() - route_started})
                     log_event("online_model_fallback", {"agent_id": session.agent_id, "online_model": route.label,
                                                         "error": str(exc)}, level="WARNING")
 

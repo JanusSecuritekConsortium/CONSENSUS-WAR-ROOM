@@ -1,5 +1,21 @@
 # Changelog
 
+## 10.19.1 - Five small fixes from the review of 4 Dec (2026-12-05)
+
+Night run. Nothing changes how votes are decided.
+
+### Fixed
+- **Msty's live-context answer** now carries the next steps, the "Settled / For you to decide" lists and the
+  "left out" line, as the phone and MCP do since 10.16.0 and 10.19.0.
+- **Cancelling a background vote during the last voter's answer** no longer saves a verdict: the cancel request is
+  also checked when a round ends.
+- **A scheduled job whose details cannot be read** shows as "could not be read" in System Checks instead of "ended
+  normally".
+- **`tools/vote_timing.py` counts the time lost to a failed online model.** A failed online attempt now records how
+  long it took.
+- **The phone page no longer sticks on "Sending..."** when the connection drops: it says there is no connection to
+  the PC and to press Refresh to see whether the vote started.
+
 ## 10.19.0 - The phone and MCP say what was kept from the voters; failed jobs in the status (2026-12-04)
 
 Made while the owner is away, under their go-ahead to improve CONSENSUS.

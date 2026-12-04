@@ -1936,6 +1936,10 @@ def create_api_app(config: RuntimeConfig, nodes: Dict[str, NodeIdentity]):
                 "votes": [f"{key}: {vote.get('vote')} confidence={float(vote.get('confidence') or 0):.0%}"
                           for key, vote in (summary.get("votes") or {}).items()],
                 "review_triggers": summary.get("review_triggers", []),
+                # 10.19.1: the decision lists and the "left out" line, as on the phone and MCP (Codex review 2026-12-04)
+                "next_steps": summary.get("next_steps", []),
+                "decision_points": summary.get("decision_points", {}),
+                **({"left_out": summary["left_out"]} if summary.get("left_out") else {}),
                 "session_id": summary.get("session_id"),
                 "ticket": record.get("ticket"),
                 "audit_path": str(HISTORY_PATH),

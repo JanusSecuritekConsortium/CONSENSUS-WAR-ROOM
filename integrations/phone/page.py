@@ -74,11 +74,16 @@ PAGE = r"""<!doctype html>
 <script>
 const $ = id => document.getElementById(id);
 const api = async (path, options = {}) => {
-  const response = await fetch('/phone/v1' + path, {
-    credentials: 'same-origin',
-    headers: options.body ? {'Content-Type': 'application/json'} : {},
-    ...options,
-  });
+  let response;
+  try {
+    response = await fetch('/phone/v1' + path, {
+      credentials: 'same-origin',
+      headers: options.body ? {'Content-Type': 'application/json'} : {},
+      ...options,
+    });
+  } catch (error) {
+    return {ok: false, status: 0, data: {detail: 'No connection to the PC. Press Refresh to see whether the vote started.'}};
+  }
   let data = {};
   try { data = await response.json(); } catch (error) {}
   return {ok: response.ok, status: response.status, data};
