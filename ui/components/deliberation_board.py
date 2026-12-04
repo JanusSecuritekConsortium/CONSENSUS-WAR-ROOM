@@ -25,6 +25,8 @@ from ui.components.deliberation_style import style_for, vote_word, voter_color
 from ui.components.monolith_panel import feedback_color
 
 WIDTH, HEIGHT = 760, 310
+MIN_SCALE = 0.45     # smaller than this the board's words cannot be read; it is cut at the sides instead
+BOARD_SHARE = 0.4    # at most this share of LIVE DELIBERATION's height goes to the board
 MAGI_THEMES = frozenset({"eva", "nerv"})
 PULSE_SECONDS = 1.2  # the outline of a voter still answering dims and brightens at this pace
 
@@ -209,8 +211,9 @@ def _info_box(theme: Theme, left: float, title: str, lines: List[Tuple[str, str]
 
 def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal: str = "", round_label: str = "",
                              lifecycle: str = "", verdict: Optional[str] = None, now: Optional[float] = None,
-                             reduced_motion: bool = False) -> ft.Container:
-    """The board as a fixed-size canvas, centred above the assessments."""
+                             reduced_motion: bool = False, space_width: Optional[float] = None,
+                             space_height: Optional[float] = None) -> ft.Container:
+    """The board as a fixed-size canvas, centred above the assessments, shrunk when the space for it is smaller."""
     magi = theme.key in MAGI_THEMES
     style = style_for(theme)
     shapes: List[cv.Shape] = _decor(theme)
@@ -278,5 +281,26 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
                         "resolution")
     canvas = cv.Canvas(shapes=shapes, width=WIDTH, height=HEIGHT, data={"role": "deliberation_board_canvas"})
     board = ft.Container(canvas, width=WIDTH, height=HEIGHT, clip_behavior=ft.ClipBehavior.HARD_EDGE)
+    scale = board_scale(space_width, space_height)
+    if scale < 1:
+        # Drawn at full size, then shrunk from its top-left corner. In a Stack, a control placed by its left and top
+        # keeps its own size, so the board is not squeezed before it is shrunk.
+        board.left, board.top = 0, 0
+        board.scale = ft.Scale(scale, alignment=ft.alignment.top_left)
+        board = ft.Stack([board], width=WIDTH * scale, height=HEIGHT * scale, clip_behavior=ft.ClipBehavior.HARD_EDGE,
+                         data={"role": "deliberation_board_scaled", "scale": scale})
     return ft.Container(board, alignment=ft.alignment.center, clip_behavior=ft.ClipBehavior.HARD_EDGE,
                         data={"role": "deliberation_board"})
+
+
+def board_scale(space_width: Optional[float] = None, space_height: Optional[float] = None) -> float:
+    """How much the board is shrunk to fit the space it has: 1 when it fits (it never grows), down to MIN_SCALE.
+
+    Proposal 31 of the 2 Dec review (owner: "Yes, all of them", 4 Dec 2026): at its fixed 760 x 310 the board was
+    cut off in a narrow window and left little room for the answers in a short one."""
+    factors = [1.0]
+    if space_width and space_width > 0:
+        factors.append(space_width / WIDTH)
+    if space_height and space_height > 0:
+        factors.append(space_height / HEIGHT)
+    return max(MIN_SCALE, min(factors))

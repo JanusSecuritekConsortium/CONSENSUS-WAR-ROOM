@@ -35,18 +35,27 @@ def new_passages(found: list, query: str, context: Dict[str, Any],
                  unrelated: Optional[list] = None) -> list[Dict[str, Any]]:
     """Passages from a look-up that the voters do not have yet and that are about the proposal (10.8.2), bounded
     for the context window. A short record of each unrelated passage (source, title, shared key words; 10.9.1) is
-    added to `unrelated` when it is given."""
-    supplied = {(record["source"], _words(record["text"])) for record in supplied_passages(query, context)}
+    added to `unrelated` when it is given.
+
+    Owner, 4 Dec 2026 ("Yes, all of them"): the passage is cut to what the voters will read before it is checked
+    against the proposal (proposal 28), so it cannot pass on words they never see; and a passage from a source the
+    voters already have counts as known when one text contains the other (proposal 24): the 700-character copy of
+    an archived article never equalled the 1,200-character one they had, so an extra round ran on it."""
+    supplied: Dict[str, list[str]] = {}
+    for record in supplied_passages(query, context):
+        supplied.setdefault(record["source"], []).append(_words(record["text"]))
     fresh: list[Dict[str, Any]] = []
     for item in found or []:
         if not isinstance(item, dict) or not isinstance(item.get("source"), str) or not _words(item.get("text")):
             continue
-        if not about_the_proposal(item, query):
-            if unrelated is not None:
-                unrelated.append(left_out_record(item, query))
-            continue
         passage = {**item, "text": _words(item["text"])[:MAX_LOOKUP_CHARS]}
-        if (passage["source"], passage["text"]) in supplied or any(p["source"] == passage["source"] for p in fresh):
+        if not about_the_proposal(passage, query):
+            if unrelated is not None:
+                unrelated.append(left_out_record(passage, query))
+            continue
+        known = supplied.get(passage["source"], [])
+        if any(passage["text"] in text or text in passage["text"] for text in known if text) \
+                or any(p["source"] == passage["source"] for p in fresh):
             continue
         fresh.append(passage)
     return fresh[:MAX_LOOKUP_PASSAGES]
@@ -149,6 +158,11 @@ class VotingOrchestrator:
                 return
             for _ in range(max(0, extra_rounds)):
                 if consensus_check(votes):
+                    return
+                if (ask_owner is not None or look_up is not None) and not owner_questions(votes):
+                    # Owner, 4 Dec 2026 ("Yes, all of them", proposal 26): when no voter says what would change its
+                    # mind there is nothing to ask or look up, and the rerun ran blind, repeating the round.
+                    log_event("rerun_without_questions", {"session_id": session_id, "voters": len(votes)})
                     return
                 if ask_owner is not None:
                     # Owner rule (17 Nov 2026): a rerun without new information repeats the round (test vote 6),

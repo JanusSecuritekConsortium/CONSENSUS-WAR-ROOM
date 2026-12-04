@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterable, List
 
 from core.history import is_real_decision
 from core.paths import HISTORY_PATH, SESSION_MEMORY_PATH
@@ -33,7 +33,14 @@ def retrieve_relevant_context(
     session_path: Path = SESSION_MEMORY_PATH,
     history_path: Path = HISTORY_PATH,
     outcomes_path: Path = OUTCOMES_PATH,
+    exclude: Iterable[str] = (),
 ) -> Dict[str, Any]:
+    """The earlier real votes that share the most words with `query`, filled up with the latest ones.
+
+    `exclude` names session ids left out before the best are taken (proposal 23 of the 1 Dec review, owner: "Yes,
+    all of them", 4 Dec 2026): a rerun's look-up took the 3 best and only then removed the votes the voters
+    already had, so a relevant fourth was never seen."""
+    excluded = {str(item) for item in exclude}
     query_terms = keywords(query)
     tag_terms = {tag.lower() for tag in (tags or []) if tag}
     # Only decisions real models reached; test, mock and simulation runs would read as precedent otherwise.
@@ -51,6 +58,8 @@ def retrieve_relevant_context(
         score = len(overlap) + (2 * len(tag_overlap))
         if score:
             session_id = str(item.get("session_id") or f"anonymous-{len(candidates_by_session)}")
+            if session_id in excluded:
+                continue
             candidate = {
                     "session_id": session_id,
                     "proposal": proposal,
@@ -73,7 +82,7 @@ def retrieve_relevant_context(
     for item in [*sessions, *history][-latest:]:
         if isinstance(item, dict):
             session_id = str(item.get("session_id") or "")
-            if session_id in latest_seen:
+            if session_id in latest_seen or session_id in excluded:
                 continue
             latest_seen.add(session_id)
             latest_items.append(

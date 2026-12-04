@@ -39,11 +39,25 @@ def _stem(word: str) -> str:
     return word.rstrip("e")[:6]
 
 
+# Short words written in capitals that are ordinary words, not acronyms (in a title written all in capitals).
+COMMON_SHORT = frozenset("""
+AN AS AT BE BY DO GO HE IF IN IS IT ME MY NO OF ON OR SO TO UP WE
+ALL AND ANY ARE BUT CAN DID FOR GET HAD HAS HER HIM HIS HOW ITS LET MAY NEW NOT NOW OFF OLD ONE OUR OUT OWN PUT
+SAY SEE SHE THE TOO TWO USE WAS WAY WHO WHY YES YET YOU
+AL DE EL EN ES LA LE LO MI SE SI SU TU UN YA YO CON DEL LAS LES LOS MAS MUY POR QUE SER SIN SON SUS UNA UNO HAY
+""".split())
+
+
 def key_words(text: Any) -> Set[str]:
     """The subject words of a text: lower case, accents removed, common words left out, crudely stemmed so that
-    cable/cables, label/labelling and move/moved/moving meet."""
-    plain = unicodedata.normalize("NFKD", str(text or "")).encode("ascii", "ignore").decode().lower()
-    return {_stem(word) for word in re.findall(r"[a-z]{4,}", plain) if word not in COMMON}
+    cable/cables, label/labelling and move/moved/moving meet.
+
+    Short acronyms written in capitals (GPS, ATV, CPU) count too, kept in capitals so they never meet a stem
+    (proposal 29 of the 2 Dec review, owner: "Yes, all of them", 4 Dec 2026): a proposal made only of short words
+    ("Fit GPS to the ATV") had no key word at all, so every looked-up passage counted as related."""
+    plain = unicodedata.normalize("NFKD", str(text or "")).encode("ascii", "ignore").decode()
+    words = {_stem(word) for word in re.findall(r"[a-z]{4,}", plain.lower()) if word not in COMMON}
+    return words | {word for word in re.findall(r"\b[A-Z]{2,3}\b", plain) if word not in COMMON_SHORT}
 
 
 def shared_key_words(passage: Dict[str, Any], query: str) -> Set[str]:

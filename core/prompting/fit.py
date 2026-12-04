@@ -5,9 +5,10 @@ with "exceeds the available context size" before any answer, and every other mod
 vote would fail. On a busy news day BELLATOR's prompt reached 9,572 tokens. Rather than fail, background extras
 are trimmed in this order until the prompt fits: archive reference passages, news citations, news items,
 AETERNUM data items, older retrieved decisions, deliberation rounds older than the latest, the data feeds'
-health reports, the passages looked up for earlier extra rounds, the personal brief (shortened), the latest
-earlier round, shortened to each voter's vote, claim, objection and conditions, and last the latest extra
-round's looked-up passages, shortened. The proposal, the voter's instructions, the current round and each
+health reports, the personal brief (shortened to its floor), the passages looked up for earlier extra rounds,
+the latest earlier round, shortened to each voter's vote, claim, objection and conditions, and last the latest
+extra round's looked-up passages, shortened. (Owner, 4 Dec 2026, proposal 32: the brief is shortened before the
+looked-up passages go, since those are the evidence the voters asked for.) The proposal, the voter's instructions, the current round and each
 peer's claim in the latest earlier round (which later rounds must answer) are never cut.
 
 The test vote of 1 Dec 2026 failed in its first extra round (10.7.1): the passages CONSENSUS looked up were
@@ -177,10 +178,10 @@ def fit_prompt(render: Callable[[Dict[str, Any]], str], context: Dict[str, Any],
             dropped = _drop_diagnostics(context)
             if dropped:
                 trimmed.append(dropped)
-            elif _drop_earlier_lookup(context):
-                trimmed.append(EARLIER_LOOKUP)
             elif _shorten_brief(context):
                 trimmed.append(".".join(BRIEF))
+            elif _drop_earlier_lookup(context):
+                trimmed.append(EARLIER_LOOKUP)
             elif _shorten_latest_round(context):
                 trimmed.append(LATEST_ROUND)
             elif _shorten_latest_lookup(context):

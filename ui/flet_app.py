@@ -30,7 +30,7 @@ from core.export.cable import export_cable, export_dispatch, render_cable, retri
 from ui.directorate import add_cable_controls, build_activity, build_boot, build_dispatch_desk, build_dispatch_roll, build_dispatch_actions
 from ui.deliberation import assessment_record, build_assessments, build_deliberation_header, build_speaking_line
 from ui.components.deliberation_style import stripe_gradient
-from ui.components.deliberation_board import build_deliberation_board, panel_state
+from ui.components.deliberation_board import BOARD_SHARE, build_deliberation_board, panel_state
 from core.decision_trace import list_recent_traces, read_latest_trace
 from core.identity import current_operator_name
 from core.health import run_health_check
@@ -2232,6 +2232,17 @@ def _key_value_pairs(value: str | None) -> Dict[str, str]:
     return pairs
 
 
+# LIVE DELIBERATION sits 24 px inside the window above the footer, with a 9 px frame and 12 px padding inside it.
+DELIBERATION_INSET = 2 * (24 + 9 + 12)
+
+
+def deliberation_board_space(page: Any) -> Dict[str, Optional[float]]:
+    """The width and the height the tribunal board may take in LIVE DELIBERATION (proposal 31, 4 Dec 2026)."""
+    width, height = getattr(page, "width", None) or 0, getattr(page, "height", None) or 0
+    return {"space_width": width - DELIBERATION_INSET if width else None,
+            "space_height": (height - FOOTER_HEIGHT - DELIBERATION_INSET) * BOARD_SHARE if height else None}
+
+
 def _register_live_panel(state: GuiState, name: str, builder: Callable[[], ft.Control]) -> ft.Control:
     panel = builder()
     state.live_panels[name] = (panel, builder)
@@ -3494,6 +3505,12 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
         if narrow != state.narrow_layout or palette_resized:
             state.narrow_layout = narrow
             _render_page(page, state)
+        elif state.deliberation_viewer_open and "deliberation_board" in state.live_panels:
+            # The board fits itself to the new window size (proposal 31, 4 Dec 2026).
+            with state.render_lock:
+                panel, builder = state.live_panels["deliberation_board"]
+                panel.content = builder().content
+                page.update(panel)
 
     return SimpleNamespace(**{name: value for name, value in locals().items() if name not in {"page", "state"}})
 
@@ -3537,7 +3554,7 @@ def _render_overlays(page: ft.Page, state: GuiState, h: SimpleNamespace) -> None
                             state.theme, state.monolith_statuses, proposal=state.current_proposal,
                             round_label=state.deliberation_round, lifecycle=state.lifecycle_state,
                             verdict=state.current_result.verdict.value if state.current_result else None,
-                            now=time.monotonic(), reduced_motion=calm())),
+                            now=time.monotonic(), reduced_motion=calm(), **deliberation_board_space(page))),
                         _register_live_panel(state, "deliberation_speaking", lambda: build_speaking_line(
                             state.theme, dict(state.deliberation_pending), time.monotonic(), calm())),
                         _register_live_panel(state, "deliberation_assessments",

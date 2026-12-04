@@ -120,6 +120,21 @@ class ConsensusEngine:
         review_triggers.extend(f"critical_risk_reported:{key}" for key in critical_agents)
 
         qualified_votes = confidence_qualified_votes(voting_votes, self.rules.minimum_confidence)
+        confident_reviews = [vote.node_key for vote in qualified_votes if vote.node_key in requested_reviews]
+        if len(qualified_votes) < self.rules.quorum and confident_reviews:
+            # Owner, 4 Dec 2026 ("Yes, all of them", proposal 36 of the 3 Dec review): a confident voter asking for
+            # human review over a critical risk went unheard when the others were not confident enough; the vote
+            # stopped at "quorum not met", reran and could end NO_CONSENSUS instead of reaching the owner.
+            branch = "explicit_review_requested_below_quorum"
+            review_triggers.extend(["quorum_not_met_after_confidence_filter", branch])
+            reasons = [f"{vote.node_key}: {vote.review_reason or '; '.join(vote.risks) or vote.reasoning}"
+                       for vote in voting_votes if vote.node_key in confident_reviews]
+            return self._terminal_result(
+                query, FinalVerdict.ESCALATE,
+                "Human review required: a confident voter reports a critical risk, and too few voters were "
+                f"confident to decide ({len(qualified_votes)}/{self.rules.quorum}). " + " | ".join(reasons),
+                votes, distribution, review_triggers, session_id, branch, classification_payload, quorum_met=False,
+            )
         if len(qualified_votes) < self.rules.quorum:
             review_triggers.append("quorum_not_met_after_confidence_filter")
             return self._terminal_result(

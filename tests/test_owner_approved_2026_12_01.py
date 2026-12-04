@@ -165,7 +165,7 @@ def test_the_look_up_reads_earlier_votes_and_the_archive_only(monkeypatch):
     items = [{"session_id": "a", "score": 2, "proposal": "Buy a NAS", "verdict": "APPROVE", "summary": "Weekly checks."},
              {"session_id": "b", "score": 0, "proposal": "Unrelated", "verdict": "DENY", "summary": ""},
              {"session_id": "known", "score": 3, "proposal": "Already shown", "verdict": "APPROVE", "summary": ""}]
-    monkeypatch.setattr("core.memory.retrieval.retrieve_relevant_context", lambda text, limit=3: {"items": items})
+    monkeypatch.setattr("core.memory.retrieval.retrieve_relevant_context", lambda text, limit=3, exclude=(): {"items": items})
     monkeypatch.setattr("core.knowledge.ghostnotes.search", lambda text, limit=2: {"matches": [
         {"source_url": "https://example.org/note", "excerpt": "Drive monitoring", "title": "t", "retrieved_at": "2026"}]})
     passages = look_up_questions([{"agent": AETERNUM, "asks": ["Is the drive monitored already?"]}],

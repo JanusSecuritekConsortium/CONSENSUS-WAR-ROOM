@@ -38,6 +38,9 @@ latest completed round. Changed votes and cleared risk/review flags need an
 explanation. Agreement and empty unresolved-disagreement lists are valid;
 agents must not manufacture dissent. Citations are checked against supplied
 source identities; this establishes traceability, not automatic fact checking.
+A quote must match its supplied passage on whole words, and a publisher's name
+stands for the articles it supplied, so those need a quote and their age is
+checked (10.13.0).
 
 Monolith votes remain APPROVE, DENY or ABSTAIN. Conditions are prerequisites;
 an unresolved requirement needing human judgment uses a separate review flag
@@ -45,7 +48,9 @@ and reason. With high-risk review enabled (the default), a domain-relevant
 critical risk or an explicit review request returns ESCALATE before an approval
 can be issued. Evidence gaps return NO_CONSENSUS before majority or priority
 approval, including gaps reported by a relevant role below the confidence
-threshold. Majority denial remains DENY with review flags preserved. Explicitly
+threshold. Majority denial remains DENY with review flags preserved. A confident
+voter's review request over a critical risk returns ESCALATE even when too few
+voters are confident to decide (10.13.0). Explicitly
 disabling high-risk review is recorded. Historical records remain readable.
 
 The default temperatures are Rationalis 0.1, Aeternum 0.3, and Bellator 0.6.
@@ -264,7 +269,7 @@ The active release provides:
   fill with each one's latest answer (approve, deny, hold) or show that it is still
   deliberating, with ARBITER's verdict below, the proposal on the left and the round and
   tally on the right. The EVA/MAGI and NERV themes show the MAGI names and Japanese vote
-  words;
+  words. The board shrinks to fit a narrow or short window (10.13.0);
 - a themed LIVE DELIBERATION (10.12.0): each voter has its own colour on the board and on
   its answer cards, which show a vote badge, labelled parts, a line when a voter changes
   its vote, dividers between rounds and a verdict banner with the confidence. Each theme

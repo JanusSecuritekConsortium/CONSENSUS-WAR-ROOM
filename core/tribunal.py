@@ -15,11 +15,21 @@ from core.voting.orchestrator import AgentRuntime, VotingOrchestrator
 from core.voting.rules import ConsensusRules
 
 
-def look_up_questions(questions: list, memory_context: Optional[Dict[str, Any]] = None) -> list[Dict[str, Any]]:
+DECISION_SOURCE = "decision:"
+
+
+def look_up_questions(questions: list, memory_context: Optional[Dict[str, Any]] = None,
+                      earlier_lookups: Optional[list] = None) -> list[Dict[str, Any]]:
     """Passages from CONSENSUS's own records that may answer the voters' open questions: earlier real votes that
     share their words, and the archived GhostNotes reference library. The personal brief is already in every
-    prompt, so it is not searched again; nothing is fetched from the internet."""
+    prompt, so it is not searched again; nothing is fetched from the internet.
+
+    Owner, 4 Dec 2026 ("Yes, all of them"): the earlier votes the voters already have (in their memory or from an
+    earlier extra round's look-up, `earlier_lookups`) are left out before the best three are taken (proposal 23),
+    and an earlier vote's recorded outcome comes first in its passage (proposal 22), so a decision that went badly
+    is not repeated for want of the 700 characters the voters read."""
     from core.knowledge.ghostnotes import search as search_ghostnotes
+    from core.memory.outcomes import describe
     from core.memory.retrieval import retrieve_relevant_context
 
     text = " ".join(" ".join(str(ask) for ask in question.get("asks", [])) for question in questions
@@ -27,12 +37,18 @@ def look_up_questions(questions: list, memory_context: Optional[Dict[str, Any]] 
     if not text:
         return []
     known = {str(item.get("session_id")) for item in (memory_context or {}).get("items", []) if isinstance(item, dict)}
+    for lookup in earlier_lookups or []:
+        for passage in (lookup.get("passages", []) if isinstance(lookup, dict) else []):
+            source = str(passage.get("source", "")) if isinstance(passage, dict) else ""
+            if source.startswith(DECISION_SOURCE):
+                known.add(source[len(DECISION_SOURCE):])
     passages = []
-    for item in retrieve_relevant_context(text, limit=3).get("items", []):
+    for item in retrieve_relevant_context(text, limit=3, exclude=known).get("items", []):
         if item.get("score") and str(item.get("session_id")) not in known:
-            passages.append({"source": f"decision:{item.get('session_id')}",
-                             "text": f"Earlier vote: {item.get('proposal', '')} Verdict: {item.get('verdict', '')}. "
-                                     f"{item.get('summary', '')}"})
+            outcome = f"Recorded outcome: {describe(item['outcome'])}. " if item.get("outcome") else ""
+            passages.append({"source": f"{DECISION_SOURCE}{item.get('session_id')}",
+                             "text": f"{outcome}Earlier vote: {item.get('proposal', '')} "
+                                     f"Verdict: {item.get('verdict', '')}. {item.get('summary', '')}"})
     for match in search_ghostnotes(text, limit=2).get("matches", []):
         passages.append({"source": match.get("source_url") or match.get("local_path") or "ghostnotes",
                          "text": match.get("excerpt", ""), "title": match.get("title", ""),
@@ -125,7 +141,9 @@ class Tribunal:
                                              extra_rounds=rules.consensus_reruns,
                                              ask_owner=None if guest else ask_owner, on_event=on_event,
                                              look_up=None if guest or ask_owner is not None else
-                                             (lambda questions: look_up_questions(questions, memory_context)))
+                                             (lambda questions: look_up_questions(
+                                                 questions, memory_context,
+                                                 getattr(self.orchestrator, "lookup_answers", None))))
         result = self.consensus_engine.calculate_result(query, votes, session_id)
         self.orchestrator.attach_audit(result)
         if not guest:

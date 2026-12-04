@@ -11,6 +11,36 @@ def _text(value: str) -> str:
     return " ".join(value.split())
 
 
+_APOSTROPHES = "'’"
+
+
+def _inside_word(text: str, at: int) -> bool:
+    """True when position `at` of `text` is part of a word (a letter or digit, or an apostrophe between two)."""
+    if not 0 <= at < len(text):
+        return False
+    if text[at].isalnum():
+        return True
+    return (text[at] in _APOSTROPHES and 0 < at < len(text) - 1
+            and text[at - 1].isalnum() and text[at + 1].isalnum())
+
+
+def quoted_in(quote: str, text: str) -> bool:
+    """True when `quote` appears in `text` starting and ending on whole words (proposal 35 of the 3 Dec review,
+    owner: "Yes, all of them", 4 Dec 2026). A plain search let "The operator can" match "The operator cannot",
+    and "can" match "can't": a quote cut inside a word can reverse what the passage says."""
+    if not quote:
+        return False
+    start = text.find(quote)
+    while start != -1:
+        end = start + len(quote)
+        cut_before = quote[0].isalnum() and _inside_word(text, start - 1)
+        cut_after = quote[-1].isalnum() and _inside_word(text, end)
+        if not cut_before and not cut_after:
+            return True
+        start = text.find(quote, start + 1)
+    return False
+
+
 # Quoted words inside an evidence entry's detail: "...", “...”, ‘...’ or '...' (not an apostrophe inside a word).
 QUOTED_IN_DETAIL = re.compile(r'"([^"]+)"|“([^”]+)”|‘([^’]+)’|(?<!\w)\'([^\']+)\'(?!\w)')
 MIN_DETAIL_QUOTE_WORDS = 3
@@ -27,9 +57,9 @@ def _own_text(value: dict) -> str:
 
 
 def collection_members(label: Any, context: dict) -> set[str]:
-    """The passages a collection's label stands for (3 Dec 2026). GhostNotes' reference packet is named by its own
-    source ("S2 Underground GhostNotes") but has no text; its passages are listed under it, each named by its web
-    address. Both names are supplied source ids, so a citation of the label is checked against those passages like
+    """The passages a collection's label or a publisher's name stands for (3 and 4 Dec 2026). GhostNotes'
+    reference packet is named by its own source ("S2 Underground GhostNotes") but has no text; its passages are
+    listed under it, each named by its web address. Both names are supplied source ids, so a citation of the label is checked against those passages like
     a citation of one of them. Before, the label needed no quote while the web address did, and in the test vote
     of 3 Dec two voters' own models were refused for citing the address while their backups passed with the label."""
     members: set[str] = set()
@@ -38,7 +68,14 @@ def collection_members(label: Any, context: dict) -> set[str]:
 
     def walk(value: Any) -> None:
         if isinstance(value, dict):
-            if _identity(value) == label and not _own_text(value):
+            identity = _identity(value)
+            if (_own_text(value) and value.get("source") == label and isinstance(identity, str)
+                    and identity.strip() and identity != label):
+                # A publisher's name ("Reuters") stands for its supplied articles, each named by its web address
+                # (proposal 34 of the 3 Dec review, owner: "Yes, all of them", 4 Dec 2026). Both names are
+                # supplied source ids; cited by the name, news needed no quote and its age was never checked.
+                members.add(identity)
+            if identity == label and not _own_text(value):
                 for child in value.values():
                     for item in child if isinstance(child, list) else [child]:
                         if isinstance(item, dict) and _own_text(item):
@@ -79,7 +116,7 @@ def quote_in_detail(detail: Any, passages: list[dict]) -> str:
     for match in QUOTED_IN_DETAIL.finditer(detail):
         span = _text(next(group for group in match.groups() if group))
         for words in dict.fromkeys((span, span.rstrip(".,;:!?"))):
-            if len(words.split()) >= MIN_DETAIL_QUOTE_WORDS and any(words in text for text in texts):
+            if len(words.split()) >= MIN_DETAIL_QUOTE_WORDS and any(quoted_in(words, text) for text in texts):
                 return words
     return ""
 
@@ -136,7 +173,8 @@ def audit_evidence(argument: dict, context: dict, now: datetime | None = None) -
         candidates = passages_for(source, context) if records else []
         if not quote:
             quote = quote_in_detail(item.get("detail"), candidates) or quote
-        anchored = [r for r in candidates if isinstance(quote, str) and _text(quote) and _text(quote) in _text(r.get("text", ""))]
+        anchored = [r for r in candidates
+                    if isinstance(quote, str) and _text(quote) and quoted_in(_text(quote), _text(str(r.get("text", ""))))]
         audit = {"source": source, "anchor": "matched" if anchored else ("mismatch" if quote else "not_quoted"),
                  "support": "unreviewed", "freshness": "not_required"}
         if quote and not candidates:

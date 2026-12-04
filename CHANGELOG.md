@@ -1,5 +1,45 @@
 # Changelog
 
+## 10.13.0 - The eleven approved review proposals (2026-12-04)
+
+The owner approved every review proposal still waiting ("Yes, all of them"). They change what the voters read in an
+extra round, when reruns stop, which evidence is accepted, when a review request reaches the owner, and the size of
+the tribunal board. Each still needs a real test vote at night.
+
+### Changed
+- **An earlier vote's recorded outcome comes first.** When an extra round looks up earlier votes, the outcome the
+  owner recorded later ("followed, turned out bad") now opens the passage, so it is inside the part the voters read
+  and a decision that went badly is not repeated. Proposal 22.
+- **Earlier votes the voters already have are left out before the best three are taken.** The look-up took the three
+  best and only then removed the ones already shown, so a relevant fourth was never seen and the reruns ended early.
+  Votes shown by an earlier extra round count as known too. Proposal 23.
+- **An archived article the voters already have is not new again.** The 700-character copy never equalled the
+  1,200-character one they had, so an extra round of 30 minutes or more ran on it and the article was printed twice.
+  The same source with one text inside the other now counts as known. Proposal 24.
+- **No open questions, no rerun.** When no voter says what would change its mind there is nothing to ask the owner or
+  look up, and the rerun repeated the round blind. The reruns now end there, and the log says so
+  (`rerun_without_questions`). A guest vote keeps its plain reruns. Proposal 26.
+- **A looked-up passage is judged on the part the voters read.** The check whether it is about the proposal read up
+  to 1,200 characters, but the voters get the first 700, so a passage could pass on words they never see. It is now
+  cut first and then checked. Proposal 28.
+- **Short acronyms count as key words.** A proposal written only in short words ("Fit GPS to the ATV") had no key
+  word, so every looked-up passage counted as related. Acronyms in capitals (two or three letters) now count;
+  ordinary words written in capitals do not. Proposal 29.
+- **The personal brief is shortened before looked-up evidence goes.** When a long vote's prompt had to be trimmed,
+  the passages looked up for earlier extra rounds went before the brief was shortened. The brief is now shortened to
+  its floor (600 characters) first. Proposal 32.
+- **A publisher's name stands for its articles.** News cited as "the wire service" instead of by its web address
+  needed no quote and its age was never checked, so stale news could support an approval. A publisher's name now
+  stands for the articles it supplied: a quote is needed and their age is checked. Proposal 34.
+- **A quote must start and end on whole words.** "The operator can" matched "The operator cannot", reversing the
+  meaning. A quote cut inside a word is now refused (one correction, as for any wrong quote). Proposal 35.
+- **A confident review request over a critical risk reaches the owner.** When one confident voter asked for human
+  review over a critical risk and the other two were not confident enough, the vote stopped at "quorum not met",
+  reran, and could end NO_CONSENSUS. It now ends ESCALATE at once, with that voter's reason. Proposal 36.
+- **The tribunal board fits the window.** It had a fixed size (760 x 310): cut off in a narrow window, and it left
+  little room for the answers in a short one. It now shrinks to fit the width and at most 40% of the height, and
+  refits when the window is resized. It never grows, so a full-size window looks as before. Proposal 31.
+
 ## 10.12.4 - Five fixes from the open review proposals (2026-12-04)
 
 The owner asked what else could be improved ("keep working"). These five waiting proposals change no vote's
