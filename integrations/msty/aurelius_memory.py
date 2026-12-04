@@ -535,7 +535,8 @@ def private_obsidian_page(state: dict, revision: int) -> str:
 def _replace_file(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     # A unique temporary name, so two saves at the same moment (Telegram and Claude, say) never share one file.
-    temporary = path.with_name(f'{path.name}.{os.getpid()}.{time.time_ns()}.tmp')
+    # The clock alone is not enough: on Windows two saves a moment apart can read the same time_ns (10.19.0).
+    temporary = path.with_name(f'{path.name}.{os.getpid()}.{time.time_ns()}.{uuid4().hex[:8]}.tmp')
     try:
         temporary.write_text(text, encoding='utf-8')
         os.replace(temporary, path)

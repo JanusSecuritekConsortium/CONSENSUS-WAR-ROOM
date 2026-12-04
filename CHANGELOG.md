@@ -1,5 +1,23 @@
 # Changelog
 
+## 10.19.0 - The phone and MCP say what was kept from the voters; failed jobs in the status (2026-12-04)
+
+Made while the owner is away, under their go-ahead to improve CONSENSUS.
+
+### Added
+- **A background vote's result** (the phone page, MCP `tribunal_verdict`) has the same line as the saved report:
+  "Left out as not about the proposal: ...".
+- **MCP `consensus_status`** says whether a CONSENSUS job in the Windows Task Scheduler failed its last run, so the
+  nightly review and other agents see it too.
+
+### Fixed
+- **Tests no longer touch the live model-list cache.** Fourteen test files probed the model server through the
+  cache in `_ARBITER`, so their results depended on what CONSENSUS had cached in the last two minutes, and their
+  example model lists were written into it. All tests now use a throwaway cache.
+- **Two saves a moment apart could pick the same temporary file** (AURELIUS's shared-memory page and the model
+  cache): on Windows the clock can give the same reading twice, and the names were built from it. A random
+  part now keeps them apart. Found by a test that failed now and then.
+
 ## 10.18.0 - System Checks name a failed background job (2026-12-04)
 
 Made while the owner is away, under their go-ahead to improve CONSENSUS.

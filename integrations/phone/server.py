@@ -106,6 +106,8 @@ def _view(record: Dict[str, Any]) -> Dict[str, Any]:
         view["result"] = {key: result.get(key) for key in ("verdict", "confidence", "reason", "next_steps")}
         if result.get("decision_points"):  # 10.16.0: what an approval settles and what the owner decides
             view["result"]["decision_points"] = result["decision_points"]
+        if result.get("left_out"):  # 10.19.0: how many references and news items were kept from the voters
+            view["result"]["left_out"] = str(result["left_out"])[:200]
     return view
 
 

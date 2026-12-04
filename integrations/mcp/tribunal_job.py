@@ -415,6 +415,9 @@ def _admit(query, jobs_dir, launch, check_memory, free_local_ai, guest, guest_li
 
 def summary(result: Dict[str, Any]) -> Dict[str, Any]:
     """The verdict as a caller needs it: no raw model output or transcripts."""
+    # Imported here: core.voting loads the orchestrator (see 10.15.1); relevance itself is plain text work.
+    from core.voting.relevance import left_out_sentence
+    left_out = left_out_sentence(result.get("context_left_out"))  # 10.19.0, as in the saved report and the cable
     return {
         "session_id": result.get("session_id"),
         "verdict": result.get("verdict"),
@@ -426,6 +429,7 @@ def summary(result: Dict[str, Any]) -> Dict[str, Any]:
         "next_steps": list(result.get("next_steps") or [])[:5],
         "decision_points": dict(result.get("decision_points") or {}),
         "review_triggers": list(result.get("review_triggers") or [])[:10],
+        **({"left_out": left_out} if left_out else {}),
     }
 
 

@@ -4,6 +4,20 @@ import os
 import shutil
 import tempfile
 
+import pytest
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _throwaway_model_cache(tmp_path_factory):
+    """The provider model-list cache (integrations.msty.api.MODEL_CACHE_PATH) in a throwaway folder (10.19.0).
+    Fourteen test files probed the model server through the live cache in _ARBITER: their results depended on what
+    CONSENSUS had cached in the last two minutes, and their example model lists were written into it."""
+    from integrations.msty import api
+    original = api.MODEL_CACHE_PATH
+    api.MODEL_CACHE_PATH = tmp_path_factory.mktemp("model-cache") / "provider_model_cache.json"
+    yield
+    api.MODEL_CACHE_PATH = original
+
 # Set before any test module imports core.paths, which reads it once.
 if not os.environ.get("CONSENSUS_TEST_DECISION_DIR"):
     _folder = tempfile.mkdtemp(prefix="consensus-test-decisions-")

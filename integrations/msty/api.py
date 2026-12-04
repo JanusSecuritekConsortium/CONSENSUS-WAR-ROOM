@@ -4,6 +4,7 @@ import json
 import re
 import os
 import time
+import uuid
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -200,7 +201,8 @@ def _load_model_cache() -> Dict[str, Any]:
 
 def _save_model_cache(cache: Dict[str, Any]) -> None:
     MODEL_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = MODEL_CACHE_PATH.with_name(f"{MODEL_CACHE_PATH.name}.{os.getpid()}.{time.time_ns()}.tmp")
+    # A random part too (10.19.0): on Windows two saves a moment apart can read the same time_ns.
+    tmp_path = MODEL_CACHE_PATH.with_name(f"{MODEL_CACHE_PATH.name}.{os.getpid()}.{time.time_ns()}.{uuid.uuid4().hex[:8]}.tmp")
     try:
         tmp_path.write_text(json.dumps(cache, indent=2), encoding="utf-8")
         tmp_path.replace(MODEL_CACHE_PATH)

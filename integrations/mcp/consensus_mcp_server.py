@@ -229,6 +229,11 @@ def consensus_status(arguments: dict[str, Any] | None = None) -> dict[str, Any]:
     except Exception:
         SYSTEM_VERSION = "unknown"
     health = msty_health({})
+    try:  # 10.18.0's System Checks line, for agents (the 23:00 review, the night run); read only
+        from core.scheduled_jobs import scheduled_jobs_check
+        jobs_status, jobs_summary = scheduled_jobs_check()
+    except Exception as exc:
+        jobs_status, jobs_summary = "DEGRADED", f"Scheduled jobs could not be read ({type(exc).__name__})"
     return {
         "tool": "consensus_status",
         "version": SYSTEM_VERSION,
@@ -239,6 +244,7 @@ def consensus_status(arguments: dict[str, Any] | None = None) -> dict[str, Any]:
         "msty_openai_base_url": f"{MSTY_BASE_URL}/v1",
         "aurelius_model": AURELIUS_MODEL,
         "msty_reachable": bool(health.get("reachable")),
+        "scheduled_jobs": {"status": jobs_status, "summary": jobs_summary},
         "key_files": {
             "main.py": (PROJECT_ROOT / "main.py").exists(),
             "pyproject.toml": (PROJECT_ROOT / "pyproject.toml").exists(),
@@ -862,7 +868,7 @@ TOOLS = [
     },
     {
         "name": "consensus_status",
-        "description": "Return CONSENSUS project status, provider settings, key file presence, and Msty reachability.",
+        "description": "Return CONSENSUS project status, provider settings, key file presence, Msty reachability, and whether a CONSENSUS job in the Windows Task Scheduler failed its last run.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {

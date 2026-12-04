@@ -108,6 +108,7 @@ function ticketView(item) {
     if ((item.result.next_steps || []).length) {
       add('meta', 'Next steps:'); item.result.next_steps.forEach(text => add('reason', '- ' + text));
     }
+    if (item.result.left_out) add('meta', item.result.left_out);
   }
   if (item.error) add('reason bad', item.error);
   if (item.voter_questions) box.appendChild(answerForm(item));
