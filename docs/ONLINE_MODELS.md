@@ -14,11 +14,18 @@ deliberation makes 3 calls per voter, which count toward your plan's usage limit
 |---|---|---|---|
 | `claude-cli:sonnet` (or `opus`, `haiku`) | Claude Code (`claude`) | Claude Pro/Max | `claude` then `/login` |
 | `codex-cli:default` (or a model name) | Codex CLI (`codex`) | ChatGPT Plus/Pro | `codex login` |
+| `antigravity-cli:gemini-4-hydrogen-medium` | Google Antigravity CLI (`agy`) | Google account with available Antigravity quota | Run `agy` and sign in |
 | `grok-cli:default` | Grok CLI (`grok`) | SuperGrok / X Premium | `grok login` |
 
 The tools run in an empty folder (`.local\voter-cli`) with their own tools, web search and
 plugins switched off. Any API key for the same company is removed from their environment so
 that the subscription is used.
+
+Antigravity uses the signed-in Google account, not a Gemini API key. It sends a
+single turn via stdin from a temporary empty workspace, with per-run restrictions
+on files, commands, URLs and MCP and with slash-command expansion disabled. A
+response that reports a tool call is discarded. Local mode and the other routes
+are unchanged. Use the Online voters screen to select Gemini for BELLATOR.
 
 **Paid APIs.** You need a key from the provider's console. A deliberation is 9 calls of
 roughly 4,000 to 8,000 input tokens each.

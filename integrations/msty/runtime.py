@@ -267,7 +267,7 @@ class MstyRuntime:
         system_prompt = str(context.get("system_prompt") or (configured_node.prompt if configured_node else session.profile.system_prompt))
         execution_line = f"\n\nExecution model: {route.label}. Preserve your assigned monolith instructions and parameters."
         max_tokens = int(context.get("max_output_tokens", configured_node.max_output_tokens if configured_node else 900))
-        reserve_usage = route.provider.name in {"codex-cli", "grok-cli"}
+        reserve_usage = route.provider.name in {"codex-cli", "grok-cli", "antigravity-cli"}
         attempts: list[Dict[str, Any]] = []
         correction = ""
         while True:
@@ -279,6 +279,8 @@ class MstyRuntime:
                 # Reserve before launch in case usage is missing or the invocation fails.
                 # Use one token per UTF-8 input byte plus the requested output allowance.
                 estimated_input = len(system_prompt.encode("utf-8")) + len(call_prompt.encode("utf-8"))
+                if route.provider.name == "antigravity-cli":
+                    estimated_input += online.ANTIGRAVITY_CONTEXT_RESERVE
                 estimated_output = max(max_tokens, online.MIN_OUTPUT_TOKENS)
                 estimated_total = estimated_input + estimated_output
                 if deliberation_id and used + estimated_total > budget:

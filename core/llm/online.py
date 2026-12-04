@@ -15,6 +15,7 @@ the provider's own request header; they never appear in logs, errors or results.
 """
 from __future__ import annotations
 
+import json
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -62,6 +63,9 @@ PROVIDERS: Dict[str, Provider] = {
                            ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE")),
     "codex-cli": Provider("codex-cli", "ChatGPT subscription (Codex CLI)", "", "", "cli", "codex",
                           ("OPENAI_API_KEY", "CODEX_API_KEY")),
+    "antigravity-cli": Provider("antigravity-cli", "Gemini (Antigravity CLI)", "", "", "cli", "agy",
+                                ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS",
+                                 "GOOGLE_CLOUD_PROJECT", "AGY_ADC_AUTH", "GOOGLE_GENAI_USE_VERTEXAI")),
     "grok-cli": Provider("grok-cli", "Grok subscription (Grok CLI)", "", "", "cli", "grok", ("XAI_API_KEY",)),
 }
 
@@ -172,13 +176,20 @@ def _cli_path(provider: Provider) -> Optional[str]:
     now = time.monotonic()
     cached = _which_cache.get(provider.command)
     if cached is None or now - cached[0] > 60:
-        cached = (now, shutil.which(provider.command))
+        path = shutil.which(provider.command)
+        if path is None and provider.name == "antigravity-cli" and os.name == "nt":
+            local = os.environ.get("LOCALAPPDATA")
+            if local:
+                candidate = Path(local) / "agy" / "bin" / "agy.exe"
+                if candidate.is_file():
+                    path = str(candidate)
+        cached = (now, path)
         _which_cache[provider.command] = cached
     return cached[1]
 
 
 SHORT_NAMES = {"anthropic": "Claude", "openai": "OpenAI", "deepseek": "DeepSeek", "xai": "Grok",
-               "claude-cli": "Claude", "codex-cli": "ChatGPT", "grok-cli": "Grok"}
+               "claude-cli": "Claude", "codex-cli": "ChatGPT", "grok-cli": "Grok", "antigravity-cli": "Gemini"}
 
 
 def display_name(route: OnlineRoute) -> str:
@@ -273,6 +284,7 @@ CHOICES: list[tuple[str, str]] = [
     ("claude-cli:opus", "Claude Opus - subscription"),
     ("codex-cli:default", "ChatGPT - subscription"),
     ("grok-cli:default", "Grok - subscription"),
+    ("antigravity-cli:gemini-4-hydrogen-medium", "Gemini 4 Hydrogen - Google sign-in"),
     ("deepseek:deepseek-flash", "DeepSeek Flash - paid API"),
     ("deepseek:deepseek-v4-pro", "DeepSeek V4 Pro - paid API"),
     ("anthropic:claude-sonnet-5-5", "Claude Sonnet - paid API"),
@@ -454,6 +466,15 @@ def _openai(route: OnlineRoute, key: str, system: str, prompt: str, temperature:
 
 
 CLI_TIMEOUT_SECONDS = 900.0
+ANTIGRAVITY_CONTEXT_RESERVE = 12000
+ANTIGRAVITY_DEFAULT_MODEL = "gemini-4-hydrogen-medium"
+ANTIGRAVITY_PERMISSIONS = {
+    "permissions": {
+        "allow": [], "ask": [],
+        "deny": ["read_file(*)", "write_file(*)", "read_url(*)", "execute_url(*)",
+                 "download_url(*)", "command(*)", "mcp(*)"],
+    }
+}
 
 
 def _cli_workdir() -> Path:
@@ -474,6 +495,12 @@ def cli_command(route: OnlineRoute, system_text: str, prompt_file: Path, system_
     if name == "claude-cli":
         return [exe, "-p", "--output-format", "json", "--tools", "", "--strict-mcp-config", "--setting-sources", "",
                 "--no-session-persistence", "--system-prompt-file", str(system_file), *model]
+    if name == "antigravity-cli":
+        selected = route.model if model else ANTIGRAVITY_DEFAULT_MODEL
+        if not selected.lower().startswith("gemini-"):
+            raise OnlineModelError("Antigravity voters must select a Gemini model.")
+        return [exe, "--sandbox", "--disable-slash-commands", "--settings", str(system_file),
+                "--model", selected, "--input-format", "stream-json", "--output-format", "stream-json"]
     if name == "codex-cli":
         return [exe, "exec", "--skip-git-repo-check", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config",
                 "--ignore-rules", "--color", "never", "--json", "-o", str(output_file), *model, "-"]
@@ -489,8 +516,31 @@ def _cli_env(provider: Provider) -> Dict[str, str]:
 
 
 def _cli_result(route: OnlineRoute, stdout: str, output_file: Path) -> OnlineResult:
-    import json
-
+    if route.provider.name == "antigravity-cli":
+        final = None
+        for line in stdout.splitlines():
+            try:
+                event = json.loads(line)
+            except ValueError:
+                continue
+            if not isinstance(event, dict):
+                continue
+            step = event.get("step_update") or {}
+            if isinstance(step, dict) and (step.get("tool_info") or step.get("subagent_info")):
+                raise OnlineModelError("Gemini attempted to use a tool; its answer was discarded.")
+            if event.get("event") == "result":
+                if final is not None:
+                    raise OnlineModelError("Gemini returned more than one result.")
+                final = event.get("result")
+        if not isinstance(final, dict) or final.get("status") != "SUCCESS" or final.get("num_turns") != 1:
+            raise OnlineModelError("Gemini did not return one successful answer.")
+        usage = final.get("usage") or {}
+        def tokens(key: str) -> int:
+            value = usage.get(key)
+            return value if type(value) is int and value >= 0 else 0
+        total, input_tokens = tokens("total_tokens"), tokens("input_tokens")
+        output_tokens = max(total - input_tokens, tokens("output_tokens"))
+        return OnlineResult(str(final.get("response") or ""), input_tokens, output_tokens)
     if route.provider.name == "claude-cli":
         try:
             data = json.loads(stdout.strip().splitlines()[-1])
@@ -554,16 +604,26 @@ def _call_cli(route: OnlineRoute, system: str, prompt: str, timeout: float, cont
     system_text = system or "You are a tribunal voter. Answer in the requested format."
     # Codex has no separate system prompt; the instructions lead the prompt instead.
     # Grok reads its prompt from the file, so it gets no stdin (a large prompt could fill the pipe).
+    antigravity = route.provider.name == "antigravity-cli"
     prompt_on_stdin = route.provider.name != "grok-cli"
     stdin_text = f"{system_text}\n\n{prompt}" if route.provider.name == "codex-cli" else prompt
+    if antigravity:
+        stdin_text = json.dumps({"event": "user", "message": {"content": f"{system_text}\n\n{prompt}"}}) + "\n"
     with tempfile.TemporaryDirectory(prefix="consensus-voter-") as scratch:
         folder = Path(scratch)
         system_file, prompt_file, output_file = folder / "system.txt", folder / "prompt.txt", folder / "answer.txt"
-        system_file.write_text(system_text, encoding="utf-8")
-        prompt_file.write_text(prompt, encoding="utf-8")
+        if antigravity:
+            system_file = folder / "antigravity-permissions.json"
+            system_file.write_text(json.dumps(ANTIGRAVITY_PERMISSIONS), encoding="utf-8")
+            workdir = folder / "empty-workspace"
+            workdir.mkdir()
+        else:
+            system_file.write_text(system_text, encoding="utf-8")
+            prompt_file.write_text(prompt, encoding="utf-8")
+            workdir = _cli_workdir()
         process = subprocess.Popen(
             cli_command(route, system_text, prompt_file, system_file, output_file),
-            cwd=_cli_workdir(), env=_cli_env(route.provider),
+            cwd=workdir, env=_cli_env(route.provider),
             stdin=subprocess.PIPE if prompt_on_stdin else subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -574,6 +634,11 @@ def _call_cli(route: OnlineRoute, system: str, prompt: str, timeout: float, cont
                 process.kill()
                 process.wait()
         if process.returncode != 0:
+            if antigravity:
+                login = any(word in (stderr or stdout or "").lower()
+                            for word in ("authentication required", "sign in", "not signed in"))
+                message = "run agy and sign in to Google" if login else f"exit status {process.returncode}"
+                raise OnlineModelError(f"Gemini failed: {message}.")
             lines = (stderr or stdout or "").strip().splitlines()
             message = lines[-1][:200] if lines else f"exit code {process.returncode}"
             if any(word in message.lower() for word in ("sign", "login", "auth")):

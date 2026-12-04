@@ -1,5 +1,19 @@
 # Changelog
 
+## 10.14.0 - Gemini as an online voter (2026-12-04)
+
+Built by Noos (Codex) with the owner's authorisation; reviewed and released by Claude. Shipped on its own, apart from
+any change to how the tribunal weighs evidence or decides, so a later problem can be traced to one or the other.
+
+### Added
+- **Gemini can be chosen for an online voter** (`antigravity-cli:gemini-4-hydrogen-medium`, "Gemini 4 Hydrogen -
+  Google sign-in" on the Online voters screen). It uses the Google account signed in to the Antigravity CLI (`agy`),
+  not a Gemini API key; any Google API key in the environment is removed so the signed-in account is used.
+- Each turn runs once, from a new empty folder, with files, commands, web addresses and MCP tools denied and slash
+  commands switched off. An answer that reports using a tool, more than one result, or more than one turn is
+  discarded. Only Gemini models can be chosen on this route.
+- Nothing changes until Gemini is chosen: local voting and the other online routes are unchanged.
+
 ## 10.13.0 - The eleven approved review proposals (2026-12-04)
 
 The owner approved every review proposal still waiting ("Yes, all of them"). They change what the voters read in an
