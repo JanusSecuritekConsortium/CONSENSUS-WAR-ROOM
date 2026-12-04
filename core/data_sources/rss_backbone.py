@@ -7,7 +7,6 @@ from typing import Any, Callable
 
 from core.data_sources.rss_store import RssIntelligenceStore, parse_timestamp
 from core.data_sources.source_config import load_data_source_config
-from core.voting.relevance import materially_related
 from integrations.rss.probe import FeedProbeResult, probe_feed
 
 
@@ -126,6 +125,9 @@ class RssIntelligenceBackbone:
         live: bool = False,
     ) -> dict[str, Any]:
         poll_summary = self.poll() if live else None
+        # Imported here: core.voting loads the orchestrator, which loads this module (10.15.1; a module-level import
+        # broke the 2-hourly news refresh, tools/poll_rss_feeds.py, which loads this module first).
+        from core.voting.relevance import materially_related
         # Only news about the question (10.15.0, owner, 4 Dec 2026): the search matches any word of it, so the
         # freshest items sharing "app" or "send" used to fill the packet. The freshest material items are kept.
         candidates = self.store.search(query, taxonomy_tags=taxonomy_tags, limit=NEWS_CANDIDATES)

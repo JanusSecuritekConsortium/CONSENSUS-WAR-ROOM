@@ -1,5 +1,14 @@
 # Changelog
 
+## 10.15.1 - The news refresh runs again (2026-12-04)
+
+### Fixed
+- **BELLATOR's news stopped updating after 10.15.0.** The 2-hourly "News feeds refresh" job loads the news module
+  first, and 10.15.0 made that module load the voting code at the top, which loads the news module again before it
+  is ready, so the job failed at start (16:29 run). The relevance check is now loaded only when a news packet is
+  built. A new test loads each module a scheduled job or tool starts with in its own Python, so this cannot pass
+  unnoticed again; the tests had missed it because inside one test run the voting code was always loaded first.
+
 ## 10.15.0 - What an approval settles, and references about the question (2026-12-04)
 
 The owner's two suggestions after a demo vote on a fictional booking app: the verdict was APPROVE, but the voters
