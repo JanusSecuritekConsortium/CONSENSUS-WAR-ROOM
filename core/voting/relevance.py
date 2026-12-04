@@ -109,6 +109,22 @@ def materially_related(passage: Dict[str, Any], query: str) -> bool:
     return len(proposal & key_words(text)) >= material_threshold(query)
 
 
+def left_out_sentence(counts: Dict[str, Any] | None) -> str:
+    """How many background references and news items were not given to the voters because they were not about the
+    proposal (10.17.0), as one sentence for the saved report and the cable; empty when there were none."""
+    counts = counts if isinstance(counts, dict) else {}
+    parts = []
+    for key, one, many in (("references", "background reference", "background references"),
+                           ("news", "news item", "news items")):
+        try:
+            number = int(counts.get(key) or 0)
+        except (TypeError, ValueError):
+            number = 0
+        if number > 0:
+            parts.append(f"{number} {one if number == 1 else many}")
+    return "Left out as not about the proposal: " + " and ".join(parts) + "." if parts else ""
+
+
 # What the system log keeps of each passage left out (10.9.1, Gemini's idea 4, owner: "add Gemini's idea 4, log
 # the left-out passages", 2 Dec 2026): enough to judge later whether the two-word rule is too strict.
 LEFT_OUT_TITLE_CHARS = 120

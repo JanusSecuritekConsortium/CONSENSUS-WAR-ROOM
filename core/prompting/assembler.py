@@ -67,12 +67,23 @@ def _printed_once(context: Dict[str, Any]) -> Dict[str, Any]:
     return view
 
 
+def _without_counts(value: Any) -> Any:
+    """The context without its `left_out` counts (10.17.0). They tell the owner how many unrelated references and
+    news items were kept from the voters (core.voting.relevance.left_out_sentence); they tell a voter nothing, and
+    since 10.15.0 they had been printed into every prompt."""
+    if isinstance(value, dict):
+        return {key: _without_counts(item) for key, item in value.items() if key != "left_out"}
+    if isinstance(value, list):
+        return [_without_counts(item) for item in value]
+    return value
+
+
 def assemble_monolith_prompt(node: NodeIdentity, proposal: str, context: Dict[str, Any]) -> str:
     profile = load_monolith_profile(node.codename)
     memory_context = context.get("memory_context", {}) if isinstance(context, dict) else {}
     context_summary = memory_context.get("summary", "No prior decisions retrieved.") if isinstance(memory_context, dict) else "No prior decisions retrieved."
     selected_model = context.get("model", node.model) if isinstance(context, dict) else node.model
-    shared_context = json.dumps(_printed_once(context), indent=2, ensure_ascii=True) if context else "{}"
+    shared_context = json.dumps(_without_counts(_printed_once(context)), indent=2, ensure_ascii=True) if context else "{}"
     deliberation = context.get("deliberation", {})
     phase = deliberation.get("phase", "assessment")
     phase_instruction = {

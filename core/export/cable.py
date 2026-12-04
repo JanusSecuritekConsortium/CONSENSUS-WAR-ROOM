@@ -10,6 +10,7 @@ from core.paths import EXPORT_DIR
 from core.public_text import public_text
 from core.voting.decision_points import decision_lines, decision_points
 from core.voting.follow_up import unresolved_next_steps
+from core.voting.relevance import left_out_sentence
 
 
 def _items(packet: Any, key: str = "items") -> list:
@@ -136,6 +137,9 @@ def render_cable(result: TribunalResult | None, sources: list[dict[str, str]] | 
         lines.append(line)
     if not sources:
         lines.append("Not available")
+    left_out = left_out_sentence(getattr(result, "context_left_out", {}))
+    if left_out:
+        lines.append(left_out)
     lines.extend(["", "EXPLICIT DISSENT"])
     dissent = []
     for key, vote in result.votes.items():

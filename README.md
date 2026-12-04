@@ -63,7 +63,8 @@ results all show it.
 
 References given to every voter before the vote (the GhostNotes archive and
 BELLATOR's news) must be about the question: they share a quarter of its key
-words, at least two and at most four. **Proposal only** (the checkbox next to
+words, at least two and at most four; the saved report and the cable say how many
+were left out (10.17.0). **Proposal only** (the checkbox next to
 "Watch deliberation", `--proposal-only`, or `proposal_only` in MCP) gives the
 voters the proposal and nothing else: no earlier votes, references, news or
 look-ups (10.15.0). The phone page and the web API (`proposal_only`) offer it too, and the phone shows the settled

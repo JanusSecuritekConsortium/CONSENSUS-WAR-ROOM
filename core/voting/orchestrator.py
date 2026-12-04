@@ -102,6 +102,7 @@ class VotingOrchestrator:
         self.complete = False
         self.owner_answers: list[Dict[str, Any]] = []
         self.lookup_answers: list[Dict[str, Any]] = []
+        self.left_out: Dict[str, int] = {}  # 10.17.0: unrelated references and news kept from the voters
         self.simulation = getattr(getattr(runtime, "config", None), "backend", None) == "mock"
 
     def cast_votes(
@@ -147,6 +148,7 @@ class VotingOrchestrator:
             BELLATOR: {"bellator_context_packet": self._build_bellator_context_packet(query)},
             AETERNUM: {"aeternum_data_packet": build_aeternum_data_enrichment(query, live=False)},
         } if include_enrichment else {}
+        self.left_out = self._left_out(base_context["memory_context"], packets)
         votes: Dict[str, Vote] = {}
         previous_rounds: list[Dict[str, Any]] = []
         self.owner_answers = []
@@ -366,6 +368,7 @@ class VotingOrchestrator:
         result.simulation = self.simulation
         result.owner_answers = deepcopy(self.owner_answers)
         result.lookup_answers = deepcopy(self.lookup_answers)
+        result.context_left_out = dict(self.left_out)
         if any(turn.get("model_fallback") for turn in self.transcript):
             result.review_triggers.append("real_model_fallback")
         final_models = [vote.model for vote in result.votes.values()]
@@ -374,6 +377,23 @@ class VotingOrchestrator:
         if self.simulation:
             result.review_triggers.append("simulation_only")
             result.reason = "SIMULATION ONLY: " + result.reason
+
+    @staticmethod
+    def _left_out(memory_context: Any, packets: Dict[str, Any]) -> Dict[str, int]:
+        """How many background references (core.memory.context) and news items (BELLATOR's news packet) were left
+        out as not about the proposal (10.17.0), for the saved report and the cable."""
+        counts: Dict[str, int] = {}
+        background = memory_context.get("left_out") if isinstance(memory_context, dict) else None
+        news = ((packets.get(BELLATOR) or {}).get("bellator_context_packet") or {}).get("rss_intelligence")
+        for key, value in (("references", background.get("references") if isinstance(background, dict) else 0),
+                           ("news", news.get("left_out") if isinstance(news, dict) else 0)):
+            try:
+                number = int(value or 0)
+            except (TypeError, ValueError):
+                number = 0
+            if number > 0:
+                counts[key] = number
+        return counts
 
     def _build_bellator_context_packet(self, query: str) -> Dict[str, Any]:
         try:

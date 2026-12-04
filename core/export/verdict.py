@@ -39,6 +39,7 @@ def _verdict_payload(trace: Dict[str, Any], source_trace_path: Path = SYSTEM_LOG
         "review_triggers": trace.get("review_triggers", []),
         "next_steps": trace.get("next_steps", []),
         "decision_points": trace.get("decision_points", {}),
+        "context_left_out": trace.get("context_left_out", {}),
         "deliberation_transcript": trace.get("deliberation_transcript", []),
         "deliberation_complete": trace.get("deliberation_complete", False),
         "simulation": trace.get("simulation", False),
@@ -95,6 +96,13 @@ def _decision_markdown(points: Dict[str, Any]) -> str:
             + "\n\nOnly what every approving voter required, in the same terms, is settled; nothing was merged.\n")
 
 
+def _left_out_markdown(counts: Any) -> str:
+    """A line on what was kept from the voters as not about the proposal (10.17.0); empty when nothing was."""
+    from core.voting.relevance import left_out_sentence
+    sentence = left_out_sentence(counts)
+    return f"- {sentence}\n" if sentence else ""
+
+
 def _markdown(payload: Dict[str, Any]) -> str:
     votes = payload.get("votes", {})
     if isinstance(votes, dict):
@@ -110,8 +118,9 @@ def _markdown(payload: Dict[str, Any]) -> str:
         f"- Final verdict: `{payload.get('final_verdict')}`\n"
         f"- Terminal branch: `{payload.get('terminal_branch')}`\n"
         f"- Review triggers: `{payload.get('review_triggers')}`\n"
-        f"- Source trace: `{payload.get('source_trace_path')}`\n\n"
-        "## Votes\n\n"
+        f"- Source trace: `{payload.get('source_trace_path')}`\n"
+        + _left_out_markdown(payload.get("context_left_out"))
+        + "\n## Votes\n\n"
         + "\n".join(vote_lines)
         + "\n"
         + ("\n## Next steps before reassessment\n\n" + "\n".join(f"- {step}" for step in payload.get("next_steps", []))

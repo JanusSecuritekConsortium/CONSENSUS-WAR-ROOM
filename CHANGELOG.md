@@ -1,5 +1,19 @@
 # Changelog
 
+## 10.17.0 - The report says what was kept from the voters (2026-12-04)
+
+Made while the owner is away, under their go-ahead to improve CONSENSUS.
+
+### Added
+- **The saved report and the cable say how many background references and news items were left out** as not about
+  the proposal, for example "Left out as not about the proposal: 6 background references and 120 news items." Since
+  10.15.0 only references and news about the question reach the voters; now the owner can see the filter at work,
+  including when nothing at all was kept. The count is also in the vote record (`context_left_out`).
+
+### Changed
+- **The voters no longer read those counts.** Since 10.15.0 a `left_out` number was printed into every prompt; it
+  told a voter nothing and took room in the model's window.
+
 ## 10.16.0 - Proposal only and the decision lists on the phone; numbers read right (2026-12-04)
 
 Made while the owner is away, under their go-ahead to improve CONSENSUS.
