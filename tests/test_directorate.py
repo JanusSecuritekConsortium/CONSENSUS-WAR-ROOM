@@ -41,6 +41,7 @@ def stub_startup(monkeypatch, tmp_path, status):
     monkeypatch.setattr(gui, "refresh_gui_status", lambda state: setattr(state, "provider_status", status[0]))
     monkeypatch.setattr(gui, "refresh_telemetry_for_gui", lambda state: {})
     monkeypatch.setattr(gui, "get_aurelius_runtime", lambda: SimpleNamespace(status=lambda: {}))
+    monkeypatch.setattr(gui, "scheduled_jobs_check", lambda: ("AVAILABLE", "Example jobs; none failed"))
     return history, session
 
 
@@ -66,6 +67,8 @@ def test_no_ready_before_all_checks_complete():
         journal.emit(component, "STARTUP_CHECK", "AVAILABLE", "Checked", check=True)
     assert journal.startup_status() == "CHECKING"
     journal.emit("AURELIUS", "STARTUP_CHECK", "AVAILABLE", "Runtime", check=True)
+    assert journal.startup_status() == "CHECKING"  # 10.18.0: the scheduled jobs are a startup check too
+    journal.emit("SCHEDULED JOBS", "STARTUP_CHECK", "AVAILABLE", "Jobs", check=True)
     assert journal.startup_status() == "READY"
     journal.emit("PROVIDER", "STARTUP_CHECK", "FAILED", "Unavailable", check=True)
     assert journal.startup_status() == "DEGRADED"

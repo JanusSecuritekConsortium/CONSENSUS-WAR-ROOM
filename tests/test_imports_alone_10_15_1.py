@@ -24,7 +24,7 @@ LOADED_FIRST = [
     "integrations.msty.memory_learning",         # Aurelius memory learning
     "integrations.msty.personal.voice_watchdog",
     # Tools and library modules a caller may load first.
-    "tools.runtime_snapshot",
+    "tools.runtime_snapshot", "tools.vote_timing",
     "tools.export_runtime_bundle",
     "core.data_sources.rss_backbone",
     "core.data_sources.rss_store",
@@ -34,7 +34,7 @@ LOADED_FIRST = [
     "core.memory.context",
     "core.voting.relevance",
     "core.voting.decision_points",
-    "core.knowledge.ghostnotes",
+    "core.knowledge.ghostnotes", "core.scheduled_jobs",
     "integrations.mcp.tribunal_job",
     "integrations.mcp.consensus_mcp_server",
 ]

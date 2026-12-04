@@ -1,5 +1,20 @@
 # Changelog
 
+## 10.18.0 - System Checks name a failed background job (2026-12-04)
+
+Made while the owner is away, under their go-ahead to improve CONSENSUS.
+
+### Added
+- **Diagnostics -> System Checks has a SCHEDULED JOBS line.** It reads the last run of each Windows scheduled job
+  under \\CONSENSUS\\ (news refresh, backups, AURELIUS's helpers) and names any that failed, with the time, for
+  example "News feeds refresh failed at 4 Dec 16:29". On 4 Dec the news refresh failed for two hours and nothing on
+  screen said so. A watcher that is still running, a job not run yet and a disabled job are not failures. The check
+  only reads the Task Scheduler; it never starts, stops or changes a job. Agents can run the same check with
+  `python -m core.scheduled_jobs`.
+- **`tools/vote_timing.py`** shows where a real vote's time went, answer by answer, and how much was lost to answers
+  that were refused and redone (read from the system log; read-only). In the last local vote (3 Dec) that was 44 of
+  118 minutes, a cause fixed in 10.10.2. The night run can use it to time its test vote.
+
 ## 10.17.0 - The report says what was kept from the voters (2026-12-04)
 
 Made while the owner is away, under their go-ahead to improve CONSENSUS.

@@ -44,6 +44,7 @@ from core.notify import questions_alert
 from ui.owner_questions import GuiOwnerAsker, bring_window_forward, build_question_dialog
 from core.manual_visual_review import manual_visual_review_summary
 from core.memory.context import build_context_packet, context_status
+from core.scheduled_jobs import scheduled_jobs_check
 from core.memory.session import upsert_session_record
 from core.models import NodeIdentity, TribunalResult, Vote, VoteValue
 from core.paths import EXPORT_DIR, HISTORY_PATH, SYSTEM_LOG_PATH, SYSTEM_ROOT
@@ -411,6 +412,9 @@ def initialize_directorate(state: GuiState, on_update: GuiUpdateCallback | None 
                   f"voice input: {bool(capabilities.get('voice_adapter_available'))}; TTS: {bool(capabilities.get('tts_available'))}")
         except Exception as exc:
             check("AURELIUS", "FAILED", f"Local runtime unavailable ({type(exc).__name__})")
+        # 10.18.0: a failed background job (the news refresh, 4 Dec 2026) used to fail silently.
+        check("SCHEDULED JOBS", "RUNNING", "Reading the last runs of the Windows scheduled jobs")
+        check("SCHEDULED JOBS", *scheduled_jobs_check())
         refresh_telemetry_for_gui(state)
         state.directorate_initialized = True
     finally:
