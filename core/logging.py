@@ -77,6 +77,7 @@ def log_error(event_type: str, error: Exception, payload: Optional[Dict[str, Any
 
 def log_decision_trace(result: Any) -> None:
     from core.identity import current_operator_name
+    from core.voting.decision_points import decision_points
     from core.voting.follow_up import unresolved_next_steps
     votes = {
         agent_id: {
@@ -107,6 +108,7 @@ def log_decision_trace(result: Any) -> None:
             "terminal_branch": result.terminal_branch,
             "review_triggers": result.review_triggers,
             "next_steps": unresolved_next_steps(result),
+            "decision_points": decision_points(result),
             "deliberation_transcript": result.deliberation_transcript,
             "deliberation_complete": result.deliberation_complete,
             "simulation": result.simulation,

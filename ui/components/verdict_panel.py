@@ -3,6 +3,7 @@ from __future__ import annotations
 import flet as ft
 
 from core.models import Theme, TribunalResult
+from core.voting.decision_points import decision_points
 from ui.components.reasoning_stream import build_phase_timeline, build_reasoning_stream, convergence_bar_text
 from ui.war_room_runtime import lifecycle_banner_label
 
@@ -13,6 +14,25 @@ VERDICT_VECTOR_HEIGHT = 20
 VERDICT_SYNTHESIS_MAX_LINES = 2
 VERDICT_REASONING_HEIGHT = 26
 VERDICT_HEADLINE_SIZE = 30
+VERDICT_DECISION_LINES = 3  # of each kind; the saved report and the cable list them all
+
+
+def _decision_rows(theme: Theme, result: TribunalResult | None) -> list[ft.Control]:
+    """After an approval: what every approving voter required (SETTLED) and what the owner still decides (10.15.0).
+    Nothing is added when there is neither, so other verdicts look as before."""
+    points = decision_points(result) if result is not None else {}
+    rows: list[ft.Control] = []
+    for kind, title in (("settled", "SETTLED"), ("decide", "YOUR DECISION")):
+        items = points.get(kind) or []
+        if not items:
+            continue
+        rows.append(ft.Text(title, color=theme.primary_color, weight=ft.FontWeight.BOLD, size=12))
+        rows.extend(ft.Text(f"- {item}", color=theme.text_color, size=11, selectable=True, max_lines=2,
+                            overflow=ft.TextOverflow.ELLIPSIS) for item in items[:VERDICT_DECISION_LINES])
+        if len(items) > VERDICT_DECISION_LINES:
+            rows.append(ft.Text(f"+{len(items) - VERDICT_DECISION_LINES} more in the saved report", size=10,
+                                color=theme.muted_text or theme.secondary_color))
+    return rows
 
 
 def _confidence_color(theme: Theme, value: float) -> str:
@@ -148,6 +168,7 @@ def build_verdict_panel(
                     max_lines=VERDICT_SYNTHESIS_MAX_LINES,
                     overflow=ft.TextOverflow.ELLIPSIS,
                 ),
+                *_decision_rows(theme, result),
                 ft.Text("REASONING STATE", color=theme.primary_color, weight=ft.FontWeight.BOLD, size=12),
                 ft.Container(
                     build_reasoning_stream(theme, reasoning_stream, max_lines=4),

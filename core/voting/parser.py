@@ -36,7 +36,7 @@ def only_peer_response_problems(errors: List[str]) -> bool:
 
 
 VOTE_FIELDS = ("VOTE", "RESULT", "CONFIDENCE", "EVIDENCE_QUALITY", "CRITICAL_RISK", "LOW_STAKES", "RATIONALE", "REASONING", "RISKS",
-               "CONDITIONS", "ARGUMENT", "PEER_RESPONSES", "REVIEW_REQUIRED", "REVIEW_REASON", "VOTE_CHANGE_REASON",
+               "CONDITIONS", "SUGGESTIONS", "ARGUMENT", "PEER_RESPONSES", "REVIEW_REQUIRED", "REVIEW_REASON", "VOTE_CHANGE_REASON",
                "UNRESOLVED_DISAGREEMENTS")
 
 
@@ -68,7 +68,7 @@ def _from_json_answer(raw: str) -> str:
             text = json.dumps(item)
         elif isinstance(item, bool):
             text = "true" if item else "false"
-        elif isinstance(item, list) and name in {"RISKS", "CONDITIONS"}:
+        elif isinstance(item, list) and name in {"RISKS", "CONDITIONS", "SUGGESTIONS"}:
             text = "; ".join(" ".join(str(part).split()) for part in item)
         else:
             text = " ".join(str(item).split()) if item is not None else ""
@@ -85,6 +85,7 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
     reasoning_lines: List[str] = []
     risks: List[str] = []
     conditions: List[str] = []
+    suggestions: List[str] = []  # optional (10.15.0): a model that leaves the line out is not refused
     validation_errors: List[str] = []
     active_field: Optional[str] = None
     saw_vote = False
@@ -100,7 +101,7 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
             continue  # some models wrap the whole answer in a code block; the fence carries no field
 
         match = re.match(
-            r"^(VOTE|RESULT|CONFIDENCE|EVIDENCE_QUALITY|CRITICAL_RISK|LOW_STAKES|RATIONALE|REASONING|RISKS|CONDITIONS|ARGUMENT|PEER_RESPONSES|REVIEW_REQUIRED|REVIEW_REASON|VOTE_CHANGE_REASON|UNRESOLVED_DISAGREEMENTS)\s*:\s*(.*)$",
+            r"^(VOTE|RESULT|CONFIDENCE|EVIDENCE_QUALITY|CRITICAL_RISK|LOW_STAKES|RATIONALE|REASONING|RISKS|CONDITIONS|SUGGESTIONS|ARGUMENT|PEER_RESPONSES|REVIEW_REQUIRED|REVIEW_REASON|VOTE_CHANGE_REASON|UNRESOLVED_DISAGREEMENTS)\s*:\s*(.*)$",
             stripped,
             re.I,
         )
@@ -143,6 +144,8 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
             risks.extend(split_list(value))
         elif active_field == "CONDITIONS":
             conditions.extend(split_list(value))
+        elif active_field == "SUGGESTIONS":
+            suggestions.extend(item for item in split_list(value) if item.lower() not in {"none", "n/a", "empty"})
         elif active_field in json_fields:
             try:
                 parsed = json.loads(value)
@@ -225,6 +228,7 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
             validation_errors=validation_errors,
             risks=risks,
             conditions=conditions,
+            suggestions=suggestions,
             model=node.model if backend_name != "mock" else "mock",
             response_time=elapsed,
             raw_response=raw,
@@ -242,6 +246,7 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
         critical_risk=critical_risk,
         risks=risks,
         conditions=conditions,
+        suggestions=suggestions,
         model=node.model if backend_name != "mock" else "mock",
         response_time=elapsed,
         raw_response=raw,

@@ -22,6 +22,8 @@ def result_to_dict(result: TribunalResult) -> Dict[str, Any]:
     from core.voting.follow_up import unresolved_next_steps
     payload = asdict(result)
     payload["next_steps"] = unresolved_next_steps(result)
+    from core.voting.decision_points import decision_points
+    payload["decision_points"] = decision_points(result)
     payload["verdict"] = result.verdict.value
     payload["votes"] = {key: serialize_vote(vote) for key, vote in result.votes.items()}
     return payload

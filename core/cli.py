@@ -240,6 +240,8 @@ def main() -> None:
     parser.add_argument("--set-model", nargs=2, metavar=("MONOLITH", "MODEL"), help="Persistently set one monolith model in the runtime config")
     parser.add_argument("--show-model-config", action="store_true", help="Show configured ARBITER and tribunal monolith models")
     parser.add_argument("--sequential", action="store_true", help="Share prior votes as context")
+    parser.add_argument("--proposal-only", action="store_true",
+                        help="Voters read only the proposal: no earlier votes, references, news or look-ups")
     parser.add_argument("--no-boot", action="store_true", help="Skip boot screen")
     parser.add_argument("--list-themes", action="store_true", help="Show available themes")
     parser.add_argument("--preview-theme", default=None, choices=sorted(set(THEMES.keys()) | set(THEME_ALIASES.keys())), help="Show a theme boot/loading preview and exit")
@@ -562,6 +564,6 @@ def main() -> None:
         monolith_domain_map=config.monolith_domain_map,
     )
     tribunal = Tribunal(nodes, runtime, rules=rules, theme_key=theme.key)
-    result = tribunal.deliberate(query, sequential=config.sequential)
+    result = tribunal.deliberate(query, sequential=config.sequential, proposal_only=bool(args.proposal_only))
     render_result(result, theme)
     print(f"Audit record written to: {HISTORY_PATH}")

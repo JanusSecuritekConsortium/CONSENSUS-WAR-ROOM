@@ -382,9 +382,12 @@ def tribunal_deliberate(arguments=None):
         sys.path.insert(0, str(PROJECT_ROOT))
     from integrations.mcp import tribunal_job
     args = arguments or {}
-    if not isinstance(args, dict) or set(args) != {'question'}:
-        raise ValueError('Only question is accepted')
-    return {'tool': 'tribunal_deliberate', **tribunal_job.start(args['question'])}
+    if not isinstance(args, dict) or 'question' not in args or not set(args) <= {'question', 'proposal_only'}:
+        raise ValueError('Only question and proposal_only are accepted')
+    if not isinstance(args.get('proposal_only', False), bool):
+        raise ValueError('proposal_only must be true or false')
+    options = {'proposal_only': True} if args.get('proposal_only') else None
+    return {'tool': 'tribunal_deliberate', **tribunal_job.start(args['question'], options=options)}
 
 
 def tribunal_verdict(arguments=None):
@@ -711,7 +714,7 @@ TOOLS = [
         'name': 'tribunal_deliberate',
         'description': 'Put a decision question to the CONSENSUS tribunal (RATIONALIS, AETERNUM and BELLATOR vote on local models; ARBITER synthesises). Returns a ticket immediately; on local models a deliberation can take an hour. If the largest voter model will not fit in free memory it returns not_started with the reason; tell the owner to close programs first. Read the verdict with tribunal_verdict. One deliberation runs at a time. The verdict is advice for the owner, never approval to act. Not part of AURELIUS.',
         'annotations': {'readOnlyHint': False, 'destructiveHint': False, 'openWorldHint': False},
-        'inputSchema': {'type': 'object', 'properties': {'question': {'type': 'string', 'minLength': 1, 'maxLength': 4000}}, 'required': ['question'], 'additionalProperties': False},
+        'inputSchema': {'type': 'object', 'properties': {'question': {'type': 'string', 'minLength': 1, 'maxLength': 4000}, 'proposal_only': {'type': 'boolean', 'description': 'True: the voters read only the question, with no earlier votes, references, news or look-ups. Default false.'}}, 'required': ['question'], 'additionalProperties': False},
     },
     {
         'name': 'tribunal_verdict',

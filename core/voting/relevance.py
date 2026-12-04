@@ -10,6 +10,7 @@ do not count, since they match almost anything.
 """
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 from typing import Any, Dict, Set
@@ -71,6 +72,30 @@ def about_the_proposal(passage: Dict[str, Any], query: str) -> bool:
     if not proposal:
         return True  # nothing to compare with: keep the old behaviour
     return len(shared_key_words(passage, query)) >= min(2, len(proposal))
+
+
+# References given to every voter before the vote (10.15.0, owner, 4 Dec 2026). In a demo vote on a fictional booking
+# app the voters were given an intelligence manual and archived news because they shared a word or two with the
+# question ("reminders", "overdue"). Such a reference now needs a quarter of the proposal's key words: at least two,
+# at most four, and one when the proposal has only one.
+MATERIAL_SHARE = 0.25
+MATERIAL_MIN = 2
+MATERIAL_MAX = 4
+
+
+def material_threshold(query: str) -> int:
+    """How many of the proposal's key words a reference must share to count as being about it."""
+    count = len(key_words(query))
+    return min(count, max(MATERIAL_MIN, min(MATERIAL_MAX, math.ceil(count * MATERIAL_SHARE))))
+
+
+def materially_related(passage: Dict[str, Any], query: str) -> bool:
+    """True when the reference (its title, text or excerpt) is about the proposal, not merely sharing a word."""
+    proposal = key_words(query)
+    if not proposal:
+        return True  # nothing to compare with: keep it
+    text = " ".join(str(passage.get(field) or "") for field in ("title", "text", "excerpt"))
+    return len(proposal & key_words(text)) >= material_threshold(query)
 
 
 # What the system log keeps of each passage left out (10.9.1, Gemini's idea 4, owner: "add Gemini's idea 4, log

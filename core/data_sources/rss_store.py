@@ -24,6 +24,11 @@ RSS_HEALTH_STATES = {
 TRACKING_QUERY_PREFIXES = ("utm_", "fbclid", "gclid")
 
 
+# The most items one search returns (the full-text match reads 120): a caller that filters them, such as the
+# BELLATOR packet (10.15.0), asks for more than it keeps.
+MAX_SEARCH_ITEMS = 120
+
+
 class RssIntelligenceStore:
     def __init__(self, path: Path = RSS_INTELLIGENCE_DB_PATH) -> None:
         self.path = path
@@ -261,7 +266,7 @@ class RssIntelligenceStore:
                 }
             )
         ranked.sort(key=lambda item: item["freshness_seconds"])
-        return ranked[: max(0, min(limit, 12))]
+        return ranked[: max(0, min(limit, MAX_SEARCH_ITEMS))]
 
     def status(self) -> Dict[str, Any]:
         sources = self.sources()

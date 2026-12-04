@@ -394,7 +394,7 @@ def _admit(query, jobs_dir, launch, check_memory, free_local_ai, guest, guest_li
     record = {"ticket": ticket, "query": query, "status": "queued", "requested_at": _now().isoformat(timespec="seconds")}
     if options:
         record["options"] = {key: options[key] for key in ("theme", "sequential", "minimum_confidence", "source",
-                                                           "settings")
+                                                           "settings", "proposal_only")
                              if options.get(key) is not None}
     if guest:
         record.update(guest=True, guest_local_only=local_only)
@@ -424,6 +424,7 @@ def summary(result: Dict[str, Any]) -> Dict[str, Any]:
                           "reasoning": str((vote or {}).get("reasoning") or "")[:600]}
                   for agent, vote in (result.get("votes") or {}).items()},
         "next_steps": list(result.get("next_steps") or [])[:5],
+        "decision_points": dict(result.get("decision_points") or {}),
         "review_triggers": list(result.get("review_triggers") or [])[:10],
     }
 
@@ -747,7 +748,8 @@ def _deliberate(query: str, guest: bool = False, *, guest_local_only: Optional[b
     sequential = options.get("sequential")
     return Tribunal(nodes, MstyRuntime(config), rules=rules, theme_key=options.get("theme") or config.theme).deliberate(
         query, sequential=config.sequential if sequential is None else bool(sequential), guest=guest,
-        ask_owner=ask_owner, on_event=on_event, source=options.get("source") or "a background vote (phone, MCP or web API)")
+        ask_owner=ask_owner, on_event=on_event, source=options.get("source") or "a background vote (phone, MCP or web API)",
+        proposal_only=bool(options.get("proposal_only")))
 
 
 def main(argv=None) -> int:

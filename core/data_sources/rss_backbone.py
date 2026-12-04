@@ -7,11 +7,15 @@ from typing import Any, Callable
 
 from core.data_sources.rss_store import RssIntelligenceStore, parse_timestamp
 from core.data_sources.source_config import load_data_source_config
+from core.voting.relevance import materially_related
 from integrations.rss.probe import FeedProbeResult, probe_feed
 
 
 def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+NEWS_CANDIDATES = 120  # searched, then only the items about the question are kept (at most 12)
 
 
 class RssIntelligenceBackbone:
@@ -122,7 +126,11 @@ class RssIntelligenceBackbone:
         live: bool = False,
     ) -> dict[str, Any]:
         poll_summary = self.poll() if live else None
-        items = self.store.search(query, taxonomy_tags=taxonomy_tags, limit=min(limit, 12))
+        # Only news about the question (10.15.0, owner, 4 Dec 2026): the search matches any word of it, so the
+        # freshest items sharing "app" or "send" used to fill the packet. The freshest material items are kept.
+        candidates = self.store.search(query, taxonomy_tags=taxonomy_tags, limit=NEWS_CANDIDATES)
+        material = [item for item in candidates if materially_related(item, query)]
+        items = material[:min(limit, 12)]
         fallback = bool(live and poll_summary and poll_summary["failed"] and items)
         mode = "CACHE_FALLBACK" if fallback else ("LIVE" if live else "CACHE_ONLY")
         return {
@@ -133,6 +141,7 @@ class RssIntelligenceBackbone:
             "item_count": len(items),
             "max_items": 12,
             "items": items,
+            "left_out": len(candidates) - len(material),
             "citations": [{"title": item["title"], "source": item["source"], "url": item["url"]} for item in items],
             "poll_summary": poll_summary,
             "constraints": [

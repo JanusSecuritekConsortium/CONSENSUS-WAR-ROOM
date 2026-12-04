@@ -149,6 +149,8 @@ class Vote:
     evidence_audit: List[Dict[str, Any]] = field(default_factory=list)
     # The voter judged the proposal cheap, low-risk and easy to undo (10.8.0); see ConsensusRules.low_stakes_approval.
     low_stakes: bool = False
+    # Optional ideas no vote depends on (10.15.0); CONDITIONS are binding prerequisites. See core.voting.decision_points.
+    suggestions: List[str] = field(default_factory=list)
 
 
 @dataclass

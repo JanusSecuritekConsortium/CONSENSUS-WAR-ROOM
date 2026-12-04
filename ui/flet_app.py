@@ -289,6 +289,7 @@ class GuiState:
     proposal_actions_hovered: bool = False
     submission_message: str = ""
     watch_deliberation: bool = False
+    proposal_only: bool = False  # 10.15.0: the next vote reads only the proposal; not saved between sessions
     deliberation_viewer_open: bool = False
     deliberation_records: List[Dict[str, Any]] = field(default_factory=list)
     deliberation_pending: Dict[str, str] = field(default_factory=dict)
@@ -826,7 +827,9 @@ def _run_window_vote(
     )
     session_id = state.directorate_session_id
     started = time.perf_counter()
-    memory_context = build_context_packet(clean_proposal)
+    proposal_only = bool(state.proposal_only)
+    memory_context = build_context_packet(clean_proposal, proposal_only=True) if proposal_only else \
+        build_context_packet(clean_proposal)
     if control:
         control.check()
     _set_lifecycle(state, LIFECYCLE_DISPATCHING, on_update)
@@ -964,7 +967,7 @@ def _run_window_vote(
     try:
         votes = orchestrator.cast_votes(
             clean_proposal, session_id, state.theme_key, state.config.sequential,
-            memory_context, on_event=on_deliberation_event,
+            memory_context, on_event=on_deliberation_event, include_enrichment=not proposal_only,
             # Simulated voters give canned answers: rerunning them or asking the owner would change nothing.
             consensus_check=ConsensusEngine(rules, state.theme_key).rerun_check(clean_proposal),
             extra_rounds=0 if simulated else rules.consensus_reruns,
@@ -982,6 +985,8 @@ def _run_window_vote(
         )
         _set_lifecycle(state, LIFECYCLE_SYNTHESIZING, on_update)
         result = ConsensusEngine(rules, state.theme_key).calculate_result(clean_proposal, votes, session_id)
+        if proposal_only:
+            result.review_triggers.append("proposal_only")
         orchestrator.attach_audit(result)
         if control:
             control.commit()
@@ -2394,6 +2399,7 @@ def build_gui_layout(
     on_proposal_tap_outside=None,
     on_proposal_actions_hover=None,
     change_watch_deliberation=None,
+    change_proposal_only=None,
     open_deliberation=None,
     cancel_submission=None,
     retry_submission=None,
@@ -2523,6 +2529,8 @@ def build_gui_layout(
                         on_tap_outside=on_proposal_tap_outside,
                         watch_deliberation=state.watch_deliberation,
                         on_watch_change=change_watch_deliberation,
+                        proposal_only=state.proposal_only,
+                        on_proposal_only_change=change_proposal_only,
                         on_open_deliberation=open_deliberation,
                         on_open_talk=open_talk,
                         on_actions_hover=on_proposal_actions_hover,
@@ -2961,6 +2969,9 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
         state.proposal_actions_hovered = str(event.data).lower() == "true"
         if not state.proposal_actions_hovered and not state.proposal_input_focused:
             _set_proposal_editing(page, state, False)
+
+    def change_proposal_only(event) -> None:
+        state.proposal_only = bool(event.control.value)
 
     def change_watch_deliberation(event) -> None:
         state.watch_deliberation = bool(event.control.value)
@@ -3809,6 +3820,7 @@ def _render_page_locked(page: ft.Page, state: GuiState) -> None:
             on_proposal_tap_outside=h.handle_proposal_tap_outside,
             on_proposal_actions_hover=h.handle_proposal_actions_hover,
             change_watch_deliberation=h.change_watch_deliberation,
+            change_proposal_only=h.change_proposal_only,
             open_deliberation=h.open_deliberation,
             cancel_submission=h.cancel_submission,
             retry_submission=h.retry_submission,

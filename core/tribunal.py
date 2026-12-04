@@ -83,22 +83,26 @@ class Tribunal:
     def deliberate(self, query: str, sequential: bool = False, *, guest: bool = False,
                    ask_owner: Optional[Callable[[list], Optional[str]]] = None,
                    on_event: Optional[Callable[[Dict[str, Any]], None]] = None,
-                   source: str = "the command line") -> TribunalResult:
+                   source: str = "the command line", proposal_only: bool = False) -> TribunalResult:
         """Deliberate on a proposal; a real vote holds the one-vote-at-a-time lock (core.vote_lock) throughout.
 
         on_event receives the orchestrator's progress events (round, voter, model); source names who
-        started the vote in the message a second vote gets while this one runs.
+        started the vote in the message a second vote gets while this one runs. proposal_only: the voters read the
+        proposal and nothing else (no earlier votes, references, news or look-ups; 10.15.0).
         """
         backend = getattr(getattr(self.runtime, "config", None), "backend", None)
         if backend is None or backend == "mock":
-            return self._deliberate(query, sequential, guest=guest, ask_owner=ask_owner, on_event=on_event)
+            return self._deliberate(query, sequential, guest=guest, ask_owner=ask_owner, on_event=on_event,
+                                    proposal_only=proposal_only)
         from core import vote_lock
         with vote_lock.hold(source):
-            return self._deliberate(query, sequential, guest=guest, ask_owner=ask_owner, on_event=on_event)
+            return self._deliberate(query, sequential, guest=guest, ask_owner=ask_owner, on_event=on_event,
+                                    proposal_only=proposal_only)
 
     def _deliberate(self, query: str, sequential: bool = False, *, guest: bool = False,
                     ask_owner: Optional[Callable[[list], Optional[str]]] = None,
-                    on_event: Optional[Callable[[Dict[str, Any]], None]] = None) -> TribunalResult:
+                    on_event: Optional[Callable[[Dict[str, Any]], None]] = None,
+                    proposal_only: bool = False) -> TribunalResult:
         """Deliberate on a proposal.
 
         ask_owner receives the voters' open questions before each rerun and returns the owner's answer,
@@ -109,7 +113,13 @@ class Tribunal:
         or announced by voice.
         """
         session_id = uuid.uuid4().hex[:12]
-        memory_context = GUEST_MEMORY_CONTEXT.copy() if guest else build_context_packet(query)
+        if guest:
+            memory_context = GUEST_MEMORY_CONTEXT.copy()
+        elif proposal_only:
+            memory_context = build_context_packet(query, proposal_only=True)
+        else:
+            memory_context = build_context_packet(query)
+        bare = guest or proposal_only  # no data packets and no look-ups either
         provider_context = self._provider_context()
         log_event(
             "proposal",
@@ -120,6 +130,7 @@ class Tribunal:
                 "query": query,
                 "prior_decisions_used": memory_context.get("prior_decisions_used", 0),
                 "guest": guest,
+                "proposal_only": proposal_only,
             },
         )
         started = time.perf_counter()
@@ -137,14 +148,16 @@ class Tribunal:
         # With nobody to ask (a night or command-line vote), the voters' open questions are looked up in
         # CONSENSUS's own records before a rerun (10.6.0). A guest vote keeps its plain reruns.
         votes = self.orchestrator.cast_votes(query, session_id, self.theme_key, sequential, memory_context,
-                                             include_enrichment=not guest, consensus_check=self.consensus_engine.rerun_check(query),
+                                             include_enrichment=not bare, consensus_check=self.consensus_engine.rerun_check(query),
                                              extra_rounds=rules.consensus_reruns,
                                              ask_owner=None if guest else ask_owner, on_event=on_event,
-                                             look_up=None if guest or ask_owner is not None else
+                                             look_up=None if bare or ask_owner is not None else
                                              (lambda questions: look_up_questions(
                                                  questions, memory_context,
                                                  getattr(self.orchestrator, "lookup_answers", None))))
         result = self.consensus_engine.calculate_result(query, votes, session_id)
+        if proposal_only:
+            result.review_triggers.append("proposal_only")  # a marker in the record, not a request for review
         self.orchestrator.attach_audit(result)
         if not guest:
             self._save_verdict(result)

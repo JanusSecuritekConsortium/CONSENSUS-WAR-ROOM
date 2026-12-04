@@ -53,6 +53,21 @@ voter's review request over a critical risk returns ESCALATE even when too few
 voters are confident to decide (10.13.0). Explicitly
 disabling high-risk review is recorded. Historical records remain readable.
 
+Conditions are binding; optional ideas go in a separate SUGGESTIONS line. After
+an approval, ARBITER lists what is settled (a condition every approving voter
+set, in the same terms and numbers) apart from what is still the owner's to
+decide (a condition only some voters set, or the same subject with different
+numbers, shown side by side and never merged), with the suggestions last
+(10.15.0). The verdict panel, the saved report, the cable and background-vote
+results all show it.
+
+References given to every voter before the vote (the GhostNotes archive and
+BELLATOR's news) must be about the question: they share a quarter of its key
+words, at least two and at most four. **Proposal only** (the checkbox next to
+"Watch deliberation", `--proposal-only`, or `proposal_only` in MCP) gives the
+voters the proposal and nothing else: no earlier votes, references, news or
+look-ups (10.15.0).
+
 The default temperatures are Rationalis 0.1, Aeternum 0.3, and Bellator 0.6.
 Each node can override its temperature and maximum output tokens (900 by
 default) through node overrides. These values reach the provider request.
@@ -209,6 +224,9 @@ is set (CI sets it), so a local run doesn't put windows on screen.
 ```powershell
 # CLI
 python consensus_war_room_genesis.py "Your proposal here"
+
+# CLI, the voters read only the proposal
+python consensus_war_room_genesis.py --proposal-only "Your proposal here"
 
 # Desktop GUI
 python consensus_war_room_genesis.py --gui
@@ -414,7 +432,7 @@ approval (`CONSENSUS_NEWS_MAX_AGE_DAYS` in `.env` changes the number).
 
 | Feature | Connects to | What is sent |
 | --- | --- | --- |
-| Online voters ([ONLINE_MODELS.md](docs/ONLINE_MODELS.md)) | Anthropic, OpenAI, xAI or DeepSeek | That voter's prompt, which includes the proposal |
+| Online voters ([ONLINE_MODELS.md](docs/ONLINE_MODELS.md)) | Anthropic, OpenAI, xAI, DeepSeek or Google (Gemini) | That voter's prompt, which includes the proposal |
 | Extra feeds (ACLED, NASA FIRMS, Cloudflare Radar, abuse.ch), fetched during votes once a key is set | Each provider's API | Your key for that service; no proposal text |
 | AURELIUS assistant: Telegram, mail, calendar | Telegram, Microsoft or Proton | Messages and items you ask it to handle |
 

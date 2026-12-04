@@ -25,6 +25,7 @@ COMMON_SECTIONS = {
     "review": "REVIEW REQUESTED",
     "revision": "DECISION REVISION",
     "unresolved": "UNRESOLVED",
+    "suggestion": "SUGGESTION (OPTIONAL)",
 }
 PLAIN_SECTIONS = {"claim": "CLAIM", "evidence": "EVIDENCE", "objection": "STRONGEST OBJECTION", "risk": "RISK",
                   "condition": "CONDITION"}

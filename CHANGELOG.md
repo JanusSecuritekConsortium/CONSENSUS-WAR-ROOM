@@ -1,5 +1,30 @@
 # Changelog
 
+## 10.15.0 - What an approval settles, and references about the question (2026-12-04)
+
+The owner's two suggestions after a demo vote on a fictional booking app: the verdict was APPROVE, but the voters
+disagreed on whether late reminders should stop at 5% or at 10%, and the voters were given an intelligence manual and
+archived news that had nothing to do with the question. Released apart from 10.14.0 (Gemini) at the owner's request.
+
+### Added
+- **Settled and for you to decide.** After an approval, ARBITER lists a condition every approving voter set, in the
+  same terms and numbers, as settled; a condition only some voters set, or the same subject with different numbers,
+  is listed for the owner to decide, side by side and never merged into an invented consensus. Shown on the verdict
+  panel (SETTLED, YOUR DECISION), in the saved report, the cable and background-vote results.
+- **Suggestions apart from conditions.** Voters now answer with a SUGGESTIONS line for optional ideas their vote does
+  not depend on; CONDITIONS are binding. Suggestions are never asked of the owner as questions, and an answer
+  without the line is still accepted.
+- **Proposal only.** A checkbox next to "Watch deliberation", `--proposal-only` on the command line and
+  `proposal_only` in MCP give the voters the proposal and nothing else: no earlier votes, references, news, personal
+  brief or look-ups. The record marks such a vote `proposal_only`.
+
+### Changed
+- **References must be about the question.** A GhostNotes reference or a news item reaches the voters only when it
+  shares a quarter of the question's key words (at least two, at most four; one when the question has only one).
+  More candidates are searched and only the material ones kept, up to 3 references and 12 news items; the record
+  counts those left out. Earlier votes and the other data packets are unchanged.
+- The README's list of online services now includes Google (Gemini, since 10.14.0).
+
 ## 10.14.0 - Gemini as an online voter (2026-12-04)
 
 Built by Noos (Codex) with the owner's authorisation; reviewed and released by Claude. Shipped on its own, apart from

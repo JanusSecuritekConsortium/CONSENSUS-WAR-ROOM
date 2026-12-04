@@ -8,6 +8,7 @@ from core.export.verdict import _safe_proposal_id
 from core.models import TribunalResult
 from core.paths import EXPORT_DIR
 from core.public_text import public_text
+from core.voting.decision_points import decision_lines, decision_points
 from core.voting.follow_up import unresolved_next_steps
 
 
@@ -78,6 +79,10 @@ def render_cable(result: TribunalResult | None, sources: list[dict[str, str]] | 
     if next_steps:
         lines.extend(["", "NEXT STEPS BEFORE REASSESSMENT", *[f"- {step}" for step in next_steps],
                       "These are proposed next steps; no action has been scheduled."])
+    decisions = decision_lines(decision_points(result))
+    if decisions:
+        lines.extend(["", "SETTLED AND FOR YOU TO DECIDE", *decisions,
+                      "Settled means every approving voter required it in the same terms; nothing was merged."])
     lines.extend(["", "PUBLIC JUSTIFICATIONS"])
     for key, vote in result.votes.items():
         if vote.validation_errors:

@@ -38,6 +38,7 @@ def _verdict_payload(trace: Dict[str, Any], source_trace_path: Path = SYSTEM_LOG
         "terminal_branch": trace.get("terminal_branch"),
         "review_triggers": trace.get("review_triggers", []),
         "next_steps": trace.get("next_steps", []),
+        "decision_points": trace.get("decision_points", {}),
         "deliberation_transcript": trace.get("deliberation_transcript", []),
         "deliberation_complete": trace.get("deliberation_complete", False),
         "simulation": trace.get("simulation", False),
@@ -59,6 +60,8 @@ def deliberation_markdown(payload: Dict[str, Any]) -> str:
             "Risks: " + "; ".join(entry.get("risks", [])) + "\n",
             "Conditions: " + "; ".join(entry.get("conditions", [])) + "\n",
         ])
+        if entry.get("suggestions"):
+            lines.append("Suggestions (optional): " + "; ".join(entry["suggestions"]) + "\n")
         argument = entry.get("argument", {})
         if argument:
             lines.extend([
@@ -79,6 +82,17 @@ def deliberation_markdown(payload: Dict[str, Any]) -> str:
         for attempt in entry.get("model_attempts", []):
             lines.append(f"Model attempt: {attempt.get('model')}; status: {attempt.get('status')}; error: {attempt.get('error', '')}.\n")
     return "\n".join(lines)
+
+
+def _decision_markdown(points: Dict[str, Any]) -> str:
+    """What the approval settles and what is still the owner's to decide (10.15.0); empty when there is nothing."""
+    from core.voting.decision_points import decision_lines
+    lines = decision_lines(points)
+    if not lines:
+        return ""
+    return ("\n## Settled and for you to decide\n\n"
+            + "\n".join(line if line.startswith("- ") else f"\n**{line}**\n" for line in lines).lstrip("\n")
+            + "\n\nOnly what every approving voter required, in the same terms, is settled; nothing was merged.\n")
 
 
 def _markdown(payload: Dict[str, Any]) -> str:
@@ -102,6 +116,7 @@ def _markdown(payload: Dict[str, Any]) -> str:
         + "\n"
         + ("\n## Next steps before reassessment\n\n" + "\n".join(f"- {step}" for step in payload.get("next_steps", []))
            + "\n\nProposed steps only; no action has been scheduled.\n" if payload.get("next_steps") else "")
+        + _decision_markdown(payload.get("decision_points") or {})
         + deliberation_markdown(payload)
     )
 

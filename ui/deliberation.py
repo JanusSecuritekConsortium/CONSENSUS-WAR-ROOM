@@ -41,6 +41,7 @@ def assessment_record(vote: Vote, round_number: int, phase: str, *, simulation: 
             if getattr(vote, key):
                 lines.append(f"{label}: {public_text(getattr(vote, key))}")
         for values, label in ((vote.risks, "Risk"), (vote.conditions, "Condition"),
+                              (vote.suggestions, "Suggestion (optional)"),
                               (vote.unresolved_disagreements, "Unresolved disagreement")):
             lines.extend(f"{label}: {public_text(value)}" for value in values)
     return {"agent_id": vote.node_key, "round": round_number, "phase": phase,
@@ -81,7 +82,7 @@ def assessment_parts(vote: Vote) -> List[Dict[str, str]]:
                 peer=public_text(peer.get("peer")) or "")
     add("revision", vote.vote_change_reason)
     add("review", vote.review_reason)
-    for values, kind in ((vote.risks, "risk"), (vote.conditions, "condition"),
+    for values, kind in ((vote.risks, "risk"), (vote.conditions, "condition"), (vote.suggestions, "suggestion"),
                          (vote.unresolved_disagreements, "unresolved")):
         for value in values:
             add(kind, value)

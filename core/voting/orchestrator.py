@@ -306,6 +306,7 @@ class VotingOrchestrator:
                     "review_required": vote.review_required, "review_reason": vote.review_reason,
                     "vote_change_reason": vote.vote_change_reason, "unresolved_disagreements": list(vote.unresolved_disagreements),
                     "risks": list(vote.risks), "conditions": list(vote.conditions),
+                    "suggestions": list(vote.suggestions),
                     "validation_errors": list(vote.validation_errors), "raw_response": vote.raw_response,
                     "response_time": vote.response_time,
                     "model_fallback": bool(execution.get("model_fallback", False)),
