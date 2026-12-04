@@ -31,7 +31,14 @@ def _timed_out(exc: BaseException) -> bool:
 
 
 def correction_request(problems: str) -> str:
-    """What a voter is told before its one second chance on the same model, local or online."""
+    """What a voter is told before its one second chance on the same model, local or online. The problems are
+    capped (CORRECTION_PROBLEMS_CHARS) so the message fits the room fit_prompt keeps free for it."""
+    from core.prompting.fit import CORRECTION_PROBLEMS_CHARS
+
+    if len(problems) > CORRECTION_PROBLEMS_CHARS:
+        cut = problems[:CORRECTION_PROBLEMS_CHARS]
+        cut = cut[:cut.rfind(", ")] if ", " in cut else cut
+        problems = cut.rstrip(" ,") + ", and further problems"
     return ("\n\nYOUR PREVIOUS ANSWER WAS REJECTED for these reasons: " + problems
             + ". Answer again in full, in the required FIELD: value format, fixing exactly these problems."
             + " Every peer in the latest completed round must appear in PEER_RESPONSES, quoting that peer's claim word for word.")

@@ -167,7 +167,10 @@ def create_app(*, jobs_dir: Path = tribunal_job.JOBS_DIR,
 
     @app.post("/phone/v1/login")
     def login(body: Login, response: Response) -> Dict[str, Any]:
-        check = identity.verify_pin(body.name, body.pin)
+        try:
+            check = identity.verify_pin(body.name, body.pin)
+        except IdentityError as error:  # the profile file is busy or unreadable: say so, never let the phone in
+            raise HTTPException(status_code=503, detail=str(error)) from error
         if not check.ok or check.operator is None:
             sleep(WRONG_PIN_DELAY)
             raise HTTPException(status_code=401, detail=check.message or "Name or PIN not recognised.")

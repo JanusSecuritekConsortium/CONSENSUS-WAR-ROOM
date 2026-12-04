@@ -97,16 +97,49 @@ def record_result(result: TribunalResult, history_path: Path = HISTORY_PATH) -> 
         _release_lock(lock_fd, lock_path)
 
 
+# A save holds the lock for milliseconds. A lock this old was left by a program that stopped while saving
+# (proposal 30 of the 2 Dec review): without this, every later verdict was "not saved to history" until someone
+# deleted the file by hand.
+STALE_LOCK_SECONDS = 120
+
+
 def _acquire_lock(lock_path: Path, timeout_seconds: float = 10.0) -> int:
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     deadline = time.monotonic() + timeout_seconds
+    cleared = False
     while True:
         try:
             return os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         except FileExistsError:
+            if not cleared:
+                cleared = _clear_stale_lock(lock_path)
+                if cleared:
+                    continue
             if time.monotonic() >= deadline:
                 raise RuntimeError(f"Timed out waiting for decision history lock: {lock_path}")
             time.sleep(0.05)
+
+
+def _clear_stale_lock(lock_path: Path) -> bool:
+    """Delete the lock once if it is older than STALE_LOCK_SECONDS; log it. True when it was removed."""
+    try:
+        modified = lock_path.stat().st_mtime
+    except FileNotFoundError:
+        return False
+    age = time.time() - modified
+    if age < STALE_LOCK_SECONDS:
+        return False
+    try:
+        if lock_path.stat().st_mtime != modified:  # another program took a fresh lock meanwhile
+            return False
+        lock_path.unlink()
+    except FileNotFoundError:
+        return True
+    except OSError as exc:
+        log_error("decision_history_lock_stale_remove_failed", exc, {"path": str(lock_path)})
+        return False
+    log_event("decision_history_lock_stale_removed", {"path": str(lock_path), "age_seconds": round(age)})
+    return True
 
 
 def _release_lock(lock_fd: int, lock_path: Path) -> None:

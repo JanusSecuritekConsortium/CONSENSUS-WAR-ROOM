@@ -166,6 +166,10 @@ def rule_key(sender: str, list_id: str) -> str:
     return 'list:' + found[1].casefold() if found else 'from:' + sender
 
 
+class CopiedNotRemoved(RuntimeError):
+    """The message reached the folder, but its original is still in the source folder (a server without MOVE)."""
+
+
 class Mailbox:
     """One logged-in IMAP account. The fake in the tests has the same methods."""
 
@@ -257,6 +261,15 @@ class Mailbox:
         status, _ = self.client.uid('COPY', uid, quote(target))
         if status != 'OK':
             return False
+        if not self.remove(source, uid):
+            raise CopiedNotRemoved('Copied to the folder but not removed from the source folder')
+        return True
+
+    def remove(self, source: str, uid: bytes) -> bool:
+        """Remove one message whose copy is already in another folder (servers with UIDPLUS only)."""
+        if not self.can_copy_move:
+            return False
+        self.select(source, write=True)
         status, _ = self.client.uid('STORE', uid, '+FLAGS.SILENT', '(\\Deleted)')
         if status == 'OK':
             status, _ = self.client.uid('EXPUNGE', uid)
@@ -264,9 +277,7 @@ class Mailbox:
                 # Take the mark off again, so another mail client does not expunge it later and leave the
                 # email moved with no record and no undo.
                 self.client.uid('STORE', uid, '-FLAGS.SILENT', '(\\Deleted)')
-        if status != 'OK':
-            raise RuntimeError('Copied to the folder but not removed from the source folder')
-        return True
+        return status == 'OK'
 
     def create(self, raw: str) -> None:
         status, _ = self.client.create(quote(raw))
@@ -420,6 +431,49 @@ def moved(db, account_id, email, source, target, now):
                (account_id, email['message_id'], source, target, email['subject'], now.isoformat()))
 
 
+def file_away(db, box, account_id, email, inbox, folder, decision, now, counts) -> None:
+    """Move one email and record what happened. Two outcomes used to leave no record, so every run tried again
+    (proposal 27 of the 1 Dec review): a copy whose original could not be removed (iCloud) made a new copy in the
+    folder each run, and a refused move cost a model call each run. The copy is now recorded and the next run only
+    removes the original (finish_copies); a refused move is held."""
+    try:
+        done = box.move(inbox, email['uid'], folder)
+    except CopiedNotRemoved:
+        record(db, account_id, email, 'copied', folder,
+               {**decision, 'reason': 'copied; the original is removed from the inbox on the next run'}, now)
+        counts['held'] += 1
+        return
+    if done:
+        moved(db, account_id, email, inbox, folder, now)
+        record(db, account_id, email, 'moved', folder, decision, now)
+        counts['moved'] += 1
+    else:
+        record(db, account_id, email, 'held', folder, {**decision, 'reason': 'the mail server refused the move'}, now)
+        counts['held'] += 1
+
+
+def finish_copies(db, box, account_id, inbox, now, counts, *, hold=lambda: None) -> None:
+    """Remove from the inbox the originals of emails already copied to their folder, without copying again."""
+    remove = getattr(box, 'remove', None)
+    if remove is None:
+        return
+    rows = db.execute("SELECT * FROM decisions WHERE account=? AND status='copied'", (account_id,)).fetchall()
+    for row in rows:
+        hold()
+        email = {'ref': row['ref'], 'message_id': row['message_id'], 'sender': row['sender'], 'subject': row['subject']}
+        uid = box.find(inbox, row['message_id'])
+        if uid is None and getattr(box, 'ambiguous', False):
+            continue  # two emails with this id in the inbox: leave both, as an answer would
+        if uid is not None and not remove(inbox, uid):
+            continue  # still refused; tried again next run, still without a new copy
+        # Removed now, or the original already left the inbox: the copy in the folder is the email.
+        moved(db, account_id, email, inbox, row['folder'], now)
+        db.execute("UPDATE decisions SET status='moved', at=? WHERE account=? AND ref=?",
+                   (now.isoformat(), account_id, row['ref']))
+        counts['moved'] += 1
+    db.commit()
+
+
 def sort_account(db, box, account: dict, settings: dict, now: datetime, budget: int, *, post=None, hold=lambda: None) -> dict:
     folders = box.folders()
     inbox = next((f['raw'] for f in folders if f['name'].casefold() == 'inbox'), 'INBOX')
@@ -436,6 +490,7 @@ def sort_account(db, box, account: dict, settings: dict, now: datetime, budget: 
     busy = open_threads(account['id'])
     done = {row['ref'] for row in db.execute('SELECT ref FROM decisions WHERE account=?', (account['id'],))}
     counts = {'moved': 0, 'kept': 0, 'asked': 0, 'held': 0, 'created': 0}
+    finish_copies(db, box, account['id'], inbox, now, counts, hold=hold)
     groups: dict[str, list] = {}
     for uid in reversed(box.uids(inbox)):
         if budget <= 0:
@@ -461,10 +516,7 @@ def sort_account(db, box, account: dict, settings: dict, now: datetime, budget: 
         decision = decide(email, targets, account, rules, settings, examples, post=post)
         hold()
         if decision['action'] == 'move':
-            if box.move(inbox, uid, decision['folder']):
-                moved(db, account['id'], email, inbox, decision['folder'], now)
-                record(db, account['id'], email, 'moved', decision['folder'], decision, now)
-                counts['moved'] += 1
+            file_away(db, box, account['id'], email, inbox, decision['folder'], decision, now, counts)
         elif decision['action'] == 'keep':
             record(db, account['id'], email, 'kept', None, decision, now)
             counts['kept'] += 1
@@ -483,10 +535,7 @@ def sort_account(db, box, account: dict, settings: dict, now: datetime, budget: 
             counts['created'] += 1
             for email, decision in group:
                 hold()
-                if box.move(inbox, email['uid'], raw):
-                    moved(db, account['id'], email, inbox, raw, now)
-                    record(db, account['id'], email, 'moved', raw, decision, now)
-                    counts['moved'] += 1
+                file_away(db, box, account['id'], email, inbox, raw, decision, now, counts)
         else:
             for email, decision in group:
                 ask(db, account, email, decision, targets, now)
@@ -640,9 +689,20 @@ def file(question_id: int, folder: str | None = None, *, choice=None, opener=Mai
             if uid is None:
                 db.execute('UPDATE questions SET answer=?,answered_at=? WHERE id=?', ('no longer in inbox', now.isoformat(), row['id']))
                 return 'That email is no longer in the inbox, so I left it where it is.'
-            if not box.move(inbox, uid, wanted):
-                return 'The mail server refused the move; nothing changed.'
             label = display(account, utf7_decode(wanted))
+            try:
+                done = box.move(inbox, uid, wanted)
+            except CopiedNotRemoved:
+                db.execute("UPDATE decisions SET status='copied', folder=? WHERE account=? AND ref=?",
+                           (wanted, row['account'], row['ref']))
+                db.execute("INSERT OR REPLACE INTO rules VALUES(?,?,?,'answer',?)",
+                           (row['account'], 'from:' + row['sender'], wanted, now.isoformat()))
+                db.execute('UPDATE questions SET answer=?,answered_at=? WHERE id=?',
+                           ('copied to ' + label, now.isoformat(), row['id']))
+                return (f'Copied to {label}: {row["subject"]}. The mail server kept the original in the inbox; '
+                        'I will remove it on the next sorting run.')
+            if not done:
+                return 'The mail server refused the move; nothing changed.'
             email = {'message_id': row['message_id'], 'subject': row['subject'], 'ref': row['ref'], 'sender': row['sender']}
             moved(db, row['account'], email, inbox, wanted, now)
             db.execute("UPDATE decisions SET status='moved', folder=? WHERE account=? AND ref=?", (wanted, row['account'], row['ref']))

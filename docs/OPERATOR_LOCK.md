@@ -85,6 +85,11 @@ The lock covers the normal start of `CONSENSUS.exe` and `consensus_launcher.py`.
 It does not yet cover the developer command line (`python main.py`), the local
 API or the guest door, which has its own password.
 
+While a profile is being changed (a PIN checked, a profile added), a small
+`_ARBITER/users.json.lock` file exists for a fraction of a second, so the phone
+page and the profile menu never change the file at the same moment (since
+10.12.4). One left behind by a program that stopped is cleared after 30 seconds.
+
 ## Forgotten PIN
 
 Another owner can set a new PIN in the menu. If the only owner forgot theirs,

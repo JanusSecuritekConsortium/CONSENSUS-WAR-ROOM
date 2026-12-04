@@ -1,5 +1,34 @@
 # Changelog
 
+## 10.12.4 - Five fixes from the open review proposals (2026-12-04)
+
+The owner asked what else could be improved ("keep working"). These five waiting proposals change no vote's
+outcome; the ones that change how votes are decided still wait for the owner.
+
+### Fixed
+- **A crash while saving a verdict no longer blocks every later save.** If CONSENSUS stopped in the instant of
+  writing the decision history, its lock file stayed, and every later verdict was "not saved to history" until
+  someone deleted the file by hand. A lock older than 2 minutes (a save takes milliseconds) is now removed, once,
+  and the removal is logged. Proposal 30 of the 2 Dec review.
+- **The phone page and the profile menu can no longer undo each other.** They are separate programs that both
+  change the profile file. A wrong PIN on the phone at the same moment as an owner's change in the menu could
+  undo that change, even bring back a removed profile, and on Windows a save could fail outright while the other
+  program was reading the file. Each change now takes a lock file beside the profiles, and a save or read that
+  Windows refuses for a moment is tried again. If the file stays busy, the phone page says so instead of failing.
+  Proposal 37 of the 3 Dec review.
+- **A refused answer's correction can no longer push the retry over the model's window.** When a voter's answer
+  is refused, the list of problems is added to its prompt for the second try. That list had no limit. It is now
+  capped at 600 characters, and every prompt keeps room for the whole correction (900 characters). Proposal 25 of
+  the 1 Dec review.
+- **LIVE DELIBERATION keeps the whole vote.** It kept only the last 12 answers, so in a long vote with extra rounds
+  the opening rounds disappeared. It now keeps every answer of the current vote (up to 60; a vote with every rerun
+  has 36). Proposal 38 of the 3 Dec review.
+- **AURELIUS's mail organiser no longer makes a new copy every run when iCloud keeps the original.** iCloud has no
+  move command, so an email is copied to its folder and then removed from the inbox. When the removal failed, nothing
+  was recorded, so every later run copied the email again (duplicates in the folder). The copy is now recorded and
+  the next run only removes the original. A move the mail server refuses is recorded as held instead of being
+  decided again, with a model call, on every run. Proposal 27 of the 1 Dec review.
+
 ## 10.12.3 - Failed answers show INVALID in LIVE DELIBERATION (2026-12-04)
 
 ### Fixed

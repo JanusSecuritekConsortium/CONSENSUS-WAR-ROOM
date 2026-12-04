@@ -125,6 +125,9 @@ from ui.war_room_runtime import (
 GUI_ACTIVITY_REFRESH_INTERVAL_SECONDS = 6.0
 GUI_PROVIDER_REFRESH_INTERVAL_SECONDS = 30.0
 GUI_INTERACTION_HOLD_SECONDS = 12.0
+# The answers LIVE DELIBERATION keeps for one vote: three voters, three phases, up to four runs is 36, with room
+# for refused answers. A guard only; a real vote stays well inside it.
+MAX_DELIBERATION_RECORDS = 60
 GUI_WINDOW_MODES = ("maximized", "fullscreen", "windowed")
 GuiWindowMode = Literal["maximized", "fullscreen", "windowed"]
 LIFECYCLE_IDLE = "IDLE"
@@ -917,9 +920,12 @@ def _run_window_vote(
                 reported_substitutions.add(substitution)
                 state.directorate.emit(agent_id, "MODEL_SUBSTITUTED", "DEGRADED",
                     f"Preferred model {preferred}; executing with {vote.model}. Role instructions retained.", session_id)
+            # Every answer of this vote stays (the list starts empty with each vote); only the last 12 were kept
+            # before, so a long vote's opening rounds disappeared (proposal 38 of the 3 Dec review).
             state.deliberation_records = [*state.deliberation_records,
                 assessment_record(vote, int(event["round"]), phase,
-                                  simulation=state.config.backend == "mock" or vote.backend == "mock")][-12:]
+                                  simulation=state.config.backend == "mock" or vote.backend == "mock")
+            ][-MAX_DELIBERATION_RECORDS:]
             state.deliberation_pending = {key: value for key, value in state.deliberation_pending.items() if key != agent_id}
             state.monolith_feedback = {**state.monolith_feedback, agent_id:
                 ("ERROR" if vote.validation_errors else vote.vote.value, time.monotonic() + VERDICT_FEEDBACK_SECONDS)}

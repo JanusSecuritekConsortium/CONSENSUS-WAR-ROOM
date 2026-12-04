@@ -28,6 +28,11 @@ CONTEXT_TOKENS = 8192   # Msty llama.cpp preset: c = 8192
 CHARS_PER_TOKEN = 4.0   # measured 4.3 on an English vote prompt, 3.7 on BELLATOR's rerun prompt of 1 Dec 2026;
                         # the output room (max_output_tokens, 1,600+) is far above a real answer (~250 tokens)
 MARGIN_TOKENS = 300     # chat template and the execution-model line
+# A voter whose answer is refused gets it back with a correction message added to the same fitted prompt
+# (integrations/msty/runtime.py). The problems it lists are capped and the whole message's room is kept free here,
+# so the retry cannot go over the window (proposal 25 of the 1 Dec review).
+CORRECTION_PROBLEMS_CHARS = 600
+CORRECTION_RESERVE_CHARS = 900  # the message's fixed words (about 260 characters) and the capped problems
 
 # (path to a list, which end to drop, how many to always keep): least important first.
 DROPPABLE = (
@@ -58,7 +63,8 @@ LOOKUP_PASSAGE_CHARS = 300     # of each of the latest extra round's passages wh
 
 
 def char_budget(max_output_tokens: int, system_prompt_chars: int = 0) -> int:
-    return int((CONTEXT_TOKENS - int(max_output_tokens) - MARGIN_TOKENS) * CHARS_PER_TOKEN) - int(system_prompt_chars)
+    return (int((CONTEXT_TOKENS - int(max_output_tokens) - MARGIN_TOKENS) * CHARS_PER_TOKEN) - int(system_prompt_chars)
+            - CORRECTION_RESERVE_CHARS)
 
 
 def _at(context: Dict[str, Any], path: Tuple[str, ...]) -> Any:

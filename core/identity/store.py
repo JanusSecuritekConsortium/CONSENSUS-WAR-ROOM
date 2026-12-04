@@ -13,9 +13,10 @@ import os
 import secrets
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterator, List
 
 from core.paths import SYSTEM_ROOT, is_frozen_runtime
 
@@ -42,6 +43,13 @@ FREE_ATTEMPTS = 3  # wrong PINs before a wait is imposed
 MAX_WAIT_SECONDS = 300
 _SCRYPT = {"n": 2**14, "r": 8, "p": 1, "dklen": 32}
 _lock = threading.RLock()
+# The phone page and the profile menu are separate programs. A lock file beside the profiles keeps them from
+# changing the file at the same moment: a wrong PIN on the phone could otherwise undo an owner's change, even
+# bring back a removed profile (proposal 37 of the 3 Dec review). A change holds it for well under a second.
+FILE_LOCK_WAIT_SECONDS = 5.0
+STALE_FILE_LOCK_SECONDS = 30
+# Windows refuses to replace or open a file for a moment while another program has it open.
+_RETRY_DELAYS = (0.05, 0.1, 0.2, 0.4, 0.8)
 
 
 class IdentityError(ValueError):
@@ -69,7 +77,7 @@ def _digest(pin: str, salt: bytes) -> str:
 
 def _read(path: Path) -> Dict[str, Any]:
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(_retry(lambda: path.read_text(encoding="utf-8")))
     except FileNotFoundError:
         return {"users": []}
     except (OSError, ValueError) as exc:
@@ -84,7 +92,67 @@ def _write(data: Dict[str, Any], path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")
     temporary.write_text(json.dumps(data, indent=2, ensure_ascii=True) + "\n", encoding="utf-8")
-    os.replace(temporary, path)
+    try:
+        _retry(lambda: os.replace(temporary, path))
+    except OSError as exc:
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+        raise IdentityError(f"The operator file could not be saved: {path}") from exc
+
+
+def _retry(action):
+    """Run a file action, trying again briefly while Windows reports the file as in use."""
+    for delay in _RETRY_DELAYS:
+        try:
+            return action()
+        except PermissionError:
+            time.sleep(delay)
+    return action()
+
+
+@contextmanager
+def _changing(path: Path) -> Iterator[None]:
+    """Hold the profiles for a read-change-save, against other threads and other programs."""
+    with _lock:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        lock_path = path.with_name(f"{path.name}.lock")
+        deadline = time.monotonic() + FILE_LOCK_WAIT_SECONDS
+        cleared = False
+        while True:
+            try:
+                handle = os.open(str(lock_path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                break
+            except (FileExistsError, PermissionError):
+                # PermissionError: on Windows the holder may be deleting the lock file right now.
+                if not cleared and _stale(lock_path):
+                    cleared = True
+                    continue
+                if time.monotonic() >= deadline:
+                    raise IdentityError("The operator file is busy. Try again in a moment.")
+                time.sleep(0.01)  # short: a change holds the lock for a fraction of a second
+        try:
+            yield
+        finally:
+            os.close(handle)
+            try:
+                lock_path.unlink()
+            except FileNotFoundError:
+                pass
+
+
+def _stale(lock_path: Path) -> bool:
+    """Remove a lock left by a program that stopped in the middle of a change. True when it was removed."""
+    try:
+        if time.time() - lock_path.stat().st_mtime < STALE_FILE_LOCK_SECONDS:
+            return False
+        lock_path.unlink()
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return True
 
 
 def _find(data: Dict[str, Any], name: str) -> Dict[str, Any] | None:
@@ -136,7 +204,7 @@ def lock_enabled(path: Path | None = None) -> bool:
 
 def add_operator(name: str, pin: str, role: str = "operator", path: Path | None = None) -> Operator:
     target = path or USERS_PATH
-    with _lock:
+    with _changing(target):
         data = _read(target)
         cleaned = _clean_name(name)
         if _find(data, cleaned) is not None:
@@ -156,7 +224,7 @@ def add_operator(name: str, pin: str, role: str = "operator", path: Path | None 
 
 def change_pin(name: str, pin: str, path: Path | None = None) -> None:
     target = path or USERS_PATH
-    with _lock:
+    with _changing(target):
         data = _read(target)
         user = _find(data, name)
         if user is None:
@@ -167,7 +235,7 @@ def change_pin(name: str, pin: str, path: Path | None = None) -> None:
 
 def set_windows_hello(name: str, enabled: bool, path: Path | None = None) -> None:
     target = path or USERS_PATH
-    with _lock:
+    with _changing(target):
         data = _read(target)
         user = _find(data, name)
         if user is None:
@@ -186,7 +254,7 @@ def pc_check_on(path: Path | None = None) -> bool:
 
 def set_pc_check(enabled: bool, path: Path | None = None) -> None:
     target = path or USERS_PATH
-    with _lock:
+    with _changing(target):
         data = _read(target)
         data["pc_check"] = bool(enabled)
         _write(data, target)
@@ -194,7 +262,7 @@ def set_pc_check(enabled: bool, path: Path | None = None) -> None:
 
 def remove_operator(name: str, path: Path | None = None) -> None:
     target = path or USERS_PATH
-    with _lock:
+    with _changing(target):
         data = _read(target)
         user = _find(data, name)
         if user is None:
@@ -217,7 +285,7 @@ def verify_pin(name: str, pin: str, path: Path | None = None, now: float | None 
     which is kept in the file so restarting the application does not clear it."""
     target = path or USERS_PATH
     moment = time.time() if now is None else now
-    with _lock:
+    with _changing(target):
         data = _read(target)
         user = _find(data, name)
         if user is None:
