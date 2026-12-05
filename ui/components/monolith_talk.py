@@ -5,7 +5,6 @@ import flet as ft
 
 from core.monolith_chat import CHAT_AGENTS
 from ui.deliberation import voice_controls
-from voice.monolith_voice import VOICE_LABELS
 
 
 def talk_key(conversation_id: str, index: int) -> str:
@@ -43,7 +42,7 @@ def build_talk_overlay(theme, *, agent: str, turns_panel: ft.Control, draft: str
     def choose(name):
         selected = name == agent
         return ft.TextButton(
-            f"{name} · {VOICE_LABELS.get(name, '')}", on_click=lambda _=None, chosen=name: on_choose(chosen),
+            name, on_click=lambda _=None, chosen=name: on_choose(chosen),
             style=ft.ButtonStyle(color=theme.primary_color if selected else theme.accent_color,
                                  side=ft.BorderSide(2 if selected else 1, theme.primary_color if selected else theme.secondary_color),
                                  shape=ft.RoundedRectangleBorder(radius=0)),

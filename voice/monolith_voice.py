@@ -194,7 +194,7 @@ class MonolithSpeaker:
         player.start()
         try:
             with self._lock(f"{agent}'s voice"):
-                self._status(job, PREPARING, f"Making {VOICE_LABELS[agent]}'s voice. The first words take a "
+                self._status(job, PREPARING, f"Making {agent}'s voice. The first words take a "
                                              "couple of minutes while the voice loads.")
                 folder = self.work_dir / agent
                 folder.mkdir(parents=True, exist_ok=True)

@@ -1,5 +1,13 @@
 # Changelog
 
+## 10.19.2 - TALK TO A MONOLITH shows only the monoliths' names (2026-12-05)
+
+Owner's request. Nothing changes how votes are decided or how the monoliths sound.
+
+### Changed
+- **TALK TO A MONOLITH** buttons show only BELLATOR, AETERNUM and RATIONALIS, without the names of their voices.
+  The "making the voice" message names the monolith too.
+
 ## 10.19.1 - Five small fixes from the review of 4 Dec (2026-12-05)
 
 Night run. Nothing changes how votes are decided.

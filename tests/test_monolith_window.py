@@ -79,6 +79,8 @@ def test_talk_button_sits_next_to_live_deliberation_and_opens_the_talk(window):
     overlay = next(c for c in page.overlay if getattr(c, "data", None) == "monolith_talk")
     agents = [c.data["agent"] for c in walk(overlay) if isinstance(c.data, dict) and c.data.get("role") == "talk_agent"]
     assert agents == ["BELLATOR", "AETERNUM", "RATIONALIS"]
+    names = [c.text for c in walk(overlay) if isinstance(c.data, dict) and c.data.get("role") == "talk_agent"]
+    assert names == agents  # only the monolith's name, never its voice's name (owner, 5 Dec 2026)
     assert "not a vote" in "\n".join(flatten_text(overlay))
     button(page, "CLOSE").on_click(None)
     assert not state.talk_open and not any(getattr(c, "data", None) == "monolith_talk" for c in page.overlay)
