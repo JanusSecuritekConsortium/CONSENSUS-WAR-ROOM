@@ -258,9 +258,10 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
 
 
 def split_list(value: str) -> List[str]:
+    # A comma between two digits ("1,000", "2,5%") belongs to the number, not the list.
     return [
         item.strip(" -;\t")
-        for item in re.split(r",|;", value)
+        for item in re.split(r";|(?<!\d),|,(?!\d)", value)
         if item.strip(" -;\t")
     ]
 

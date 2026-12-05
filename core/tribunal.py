@@ -10,6 +10,7 @@ from core.memory.context import build_context_packet
 from core.memory.session import upsert_session_record
 from core.models import NodeIdentity, TribunalResult
 from core.themes import THEMES
+from core.verdict_save import save_verdict_safely
 from core.voting.engine import ConsensusEngine
 from core.voting.orchestrator import AgentRuntime, VotingOrchestrator
 from core.voting.rules import ConsensusRules
@@ -184,14 +185,7 @@ class Tribunal:
         Owner decision (28 Nov 2026): a locked or damaged history file used to turn hours of voting into a
         failed ticket with no verdict. The verdict is now returned, marked as not saved, and the error logged.
         """
-        for store, save in (("history", record_result), ("decision log", log_decision_trace)):
-            try:
-                save(result)
-            except Exception as exc:
-                log_event("verdict_not_saved", {"session_id": result.session_id, "store": store,
-                                                "error": f"{type(exc).__name__}: {str(exc)[:300]}"}, level="WARN")
-                result.review_triggers.append("verdict_not_saved:" + store.replace(" ", "_"))
-                result.reason += f" Not saved to {store} ({type(exc).__name__})."
+        save_verdict_safely(result, (("history", record_result), ("decision log", log_decision_trace)), log=log_event)
 
     def _queue_verdict_note(self, result: TribunalResult) -> None:
         """ARBITER's spoken verdict as a voice note, in its own process; off unless configured."""

@@ -1,5 +1,18 @@
 # Changelog
 
+## 10.19.3 - Three small fixes from the review of 5 Dec (2026-12-06)
+
+Night run. Nothing changes how votes are decided.
+
+### Fixed
+- **A comma inside a number no longer splits a condition in two.** "Budget under 1,000 EUR" and "exceed 2,5%" stay
+  whole in a voter's RISKS, CONDITIONS and SUGGESTIONS, and so in the "Settled / For you to decide" lists.
+- **A save error in the desktop window no longer hides a finished verdict.** The verdict stays on screen, marked
+  "Not saved to history" (or "decision log"), as background votes do since 9.23.0, instead of "SUBMISSION FAILED".
+  Both now use one shared save helper.
+- **The phone's automatic refresh no longer wipes an answer being typed** while the list was loading. The Refresh
+  button and the redraw after sending work as before.
+
 ## 10.19.2 - TALK TO A MONOLITH shows only the monoliths' names (2026-12-05)
 
 Owner's request. Nothing changes how votes are decided or how the monoliths sound.

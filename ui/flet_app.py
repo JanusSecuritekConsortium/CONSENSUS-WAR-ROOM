@@ -69,6 +69,7 @@ from core.simulation.store import (
     list_recent_scenarios,
 )
 from core.telemetry import TELEMETRY_HISTORY, sample_telemetry
+from core.verdict_save import save_verdict_safely
 from core.tribunal_events import (
     TRIBUNAL_PHASES,
     append_bounded_event,
@@ -1030,9 +1031,13 @@ def _run_window_vote(
         setattr(result, "phase_durations", dict(state.phase_durations))
         setattr(result, "reasoning_stream", list(state.reasoning_stream))
         setattr(result, "convergence_percent", state.convergence_percent)
-        record_result(result)
-        state.directorate.emit("LOCAL ARCHIVE", "DECISION_SAVED", "AVAILABLE", "Decision saved in local history", session_id)
-        log_decision_trace(result)
+        # A save error keeps the verdict on screen, marked as not saved (as background votes do since 9.23.0).
+        if not save_verdict_safely(result, (("history", record_result),), log=log_event):
+            state.directorate.emit("LOCAL ARCHIVE", "DECISION_SAVED", "AVAILABLE", "Decision saved in local history", session_id)
+        save_verdict_safely(result, (("decision log", log_decision_trace),), log=log_event)
+        if state.displayed_synthesis != result.reason:
+            state.displayed_synthesis = result.reason
+            _notify(on_update)
         try:
             trace = read_latest_trace()
             link_result = link_decision_trace_to_proposal(

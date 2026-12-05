@@ -157,9 +157,11 @@ function answerForm(item) {
   return form;
 }
 
-async function loadTickets() {
+async function loadTickets(auto) {
   const {ok, status, data} = await api('/proposals');
   if (status === 401) return showLogin();
+  // An answer may have been started while the automatic refresh was under way: keep it.
+  if (auto === true && writingAnswer()) return;
   const list = $('tickets'); list.textContent = '';
   if (!ok) { list.textContent = 'Could not load.'; return; }
   if (!data.proposals.length) { list.textContent = 'Nothing submitted from the phone yet.'; return; }
@@ -186,7 +188,7 @@ $('signin').onclick = async () => {
 };
 $('pin').addEventListener('keydown', event => { if (event.key === 'Enter') $('signin').click(); });
 $('signout').onclick = async () => { await api('/logout', {method: 'POST'}); showLogin(); };
-$('refresh').onclick = loadTickets;
+$('refresh').onclick = () => loadTickets();
 $('submit').onclick = async () => {
   const question = $('question').value.trim();
   if (!question) return note('submitNote', 'Write a proposal first.', 'bad');
@@ -214,7 +216,7 @@ function openTicket(ticket) {
 (async () => { const {ok, data} = await api('/me'); ok ? showDesk(data.name) : showLogin(); })();
 // The refresh redraws the list, so it waits while an answer to the voters is being written.
 const writingAnswer = () => [...document.querySelectorAll('.asks textarea')].some(el => el.value.trim() || el === document.activeElement);
-setInterval(() => { if (!$('desk').hidden && document.visibilityState === 'visible' && !writingAnswer()) loadTickets(); }, 30000);
+setInterval(() => { if (!$('desk').hidden && document.visibilityState === 'visible' && !writingAnswer()) loadTickets(true); }, 30000);
 </script>
 </body>
 </html>
