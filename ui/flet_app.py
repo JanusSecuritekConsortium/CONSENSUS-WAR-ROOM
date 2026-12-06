@@ -31,7 +31,7 @@ from ui.directorate import add_cable_controls, build_activity, build_boot, build
 from ui.deliberation import assessment_record, build_assessments, build_deliberation_header, build_speaking_line
 from ui.components.deliberation_style import stripe_gradient
 from ui.components.deliberation_board import BOARD_SHARE, build_deliberation_board, panel_state
-from core.decision_trace import list_recent_traces, read_latest_trace
+from core.decision_trace import list_recent_traces, read_latest_trace, read_trace_by_proposal_id
 from core.identity import current_operator_name
 from core.health import run_health_check
 from core.intelligence.bellator_context_builder import (
@@ -1039,7 +1039,8 @@ def _run_window_vote(
             state.displayed_synthesis = result.reason
             _notify(on_update)
         try:
-            trace = read_latest_trace()
+            # This vote's own trace: the newest one may be the previous vote's when this save failed.
+            trace = read_trace_by_proposal_id(result.session_id)
             link_result = link_decision_trace_to_proposal(
                 trace if isinstance(trace, dict) else {
                     "proposal_id": result.session_id,

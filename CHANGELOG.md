@@ -1,5 +1,22 @@
 # Changelog
 
+## 10.19.4 - Five small fixes from the review of 6 Dec (2026-12-07)
+
+Night run. Nothing changes how votes are decided.
+
+### Fixed
+- **The desktop links each vote to its own decision trace.** When saving the trace failed, the previous vote's
+  trace could be linked to and exported with the new proposal. It now looks the trace up by this vote's id and
+  falls back to one built from the result.
+- **Long conditions are compared in full.** The "Settled / For you to decide" lists compared only the first 220
+  characters, so two long conditions differing at the end ("stop at 5%" / "stop at 10%") were called settled.
+  The shown text is still cut; suggestions are de-duplicated on the full text too.
+- **A failing error log no longer loses a verdict.** The safe-save helper marks the verdict as not saved first,
+  then writes the log line, and ignores a failure of that write.
+- **Indented answers with multi-line ARGUMENT are read.** A model that indents every line no longer gets
+  "invalid JSON" for a valid answer.
+- **A number followed by a full stop is read.** "CONFIDENCE: 0.9." and "85%." count; "0.9.5" is still refused.
+
 ## 10.19.3 - Three small fixes from the review of 5 Dec (2026-12-06)
 
 Night run. Nothing changes how votes are decided.

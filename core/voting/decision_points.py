@@ -45,8 +45,13 @@ def _numbers(text: str) -> frozenset:
     return frozenset(value.replace(",", ".").replace(" ", "") for value in NUMBER.findall(text))
 
 
+def _full(text: str) -> str:
+    """The whole public text on one line: compared in full, so a difference past the shown part still counts."""
+    return " ".join(public_text(text).split())
+
+
 def _short(text: str) -> str:
-    text = " ".join(public_text(text).split())
+    text = _full(text)
     return text if len(text) <= MAX_POINT_CHARS else text[:MAX_POINT_CHARS - 3].rstrip() + "..."
 
 
@@ -82,8 +87,8 @@ def decision_points(result: TribunalResult) -> Dict[str, List[str]]:
         return points
     conditions = []
     for key, vote in approving:
-        for text in dict.fromkeys(_short(item) for item in vote.conditions if _short(item)):
-            conditions.append((key, text, key_words(text), _numbers(text)))
+        for full in dict.fromkeys(_full(item) for item in vote.conditions if _full(item)):
+            conditions.append((key, _short(full), key_words(full), _numbers(full)))
     voters = {key for key, _ in approving}
     for group in _groups(conditions):
         named = {member[0] for member in group}
@@ -99,8 +104,8 @@ def decision_points(result: TribunalResult) -> Dict[str, List[str]]:
     for key, vote in result.votes.items():
         if vote.validation_errors:
             continue
-        for text in dict.fromkeys(_short(item) for item in getattr(vote, "suggestions", []) or [] if _short(item)):
-            points["suggestions"].append(f"{key}: {text}")
+        for full in dict.fromkeys(_full(item) for item in getattr(vote, "suggestions", []) or [] if _full(item)):
+            points["suggestions"].append(f"{key}: {_short(full)}")
     return {kind: values[:MAX_POINTS] for kind, values in points.items()}
 
 

@@ -9,7 +9,7 @@ from core.models import NodeIdentity, Vote, VoteValue
 
 def _fold_json_fields(raw: str) -> str:
     """Accept complete pretty-printed JSON without relaxing field validation."""
-    pattern = re.compile(r"^(ARGUMENT|PEER_RESPONSES|UNRESOLVED_DISAGREEMENTS)\s*:\s*", re.I | re.M)
+    pattern = re.compile(r"^[ \t]*(ARGUMENT|PEER_RESPONSES|UNRESOLVED_DISAGREEMENTS)\s*:\s*", re.I | re.M)
     normalized = raw
     for match in reversed(list(pattern.finditer(raw))):
         try:
@@ -267,7 +267,7 @@ def split_list(value: str) -> List[str]:
 
 
 def parse_unit_float(value: str) -> Optional[float]:
-    found = re.search(r"(?<![\w.])([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(%)?(?![\w.])", value)
+    found = re.search(r"(?<![\w.])([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(%)?(?!\w|\.\d)", value)
     if not found:
         return None
     token = found.group(1)

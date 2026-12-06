@@ -20,9 +20,13 @@ def save_verdict_safely(result: Any, stores: Iterable[Tuple[str, Callable[[Any],
         try:
             save(result)
         except Exception as exc:
-            log("verdict_not_saved", {"session_id": getattr(result, "session_id", ""), "store": store,
-                                            "error": f"{type(exc).__name__}: {str(exc)[:300]}"}, level="WARN")
+            # Mark the verdict first: the error log can fail too (same file, disk full or locked on Windows).
             result.review_triggers.append("verdict_not_saved:" + store.replace(" ", "_"))
             result.reason += f" Not saved to {store} ({type(exc).__name__})."
             failed.append(store)
+            try:
+                log("verdict_not_saved", {"session_id": getattr(result, "session_id", ""), "store": store,
+                                          "error": f"{type(exc).__name__}: {str(exc)[:300]}"}, level="WARN")
+            except Exception:
+                pass
     return failed
