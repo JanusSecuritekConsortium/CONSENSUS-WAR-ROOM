@@ -143,9 +143,10 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
         elif active_field == "RISKS":
             risks.extend(split_list(value))
         elif active_field == "CONDITIONS":
-            conditions.extend(split_list(value))
+            # "CONDITIONS: none" is no condition (10.20.0; on 5 Dec it was listed as one for the owner to decide)
+            conditions.extend(item for item in split_list(value) if not is_empty_item(item))
         elif active_field == "SUGGESTIONS":
-            suggestions.extend(item for item in split_list(value) if item.lower() not in {"none", "n/a", "empty"})
+            suggestions.extend(item for item in split_list(value) if not is_empty_item(item))
         elif active_field in json_fields:
             try:
                 parsed = json.loads(value)
@@ -185,6 +186,9 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
         "review_required": structured.get("REVIEW_REQUIRED", False), "review_reason": structured.get("REVIEW_REASON", ""),
         "vote_change_reason": structured.get("VOTE_CHANGE_REASON", ""), "unresolved_disagreements": structured.get("UNRESOLVED_DISAGREEMENTS", []),
     }
+    if context:  # an earlier vote cited by its bare number is read as decision:<id> (10.20.0, proposal 40)
+        from core.voting.arguments import name_earlier_votes
+        name_earlier_votes(argument_fields["argument"], context)
     if (context or {}).get("require_traceable_argument"):
         from core.voting.arguments import validate_argument
         for field in ("ARGUMENT", "PEER_RESPONSES", "REVIEW_REQUIRED", "REVIEW_REASON", "VOTE_CHANGE_REASON", "UNRESOLVED_DISAGREEMENTS"):
@@ -255,6 +259,15 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
         low_stakes=low_stakes and not critical_risk and not argument_fields["review_required"],
         **argument_fields,
     )
+
+
+EMPTY_ITEMS = {"none", "n/a", "na", "empty", "nothing", "no conditions", "no condition", "no suggestions",
+               "not applicable", "ninguna", "ninguno", "nada", "-"}
+
+
+def is_empty_item(item: str) -> bool:
+    """A list item that only says the list is empty ("none", "N/A.", "Ninguna")."""
+    return " ".join(str(item).lower().strip(" .;:-\t").split()) in EMPTY_ITEMS
 
 
 def split_list(value: str) -> List[str]:

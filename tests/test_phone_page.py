@@ -133,7 +133,10 @@ def test_the_list_shows_phone_tickets_only_and_a_summary_only(phone) -> None:
     listed = client.get("/phone/v1/proposals").json()["proposals"]
     assert [item["question"] for item in listed] == ["Phone question"]
     assert listed[0]["submitted_by"] == "Owner"  # one shared record, with names on it
-    assert listed[0]["result"] == {"verdict": "APPROVE", "confidence": 0.8, "reason": "Sound plan.", "next_steps": ["Do it"]}
+    assert listed[0]["result"] == {"verdict": "APPROVE", "confidence": 0.8, "reason": "Sound plan.", "next_steps": ["Do it"],
+                                   # 10.20.0 (proposal 48): each voter's vote and model, never its raw text
+                                   "voters": [{"agent": "RATIONALIS", "vote": "APPROVE", "confidence": None,
+                                               "model": "", "backup": False}]}
     assert "raw model text" not in json.dumps(listed)
 
 

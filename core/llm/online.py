@@ -96,6 +96,11 @@ class OnlineModelError(ProviderRequestError):
     """An online call failed. The message never contains the API key."""
 
 
+class OnlineUnreachable(OnlineModelError):
+    """The online route timed out or could not be reached (10.20.0): the runtime skips it for the rest of the vote
+    (proposal 41 of the 4 Dec review). A refused, cut-off or badly formatted answer is not this."""
+
+
 # ---- settings ---------------------------------------------------------------------------------
 
 _env_file_cache: Dict[str, Any] = {"path": None, "mtime": None, "values": {}}
@@ -589,7 +594,7 @@ def _wait(process, stdin_text: Optional[str], timeout: float, control) -> tuple[
         if time.monotonic() - started > timeout:
             process.kill()
             worker.join(5)
-            raise OnlineModelError("The subscription tool timed out.")
+            raise OnlineUnreachable("The subscription tool timed out.")
         worker.join(0.2)
     return result.get("out", ("", ""))
 
@@ -661,7 +666,9 @@ def _call(route: OnlineRoute, system: str, prompt: str, temperature: Optional[fl
             return send(route, key, system, prompt, None, max_tokens, timeout, post)
         raise
     except httpx.TimeoutException as exc:
-        raise OnlineModelError(f"{route.label} timed out.") from exc
+        raise OnlineUnreachable(f"{route.label} timed out.") from exc
+    except httpx.TransportError as exc:  # no connection (10.20.0: skipped for the rest of the vote)
+        raise OnlineUnreachable(f"{route.provider.label} could not be reached ({type(exc).__name__}).") from exc
     except httpx.HTTPError as exc:
         raise OnlineModelError(f"{route.provider.label} could not be reached ({type(exc).__name__}).") from exc
 

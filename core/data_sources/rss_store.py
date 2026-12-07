@@ -253,8 +253,10 @@ class RssIntelligenceStore:
                     "freshness_seconds": freshness,
                     "taxonomy_tags": tags,
                     "excerpt": item["excerpt"],
-                    # Dated news gets a maximum age, so ARBITER's freshness gate can refuse stale news.
-                    **({"max_age_days": max_age} if item.get("published_at") else {}),
+                    # Every news item gets the maximum age, so ARBITER's freshness gate can refuse stale news. An
+                    # undated one then counts as "freshness unknown" and cannot support an approval on its own
+                    # (proposal 42 of the 5 Dec review, owner's yes, 7 Dec); before, it needed no freshness at all.
+                    "max_age_days": max_age,
                     **(
                         {
                             "sentiment_label": item["sentiment_label"],

@@ -210,7 +210,8 @@ def test_dated_news_carries_its_maximum_age_and_old_news_is_stale(monkeypatch, t
     ], ["GEOPOLITICS"])
     items = {item["url"]: item for item in store.search("alliance")}
     assert items["https://example.test/old"]["max_age_days"] == 14.0
-    assert "max_age_days" not in items["https://example.test/undated"]
+    # 10.20.0 (proposal 42 of the 5 Dec review, owner's yes, 7 Dec): undated news has the maximum age too.
+    assert items["https://example.test/undated"]["max_age_days"] == 14.0
 
     from core.voting.evidence import supplied_passages
     passages = supplied_passages("Proposal", {"news": {"items": list(items.values())}})
@@ -220,6 +221,7 @@ def test_dated_news_carries_its_maximum_age_and_old_news_is_stale(monkeypatch, t
         return audit_evidence(argument, {"evidence_passages": passages})[0]["freshness"]
     assert freshness("https://example.test/old", "Alliance talks stall") == "stale"
     assert freshness("https://example.test/new", "Alliance talks resume") == "current"
+    assert freshness("https://example.test/undated", "Alliance notes") == "unknown"  # cannot support an approval
 
 
 # ---- 5: a quote from a source with no supplied passage is refused ----------------------------------------

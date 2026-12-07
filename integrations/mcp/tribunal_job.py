@@ -413,9 +413,20 @@ def _admit(query, jobs_dir, launch, check_memory, free_local_ai, guest, guest_li
             "detail": "The tribunal is deliberating; on local models this can take an hour. Check with tribunal_verdict."}
 
 
+def _answered_by(agent: str, vote: Dict[str, Any], transcript: Any) -> Dict[str, Any]:
+    """{"model", "backup"} for a voter's final vote: its model, and whether a backup model answered instead of the
+    voter's own (the last turn of that voter in the transcript says so). Empty for an old result without a model."""
+    model = str(vote.get("model") or "")
+    if not model or model == "mock":
+        return {}
+    turns = [turn for turn in transcript or [] if isinstance(turn, dict) and turn.get("agent_id") == agent]
+    return {"model": model[:80], "backup": bool(turns and turns[-1].get("model_fallback"))}
+
+
 def summary(result: Dict[str, Any]) -> Dict[str, Any]:
     """The verdict as a caller needs it: no raw model output or transcripts."""
     # Imported here: core.voting loads the orchestrator (see 10.15.1); relevance itself is plain text work.
+    from core.voting.decision_points import shown
     from core.voting.relevance import left_out_sentence
     left_out = left_out_sentence(result.get("context_left_out"))  # 10.19.0, as in the saved report and the cable
     return {
@@ -424,10 +435,13 @@ def summary(result: Dict[str, Any]) -> Dict[str, Any]:
         "confidence": result.get("confidence"),
         "reason": result.get("reason"),
         "votes": {agent: {"vote": (vote or {}).get("vote"), "confidence": (vote or {}).get("confidence"),
-                          "reasoning": str((vote or {}).get("reasoning") or "")[:600]}
+                          "reasoning": str((vote or {}).get("reasoning") or "")[:600],
+                          # 10.20.0 (proposal 48): the model that gave the vote, and whether it was a backup
+                          **_answered_by(agent, vote or {}, result.get("deliberation_transcript"))}
                   for agent, vote in (result.get("votes") or {}).items()},
         "next_steps": list(result.get("next_steps") or [])[:5],
-        "decision_points": dict(result.get("decision_points") or {}),
+        # 10.20.0 (proposal 44): at most 8 of each kind, then "...and N more (see the saved report)"
+        "decision_points": shown(dict(result.get("decision_points") or {})),
         "review_triggers": list(result.get("review_triggers") or [])[:10],
         **({"left_out": left_out} if left_out else {}),
     }

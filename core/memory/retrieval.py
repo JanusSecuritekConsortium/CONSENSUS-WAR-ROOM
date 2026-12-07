@@ -9,6 +9,22 @@ from core.paths import HISTORY_PATH, SESSION_MEMORY_PATH
 from core.memory.outcomes import OUTCOMES_PATH, describe, load_outcomes, track_record, track_record_line
 from core.memory.session import load_session_memory
 
+DECISION_SOURCE = "decision:"  # an earlier vote's source id, as in a rerun's look-up (core.tribunal)
+DECISION_PASSAGE_CHARS = 500
+
+
+def decision_passage(item: Dict[str, Any]) -> str:
+    """An earlier vote as a short citable passage: its recorded outcome first, then the proposal, verdict and summary.
+    Proposal 40 of the 4 Dec review (owner's yes, 7 Dec): in the first rounds the earlier votes came only under their
+    session id, which is not a citable source, so a voter citing one was refused and spent its correction (24.8 of
+    113 minutes in the night vote of 5 Dec)."""
+    outcome = f"Recorded outcome: {describe(item['outcome'])}. " if item.get("outcome") else ""
+    text = " ".join(f"{outcome}Earlier vote: {item.get('proposal', '')} Verdict: {item.get('verdict', '')}. "
+                    f"{item.get('summary', '')}".split())
+    if len(text) <= DECISION_PASSAGE_CHARS:
+        return text
+    return text[:DECISION_PASSAGE_CHARS].rsplit(" ", 1)[0]
+
 
 def keywords(text: str) -> set[str]:
     clean = "".join(char.lower() if char.isalnum() else " " for char in text)
@@ -106,6 +122,9 @@ def retrieve_relevant_context(
     outcomes = load_outcomes(outcomes_path)
     for item in selected:
         item["outcome"] = outcomes.get(str(item.get("session_id")))
+        # Citable by its source id with a quote from its text, like a rerun's looked-up earlier vote (proposal 40).
+        item["source"] = f"{DECISION_SOURCE}{item.get('session_id')}"
+        item["text"] = decision_passage(item)
     record = track_record(path=outcomes_path, history_path=history_path) if outcomes else {}
 
     return {

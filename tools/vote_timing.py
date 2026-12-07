@@ -52,7 +52,8 @@ def vote_timings(lines: Iterable[str]) -> List[Dict[str, Any]]:
             if str(payload.get("backend") or "").startswith("mock") or any(
                     str(item.get("backend") or "").startswith("mock") for item in attempts):
                 continue
-            lost = [item for item in attempts if item.get("status") != "completed"]
+            # A route skipped as unreachable earlier in the vote (10.20.0) cost no time and was not refused.
+            lost = [item for item in attempts if item.get("status") not in {"completed", "skipped"}]
             votes[session]["answers"].append({
                 "round": payload.get("round"), "phase": payload.get("phase"), "voter": payload.get("agent_id"),
                 "model": str(payload.get("model") or ""), "backend": str(payload.get("backend") or ""),

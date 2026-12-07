@@ -11,6 +11,12 @@ ARBITER now separates three things, without inventing a consensus:
 Conditions are matched by their key words (core.voting.relevance); two conditions about the same thing with different
 numbers are shown side by side, never merged. Only an APPROVE verdict has decision points: a denial has nothing to
 carry out, and NO_CONSENSUS, CAUTION and ESCALATE already list their next steps (core.voting.follow_up).
+
+10.20.0 (review proposals 39, 44 and 47, owner's yes of 7 Dec): a group where only some wordings say "not", "never",
+"without", "disable", "stop"... is never settled ("Store customer emails" against "Do not store customer emails");
+numbers are compared in their order ("5% and 10%" against "10% and 5%"); a settled condition worded differently by
+the voters shows each wording, so a detail only one voter wrote ("annually") is not hidden; and a list cut for the
+phone, MCP or the screen says how many items were left out.
 """
 from __future__ import annotations
 
@@ -21,8 +27,13 @@ from core.models import FinalVerdict, TribunalResult, VoteValue
 from core.public_text import public_text
 from core.voting.relevance import key_words
 
-MAX_POINTS = 8         # of each kind, so a long list never buries the verdict
+MAX_POINTS = 8         # of each kind on the phone and in MCP results, so a long list never buries the verdict
+MAX_KEPT = 40          # of each kind in the saved record (the saved report and the cable list them all)
 MAX_POINT_CHARS = 220  # of each condition or suggestion shown
+# Words that turn a condition around (proposal 39). Prefixes catch "disabled", "stopping", "doesn't".
+NEGATIONS = {"not", "no", "never", "without", "nor", "cannot", "nunca", "sin", "jamas", "jamás"}
+NEGATION_PREFIXES = ("disabl", "stop")
+_WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)?")
 NUMBER = re.compile(r"\d+(?:[.,]\d+)?\s*%?")
 # Numbers written as words (10.16.0): "after three missed payments" and "after five missed payments" have the same
 # key words, and with only digits compared they counted as the same condition, an invented agreement. "One", "un"
@@ -38,11 +49,26 @@ _NUMBER_WORD = re.compile(r"\b(" + "|".join(NUMBER_WORDS) + r")\b", re.I)
 _PERCENT_WORD = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:percent|per cent|por ciento)\b", re.I)
 
 
-def _numbers(text: str) -> frozenset:
-    """The numbers a condition sets: digits or number words, with "percent" read as %."""
+def _numbers(text: str) -> tuple:
+    """The numbers a condition sets, in their order: digits or number words, with "percent" read as %.
+    In order (proposal 47): "refunds below 5% and complaints below 10%" and "refunds below 10% and complaints below
+    5%" set different terms. A repeated number counts once."""
     text = _NUMBER_WORD.sub(lambda match: NUMBER_WORDS[match.group(1).lower()], text)
     text = _PERCENT_WORD.sub(lambda match: match.group(1) + "%", text)
-    return frozenset(value.replace(",", ".").replace(" ", "") for value in NUMBER.findall(text))
+    return tuple(dict.fromkeys(value.replace(",", ".").replace(" ", "") for value in NUMBER.findall(text)))
+
+
+def _negated(text: str) -> bool:
+    """Whether a condition contains a word that turns it around (proposal 39)."""
+    for word in _WORD.findall(text.lower().replace("’", "'")):
+        if word in NEGATIONS or word.endswith("n't") or word.startswith(NEGATION_PREFIXES):
+            return True
+    return False
+
+
+def _wording(text: str) -> str:
+    """A condition's wording without case, punctuation or spacing, to see whether two voters wrote the same."""
+    return " ".join(_WORD.findall(text.lower()))
 
 
 def _full(text: str) -> str:
@@ -87,26 +113,62 @@ def decision_points(result: TribunalResult) -> Dict[str, List[str]]:
         return points
     conditions = []
     for key, vote in approving:
-        for full in dict.fromkeys(_full(item) for item in vote.conditions if _full(item)):
-            conditions.append((key, _short(full), key_words(full), _numbers(full)))
+        for full in dict.fromkeys(_full(item) for item in vote.conditions if _full(item) and not _empty(item)):
+            conditions.append((key, _short(full), key_words(full), _numbers(full), _negated(full), _wording(full)))
     voters = {key for key, _ in approving}
     for group in _groups(conditions):
         named = {member[0] for member in group}
-        same_terms = len({member[3] for member in group}) == 1
+        same_terms = len({member[3] for member in group}) == 1 and len({member[4] for member in group}) == 1
         if named == voters and same_terms:
-            points["settled"].append(group[0][1] + ("" if len(voters) == 1 else " (every approving voter)"))
+            if len({member[5] for member in group}) == 1:
+                points["settled"].append(group[0][1] + ("" if len(voters) == 1 else " (every approving voter)"))
+            else:  # the same subject and terms, worded differently: each wording, so no detail is hidden
+                points["settled"].append("Every approving voter, in their own words: " + _each_wording(group))
         elif len(group) > 1 and not same_terms:
             points["decide"].append("Voters differ: " + "; ".join(f"{member[0]}: {member[1]}" for member in group))
         else:
             others = sorted(voters - named)
+            text = group[0][1] if len({member[5] for member in group}) == 1 else _each_wording(group)
             points["decide"].append(f"Required by {' and '.join(sorted(named))}"
-                                    + (f", not by {' and '.join(others)}" if others else "") + f": {group[0][1]}")
+                                    + (f", not by {' and '.join(others)}" if others else "") + f": {text}")
     for key, vote in result.votes.items():
         if vote.validation_errors:
             continue
-        for full in dict.fromkeys(_full(item) for item in getattr(vote, "suggestions", []) or [] if _full(item)):
+        for full in dict.fromkeys(_full(item) for item in getattr(vote, "suggestions", []) or []
+                                  if _full(item) and not _empty(item)):
             points["suggestions"].append(f"{key}: {_short(full)}")
-    return {kind: values[:MAX_POINTS] for kind, values in points.items()}
+    return _cut(points, MAX_KEPT, "not kept")
+
+
+def _each_wording(group: List[tuple]) -> str:
+    """ "RATIONALIS: ...; AETERNUM and BELLATOR: ...": each voter's wording, the same words (case and punctuation
+    aside) shown once."""
+    wordings: Dict[str, tuple] = {}
+    for member in group:
+        wordings.setdefault(member[5], (member[1], []))[1].append(member[0])
+    return "; ".join(f"{' and '.join(keys)}: {text}" for text, keys in wordings.values())
+
+
+def _empty(item: str) -> bool:
+    """ "none", "n/a"...: a voter saying it has no conditions (seen 5 Dec: listed as a condition to decide)."""
+    from core.voting.parser import is_empty_item
+    return is_empty_item(_full(item))
+
+
+def _cut(points: Dict[str, List[str]], limit: int, where: str) -> Dict[str, List[str]]:
+    """Each list cut to `limit`, with a last line saying how many were left out (proposal 44)."""
+    cut: Dict[str, List[str]] = {}
+    for kind, values in points.items():
+        values = list(values or [])
+        extra = len(values) - limit
+        cut[kind] = values if extra <= 0 else values[:limit] + [f"...and {extra} more {where}"]
+    return cut
+
+
+def shown(points: Dict[str, List[str]], limit: int = MAX_POINTS) -> Dict[str, List[str]]:
+    """The saved lists as the phone and MCP show them: at most `limit` of each kind, then "...and N more (see the
+    saved report)" (proposal 44)."""
+    return _cut(dict(points or {}), limit, "(see the saved report)")
 
 
 def decision_lines(points: Dict[str, List[str]]) -> List[str]:

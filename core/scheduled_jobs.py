@@ -21,11 +21,16 @@ READ_TIMEOUT_SECONDS = 30
 # extra one was skipped": normal for the long-running watchers (WhatsApp listener, game mode) while they run.
 FINE_RESULTS = {0: "ended normally", 0x41301: "running now", 0x41303: "not run yet", 0x41325: "queued"}
 SKIPPED_WHILE_RUNNING = 0x800710E0
+# Each job is read on its own (10.20.0, proposal 45 of the 5 Dec review): one job whose details cannot be read is
+# reported as such, and the others are still checked. Before, it failed the whole command and the check said only
+# "could not be read", which could hide a real failure of another job.
 _SCRIPT = (
-    "Get-ScheduledTask -TaskPath '" + TASK_PATH + "' -ErrorAction SilentlyContinue | ForEach-Object { "
-    "$info = $_ | Get-ScheduledTaskInfo -ErrorAction Stop; [pscustomobject]@{ name = $_.TaskName; state = [string]$_.State; "
-    "result = [int64]$info.LastTaskResult; last = $(if ($info.LastRunTime) { $info.LastRunTime.ToString('s') } "
-    "else { '' }) } } | ConvertTo-Json -Compress"
+    "Get-ScheduledTask -TaskPath '" + TASK_PATH + "' -ErrorAction SilentlyContinue | ForEach-Object { $task = $_; "
+    "try { $info = $task | Get-ScheduledTaskInfo -ErrorAction Stop; [pscustomobject]@{ name = $task.TaskName; "
+    "state = [string]$task.State; result = [int64]$info.LastTaskResult; last = $(if ($info.LastRunTime) "
+    "{ $info.LastRunTime.ToString('s') } else { '' }) } } "
+    "catch { [pscustomobject]@{ name = $task.TaskName; state = [string]$task.State; unreadable = $true } } } "
+    "| ConvertTo-Json -Compress"
 )
 
 Runner = Callable[..., Any]
@@ -61,6 +66,8 @@ def failed_jobs(jobs: List[Dict[str, Any]]) -> List[str]:
     problems = []
     for job in jobs:
         state = str(job.get("state") or "")
+        if job.get("unreadable"):  # see unreadable_jobs
+            continue
         try:
             result = int(job.get("result") or 0) & 0xFFFFFFFF
         except (TypeError, ValueError):
@@ -71,6 +78,11 @@ def failed_jobs(jobs: List[Dict[str, Any]]) -> List[str]:
             continue
         problems.append(f"{job['name']} failed at {_when(job.get('last'))} (result {result:#x})")
     return problems
+
+
+def unreadable_jobs(jobs: List[Dict[str, Any]]) -> List[str]:
+    """The names of the jobs whose details could not be read (disabled jobs left out)."""
+    return [str(job["name"]) for job in jobs if job.get("unreadable") and str(job.get("state") or "") != "Disabled"]
 
 
 def scheduled_jobs_check(run: Runner = subprocess.run, *, windows: Optional[bool] = None) -> Tuple[str, str]:
@@ -84,9 +96,14 @@ def scheduled_jobs_check(run: Runner = subprocess.run, *, windows: Optional[bool
         return "AVAILABLE", "Not Windows: no scheduled jobs to check"
     if not jobs:
         return "AVAILABLE", f"No scheduled jobs under {TASK_PATH} on this PC"
-    problems = failed_jobs(jobs)
+    problems, unreadable = failed_jobs(jobs), unreadable_jobs(jobs)
+    parts = []
     if problems:
-        return "DEGRADED", f"{len(problems)} of {len(jobs)} last runs failed: " + "; ".join(problems)
+        parts.append(f"{len(problems)} of {len(jobs)} last runs failed: " + "; ".join(problems))
+    if unreadable:
+        parts.append(f"{len(unreadable)} of {len(jobs)} could not be read: " + ", ".join(unreadable))
+    if parts:
+        return "DEGRADED", ". ".join(parts)
     return "AVAILABLE", f"{len(jobs)} jobs; each last run ended normally or is running"
 
 

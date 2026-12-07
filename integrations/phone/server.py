@@ -108,6 +108,11 @@ def _view(record: Dict[str, Any]) -> Dict[str, Any]:
             view["result"]["decision_points"] = result["decision_points"]
         if result.get("left_out"):  # 10.19.0: how many references and news items were kept from the voters
             view["result"]["left_out"] = str(result["left_out"])[:200]
+        voters = [{"agent": str(agent), "vote": vote.get("vote"), "confidence": vote.get("confidence"),
+                   "model": str(vote.get("model") or "")[:80], "backup": bool(vote.get("backup"))}
+                  for agent, vote in (result.get("votes") or {}).items() if isinstance(vote, dict)]
+        if voters:  # 10.20.0 (proposal 48): which model answered for each voter, and whether it was a backup
+            view["result"]["voters"] = voters
     return view
 
 

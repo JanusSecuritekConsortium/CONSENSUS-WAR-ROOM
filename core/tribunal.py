@@ -148,9 +148,16 @@ class Tribunal:
         rules = self.consensus_engine.rules
         # With nobody to ask (a night or command-line vote), the voters' open questions are looked up in
         # CONSENSUS's own records before a rerun (10.6.0). A guest vote keeps its plain reruns.
+        extra_rounds = rules.consensus_reruns
+        if proposal_only and not guest and ask_owner is None:
+            # Proposal 43 of the 5 Dec review (owner's yes, 7 Dec): with only the proposal and nobody to ask, an
+            # extra round has no answer and no look-up to add, so it repeated the round (3 more rounds, 9 model
+            # calls). Guest votes keep their plain reruns; a proposal-only vote with the owner at hand keeps them too.
+            extra_rounds = 0
+            log_event("proposal_only_without_reruns", {"session_id": session_id, "reruns": rules.consensus_reruns})
         votes = self.orchestrator.cast_votes(query, session_id, self.theme_key, sequential, memory_context,
                                              include_enrichment=not bare, consensus_check=self.consensus_engine.rerun_check(query),
-                                             extra_rounds=rules.consensus_reruns,
+                                             extra_rounds=extra_rounds,
                                              ask_owner=None if guest else ask_owner, on_event=on_event,
                                              look_up=None if bare or ask_owner is not None else
                                              (lambda questions: look_up_questions(

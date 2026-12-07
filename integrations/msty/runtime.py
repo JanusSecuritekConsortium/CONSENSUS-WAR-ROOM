@@ -136,6 +136,10 @@ class MstyRuntime:
         self.last_execution: Dict[str, Dict[str, Any]] = {}
         self._deliberation_models: Dict[tuple[str, str], tuple[str, str]] = {}
         self._online_tokens: Dict[str, int] = {}
+        # Online routes that timed out or could not be reached, for the vote (session id) they failed in (10.20.0,
+        # proposal 41): each turn started the route list from the top, so a hung online voter cost a full time-out
+        # every round before its local stand-in answered.
+        self._unreachable_routes: Dict[str, set] = {}
         # Told while a voter's model waits for free memory, and again once it has room (10.1.2). The talk window
         # uses it to say so up front: before, it only said "thinking" for up to ten minutes and the owner never
         # knew why no answer came.
@@ -170,7 +174,17 @@ class MstyRuntime:
             from core.llm import online
 
             # The voter's own online model first, then the shared backup, then the local model below.
+            vote_id = str((context or {}).get("session_id") or "")
+            unreachable = self._routes_unreachable_in(vote_id)
             for route in online.routes_for(session.agent_id):
+                if vote_id and route.label in unreachable:
+                    online_attempts.append({"model": route.label, "backend": route.backend, "status": "skipped",
+                                            "error_type": "OnlineUnreachable",
+                                            "error": "timed out or could not be reached earlier in this vote",
+                                            "response_time": 0.0})
+                    log_event("online_route_skipped", {"agent_id": session.agent_id, "online_model": route.label,
+                                                       "session_id": vote_id})
+                    continue
                 route_started = time.perf_counter()
                 try:
                     response, execution = self._generate_online_response(
@@ -186,6 +200,8 @@ class MstyRuntime:
                     self.last_execution[session.agent_id] = {"status": "cancelled", "model": route.label, "backend": route.backend}
                     raise
                 except Exception as exc:
+                    if vote_id and isinstance(exc, online.OnlineUnreachable):
+                        unreachable.add(route.label)
                     online_attempts.append({"model": route.label, "backend": route.backend, "status": "failed",
                                             "error_type": type(exc).__name__, "error": str(exc),
                                             # 10.19.1: the time lost, so tools/vote_timing.py counts it
@@ -258,6 +274,14 @@ class MstyRuntime:
             self.last_execution[session.agent_id] = {"status": "degraded", "model": "mock", "backend": "mock-fallback"}
             self._record_telemetry(session, prompt, response, started, "mock-fallback", "degraded")
             return response
+
+    def _routes_unreachable_in(self, vote_id: str) -> set:
+        """The online routes that timed out or could not be reached in this vote; only the latest vote is kept."""
+        if not vote_id:
+            return set()
+        if vote_id not in self._unreachable_routes:
+            self._unreachable_routes = {vote_id: set()}
+        return self._unreachable_routes[vote_id]
 
     def _generate_online_response(
         self, route, session: MstySession, prompt: str, context: Dict[str, Any], requested_model: str,

@@ -1,5 +1,36 @@
 # Changelog
 
+## 10.20.0 - The ten review proposals of 4 to 6 December (2026-12-07)
+
+The owner approved proposals 39 to 48 of the daily reviews on 7 December ("All list"). Codex, Gemini and Claude agreed
+on each one. Four of them change how votes run and wait for a night test vote.
+
+### Changed
+- **The "Settled" list no longer hides a disagreement** (39, 47). Two wordings where only one says "not", "never",
+  "without", "disable" or "stop" ("Store customer emails" against "Do not store customer emails") go under "Voters
+  differ". Numbers are compared in their order, so "5% and 10%" against "10% and 5%" are different terms. A settled
+  condition that the voters worded differently shows each wording, so a detail only one voter wrote ("annually") is
+  not lost.
+- **A cut list says so** (44). The phone and MCP show 8 items of each kind, then "...and N more (see the saved
+  report)". The saved report and the cable keep up to 40.
+- **Earlier votes can be cited from the first round** (40). Each earlier vote the voters get is named
+  `decision:<id>` with a short passage to quote, as in an extra round. A voter that cites it by its bare number is
+  understood. In the night vote of 5 December, citing an earlier vote cost 25 of 113 minutes in refused answers.
+- **Undated news has the 14-day limit too** (42). An undated item counts as "freshness unknown" and cannot support an
+  approval on its own.
+- **A hung online voter is not waited for again** (41). An online model that timed out or could not be reached is
+  skipped for the rest of that vote. A refused or badly formatted answer is not skipped.
+- **A proposal-only vote with nobody to ask has no extra rounds** (43). With only the proposal, an extra round had
+  nothing new to read. Guest votes, and proposal-only votes in the desktop window where the owner can answer, keep
+  their reruns.
+- **The background-jobs check reads each job on its own** (45). One job that cannot be read is named, and the
+  others are still checked.
+- **The phone gives up after 30 seconds** on a half-dead connection and says "No connection to the PC" (46).
+- **The phone and MCP say which model answered for each voter**, and whether it was a backup model (48).
+
+### Fixed
+- **"Conditions: none" is no longer a condition.** On 5 December it was listed as one for the owner to decide.
+
 ## 10.19.4 - Five small fixes from the review of 6 Dec (2026-12-07)
 
 Night run. Nothing changes how votes are decided.

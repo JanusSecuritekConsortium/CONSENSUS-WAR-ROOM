@@ -73,20 +73,29 @@ PAGE = r"""<!doctype html>
 </main>
 <script>
 const $ = id => document.getElementById(id);
+// 10.20.0 (proposal 46): a half-dead connection gives up after 30 seconds instead of minutes.
+const REQUEST_TIMEOUT_MS = 30000;
 const api = async (path, options = {}) => {
-  let response;
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), REQUEST_TIMEOUT_MS);
   try {
-    response = await fetch('/phone/v1' + path, {
-      credentials: 'same-origin',
-      headers: options.body ? {'Content-Type': 'application/json'} : {},
-      ...options,
-    });
-  } catch (error) {
-    return {ok: false, status: 0, data: {detail: 'No connection to the PC. Press Refresh to see whether the vote started.'}};
+    let response;
+    try {
+      response = await fetch('/phone/v1' + path, {
+        credentials: 'same-origin',
+        headers: options.body ? {'Content-Type': 'application/json'} : {},
+        ...options,
+        signal: stop.signal,
+      });
+    } catch (error) {
+      return {ok: false, status: 0, data: {detail: 'No connection to the PC. Press Refresh to see whether the vote started.'}};
+    }
+    let data = {};
+    try { data = await response.json(); } catch (error) {}
+    return {ok: response.ok, status: response.status, data};
+  } finally {
+    clearTimeout(timer);
   }
-  let data = {};
-  try { data = await response.json(); } catch (error) {}
-  return {ok: response.ok, status: response.status, data};
 };
 const note = (id, text, kind) => { const el = $(id); el.textContent = text || ''; el.className = 'note ' + (kind || ''); };
 const STATUS = {queued: 'Waiting to start', running: 'Deliberating', awaiting_answers: 'Waiting for your answers',
@@ -106,6 +115,10 @@ function ticketView(item) {
     const confidence = item.result.confidence != null ? ' (' + Math.round(item.result.confidence * 100) + '%)' : '';
     add('verdict', 'Verdict: ' + (item.result.verdict || '?') + confidence);
     if (item.result.reason) add('reason', item.result.reason);
+    // 10.20.0 (proposal 48): each voter's vote and the model that gave it, marked when a backup answered.
+    (item.result.voters || []).forEach(voter => add('meta', voter.agent + ': ' + (voter.vote || '?')
+      + (voter.confidence != null ? ' ' + Math.round(voter.confidence * 100) + '%' : '')
+      + (voter.model ? ' (' + voter.model + (voter.backup ? ', a backup model' : '') + ')' : '')));
     const points = item.result.decision_points || {};
     [['settled', 'Settled'], ['decide', 'For you to decide'], ['suggestions', 'Suggestions (optional)']].forEach(([key, title]) => {
       if ((points[key] || []).length) { add('meta', title + ':'); points[key].forEach(text => add('reason', '- ' + text)); }

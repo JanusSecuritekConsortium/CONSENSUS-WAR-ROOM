@@ -26,6 +26,28 @@ def evidence_source_ids(context: Dict[str, Any]) -> list[str]:
     return sorted(sources)
 
 
+DECISION_SOURCE = "decision:"
+
+
+def name_earlier_votes(argument: Any, context: Dict[str, Any]) -> None:
+    """An earlier vote cited by its bare session id ("756457d454e2", as the memory summary lists it) is read as its
+    source id `decision:<id>` when that vote was supplied (proposal 40, 10.20.0); its quote is then checked as usual.
+    Changes the argument in place."""
+    evidence = argument.get("evidence") if isinstance(argument, dict) else None
+    if not isinstance(evidence, list):
+        return
+    allowed = None
+    for item in evidence:
+        source = item.get("source") if isinstance(item, dict) else None
+        if not isinstance(source, str) or not source.strip() or source.startswith(DECISION_SOURCE):
+            continue
+        if allowed is None:
+            allowed = set(context.get("evidence_source_ids") or evidence_source_ids(context))
+        named = DECISION_SOURCE + source.strip()
+        if source not in allowed and named in allowed:
+            item["source"] = named
+
+
 def validate_argument(vote: Vote, context: Dict[str, Any]) -> list[str]:
     errors: list[str] = []
     argument = vote.argument
