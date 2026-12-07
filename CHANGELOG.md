@@ -1,5 +1,25 @@
 # Changelog
 
+## 10.20.2 - Five small fixes from the review of 7 Dec (2026-12-08)
+
+The night run's minor fixes from the daily review of 7 December (Codex, Gemini and Claude agreed). None changes how
+votes are decided.
+
+### Fixed
+- **A double negation no longer makes opposite conditions "settled".** "Do not disable audit logging" and "Disable
+  audit logging" both contained a turning word, so they counted as the same terms. The lists now count the turning
+  words, and "non" ("non-binding") and "neither" are turning words too (`core/voting/decision_points.py`).
+- **A repeated number no longer hides swapped thresholds.** Every number of a condition is compared in its order,
+  repeats too: "pause 5 seconds, cool down 2 seconds" and "pause 2 seconds, cool down 5 seconds" differ.
+- **A time-out on the retry without temperature counts as unreachable.** The second request of an online voter (sent
+  when a model refuses the temperature setting) turned a time-out or lost connection into a raw error, so the hung
+  route was waited for again in every round. Both requests now go through one helper (`core/llm/online.py`).
+- **The phone page treats a broken answer body as a lost connection.** A body cut off after good headers had counted
+  as an empty success, which emptied the list without a message (`integrations/phone/page.py`).
+- **The phone and MCP show "not asked" voters as not asked.** A voter skipped after another failed has a placeholder
+  ABSTAIN with its configured model; the results showed it as a real vote by that model. MCP now gives
+  `not_asked: true` without a model, and the phone line reads "BELLATOR: not asked".
+
 ## 10.20.1 - The phone page opens on the phone (2026-12-07)
 
 The owner could not open the phone page from the phone. Two things were wrong. The page had stopped running; its

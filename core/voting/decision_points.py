@@ -31,7 +31,8 @@ MAX_POINTS = 8         # of each kind on the phone and in MCP results, so a long
 MAX_KEPT = 40          # of each kind in the saved record (the saved report and the cable list them all)
 MAX_POINT_CHARS = 220  # of each condition or suggestion shown
 # Words that turn a condition around (proposal 39). Prefixes catch "disabled", "stopping", "doesn't".
-NEGATIONS = {"not", "no", "never", "without", "nor", "cannot", "nunca", "sin", "jamas", "jamás"}
+# 10.20.2: "non" ("non-binding" splits into "non" and "binding") and "neither".
+NEGATIONS = {"not", "no", "never", "without", "nor", "neither", "non", "cannot", "nunca", "sin", "jamas", "jamás"}
 NEGATION_PREFIXES = ("disabl", "stop")
 _WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)?")
 NUMBER = re.compile(r"\d+(?:[.,]\d+)?\s*%?")
@@ -52,18 +53,18 @@ _PERCENT_WORD = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:percent|per cent|por ciento)
 def _numbers(text: str) -> tuple:
     """The numbers a condition sets, in their order: digits or number words, with "percent" read as %.
     In order (proposal 47): "refunds below 5% and complaints below 10%" and "refunds below 10% and complaints below
-    5%" set different terms. A repeated number counts once."""
+    5%" set different terms. Every number is kept, repeats too (10.20.2): "pause 5 seconds, cool down 2 seconds"
+    and "pause 2 seconds, cool down 5 seconds" after "retry 2 times" set different terms."""
     text = _NUMBER_WORD.sub(lambda match: NUMBER_WORDS[match.group(1).lower()], text)
     text = _PERCENT_WORD.sub(lambda match: match.group(1) + "%", text)
-    return tuple(dict.fromkeys(value.replace(",", ".").replace(" ", "") for value in NUMBER.findall(text)))
+    return tuple(value.replace(",", ".").replace(" ", "") for value in NUMBER.findall(text))
 
 
-def _negated(text: str) -> bool:
-    """Whether a condition contains a word that turns it around (proposal 39)."""
-    for word in _WORD.findall(text.lower().replace("’", "'")):
-        if word in NEGATIONS or word.endswith("n't") or word.startswith(NEGATION_PREFIXES):
-            return True
-    return False
+def _negations(text: str) -> int:
+    """How many words in a condition turn it around (proposal 39). A count, not yes or no (10.20.2): "Do not
+    disable audit logging" (two) and "Disable audit logging" (one) ask for opposite things."""
+    return sum(1 for word in _WORD.findall(text.lower().replace("’", "'"))
+               if word in NEGATIONS or word.endswith("n't") or word.startswith(NEGATION_PREFIXES))
 
 
 def _wording(text: str) -> str:
@@ -114,7 +115,7 @@ def decision_points(result: TribunalResult) -> Dict[str, List[str]]:
     conditions = []
     for key, vote in approving:
         for full in dict.fromkeys(_full(item) for item in vote.conditions if _full(item) and not _empty(item)):
-            conditions.append((key, _short(full), key_words(full), _numbers(full), _negated(full), _wording(full)))
+            conditions.append((key, _short(full), key_words(full), _numbers(full), _negations(full), _wording(full)))
     voters = {key for key, _ in approving}
     for group in _groups(conditions):
         named = {member[0] for member in group}

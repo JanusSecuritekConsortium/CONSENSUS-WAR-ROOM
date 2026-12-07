@@ -652,6 +652,20 @@ def _call_cli(route: OnlineRoute, system: str, prompt: str, timeout: float, cont
         return _cli_result(route, stdout, output_file)
 
 
+def _send_once(send, route: OnlineRoute, key: str, system: str, prompt: str, temperature: Optional[float],
+               max_tokens: int, timeout: float, post: Poster) -> OnlineResult:
+    """One request, with httpx errors turned into this module's errors (10.20.2: also for the retry without a
+    temperature, whose time-out had left `_call` raw, so the hung route was not skipped for the rest of the vote)."""
+    try:
+        return send(route, key, system, prompt, temperature, max_tokens, timeout, post)
+    except httpx.TimeoutException as exc:
+        raise OnlineUnreachable(f"{route.label} timed out.") from exc
+    except httpx.TransportError as exc:  # no connection (10.20.0: skipped for the rest of the vote)
+        raise OnlineUnreachable(f"{route.provider.label} could not be reached ({type(exc).__name__}).") from exc
+    except httpx.HTTPError as exc:
+        raise OnlineModelError(f"{route.provider.label} could not be reached ({type(exc).__name__}).") from exc
+
+
 def _call(route: OnlineRoute, system: str, prompt: str, temperature: Optional[float], max_tokens: int,
           timeout: float, post: Poster) -> OnlineResult:
     key = _api_key(route.provider)
@@ -659,18 +673,14 @@ def _call(route: OnlineRoute, system: str, prompt: str, temperature: Optional[fl
         raise OnlineModelError(f"No API key for {route.provider.label} ({route.provider.key_env}).")
     send = _anthropic if route.provider.api == "anthropic" else _openai
     try:
-        return send(route, key, system, prompt, temperature, max_tokens, timeout, post)
+        return _send_once(send, route, key, system, prompt, temperature, max_tokens, timeout, post)
+    except OnlineUnreachable:
+        raise
     except OnlineModelError as exc:
         # Some reasoning models accept only their default temperature; ask once more without it.
         if temperature is not None and "temperature" in str(exc).lower():
-            return send(route, key, system, prompt, None, max_tokens, timeout, post)
+            return _send_once(send, route, key, system, prompt, None, max_tokens, timeout, post)
         raise
-    except httpx.TimeoutException as exc:
-        raise OnlineUnreachable(f"{route.label} timed out.") from exc
-    except httpx.TransportError as exc:  # no connection (10.20.0: skipped for the rest of the vote)
-        raise OnlineUnreachable(f"{route.provider.label} could not be reached ({type(exc).__name__}).") from exc
-    except httpx.HTTPError as exc:
-        raise OnlineModelError(f"{route.provider.label} could not be reached ({type(exc).__name__}).") from exc
 
 
 def complete(route: OnlineRoute, system: str, prompt: str, *, temperature: Optional[float] = 0.2,

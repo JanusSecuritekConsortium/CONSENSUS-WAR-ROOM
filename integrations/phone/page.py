@@ -91,7 +91,10 @@ const api = async (path, options = {}) => {
       return {ok: false, status: 0, data: {detail: 'No connection to the PC. Press Refresh to see whether the vote started.'}};
     }
     let data = {};
-    try { data = await response.json(); } catch (error) {}
+    try { data = await response.json(); } catch (error) {
+      // 10.20.2: a body cut off or stalled after good headers is a lost connection, not an empty success.
+      if (response.ok) return {ok: false, status: 0, data: {detail: 'No connection to the PC. Press Refresh to see whether the vote started.'}};
+    }
     return {ok: response.ok, status: response.status, data};
   } finally {
     clearTimeout(timer);
@@ -116,7 +119,8 @@ function ticketView(item) {
     add('verdict', 'Verdict: ' + (item.result.verdict || '?') + confidence);
     if (item.result.reason) add('reason', item.result.reason);
     // 10.20.0 (proposal 48): each voter's vote and the model that gave it, marked when a backup answered.
-    (item.result.voters || []).forEach(voter => add('meta', voter.agent + ': ' + (voter.vote || '?')
+    // 10.20.2: a voter skipped after another failed reads "not asked", not a vote.
+    (item.result.voters || []).forEach(voter => add('meta', voter.not_asked ? voter.agent + ': not asked' : voter.agent + ': ' + (voter.vote || '?')
       + (voter.confidence != null ? ' ' + Math.round(voter.confidence * 100) + '%' : '')
       + (voter.model ? ' (' + voter.model + (voter.backup ? ', a backup model' : '') + ')' : '')));
     const points = item.result.decision_points || {};

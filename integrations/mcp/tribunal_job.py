@@ -415,7 +415,12 @@ def _admit(query, jobs_dir, launch, check_memory, free_local_ai, guest, guest_li
 
 def _answered_by(agent: str, vote: Dict[str, Any], transcript: Any) -> Dict[str, Any]:
     """{"model", "backup"} for a voter's final vote: its model, and whether a backup model answered instead of the
-    voter's own (the last turn of that voter in the transcript says so). Empty for an old result without a model."""
+    voter's own (the last turn of that voter in the transcript says so). Empty for an old result without a model.
+    A voter that was not asked after another failed (10.20.2) gives {"not_asked": True}: its placeholder ABSTAIN
+    carries the configured model, but that model never answered."""
+    from core.models import NOT_ASKED
+    if NOT_ASKED in (vote.get("validation_errors") or []):
+        return {"not_asked": True}
     model = str(vote.get("model") or "")
     if not model or model == "mock":
         return {}
