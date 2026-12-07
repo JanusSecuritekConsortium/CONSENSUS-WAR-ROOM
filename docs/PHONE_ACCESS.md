@@ -24,10 +24,27 @@ only shows the page.
 1. On the PC, run `tools\launchers\start_phone_page.cmd`. It prints an address
    such as `http://100.x.y.z:8891/`.
 2. On the phone, with Tailscale switched on, open that address in the browser.
+   The PC's Tailscale name works too: `http://<pc-name>:8891/`.
 3. Choose your name, type your PIN, sign in.
 
 The page stays available while that window on the PC is open. Closing the
 window closes the page and signs every phone out.
+
+### How the phone reaches it (Tailscale Serve, since 10.20.1)
+
+The page listens on the PC only (`127.0.0.1`). At each start the launcher asks
+Tailscale to pass connections to the PC's Tailscale address, on port 8891, on
+to the page (`tailscale serve --bg --tcp=8891 tcp://127.0.0.1:8891`). Tailscale
+keeps this across restarts. Before 10.20.1 the page listened on the Tailscale
+address itself, and the phone could not open it: Windows puts the Tailscale
+network on its Private profile, and the firewall let the page's Python in only
+on Public networks. A firewall rule needs an administrator; Tailscale Serve
+does not, and only your own Tailscale devices can use it (it is not Funnel, so
+nothing opens to the internet).
+
+- To see it: `tailscale serve status`.
+- To undo it: `tailscale serve --tcp=8891 off`. Then the launcher needs
+  `--host tailscale` again, and the firewall rule.
 
 ### Starting it at Windows sign-in
 
@@ -61,7 +78,9 @@ made at the desktop.
 ## Safety
 
 - The page listens only on this PC (`127.0.0.1`) or on the one address you
-  give it. It refuses to listen on every network.
+  give it. It refuses to listen on every network. With `tailscale-serve` it
+  listens on this PC only, and Tailscale passes on visits from your own
+  Tailscale devices.
 - Never forward a router port to it or put it on the public internet. The
   connection is plain web traffic, protected only by Tailscale's encryption, and
   a PIN is short.
@@ -72,6 +91,9 @@ made at the desktop.
 
 Stored in `.env` or the environment:
 
-- `CONSENSUS_PHONE_HOST`: `tailscale` (pick this PC's Tailscale address), or one
-  private address. Default `127.0.0.1` (this PC only, for testing).
+- `CONSENSUS_PHONE_HOST`: `tailscale-serve` (this PC only, reached through
+  Tailscale Serve; the launcher's choice since 10.20.1), `tailscale` (listen on
+  this PC's Tailscale address; needs a firewall rule for the Private profile),
+  or one private address. Default `127.0.0.1` (this PC only, for testing). The
+  launcher's `--host` wins over this setting.
 - `CONSENSUS_PHONE_PORT`: default `8891`.

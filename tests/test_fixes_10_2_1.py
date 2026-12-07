@@ -71,4 +71,5 @@ def test_tailscale_on_path_is_used_first(monkeypatch):
 
 def test_the_launcher_waits_for_tailscale():
     launcher = Path(__file__).resolve().parents[1] / "tools" / "launchers" / "start_phone_page.cmd"
-    assert "--host tailscale --wait-for-tailscale 300" in launcher.read_text(encoding="utf-8")
+    # 10.20.1: through Tailscale Serve (tests/test_phone_serve_10_20_1.py); it still waits for Tailscale
+    assert "--host tailscale-serve --wait-for-tailscale 300" in launcher.read_text(encoding="utf-8")

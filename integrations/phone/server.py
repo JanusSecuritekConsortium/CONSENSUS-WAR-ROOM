@@ -8,8 +8,10 @@ with the operator's name on it, so one deliberation runs at a time, shared with 
 The page lists only tickets submitted through it, with a verdict summary and no raw model output.
 
 It listens on 127.0.0.1 unless CONSENSUS_PHONE_HOST names a private address; "tailscale" picks this
-PC's Tailscale address. It must never face the open internet: the connection is plain HTTP and a
-PIN is short. Full guide: docs/PHONE_ACCESS.md.
+PC's Tailscale address. "tailscale-serve" (10.20.1, the launcher's choice) listens on 127.0.0.1 only and has
+Tailscale pass connections to this PC's Tailscale address on to it (Tailscale Serve): the Windows firewall
+blocked the phone on the Tailscale network, and a firewall rule needs an administrator. It must never face the
+open internet: the connection is plain HTTP and a PIN is short. Full guide: docs/PHONE_ACCESS.md.
 """
 from __future__ import annotations
 
@@ -41,6 +43,8 @@ WRONG_PIN_DELAY = 1.0  # seconds, on top of the growing wait kept with the profi
 RECENT_LIMIT = 20
 MAX_QUESTION_CHARS = tribunal_job.MAX_QUERY_CHARS
 TAILSCALE_POLL_SECONDS = 5.0  # how often a start at Windows sign-in looks again for Tailscale's address
+SERVE_HOST = "tailscale-serve"  # 10.20.1: listen on this PC only; Tailscale Serve passes the phone's visits on
+SERVE_SECONDS = 30  # time limit for the tailscale serve command
 
 
 class Login(BaseModel):  # module level: FastAPI cannot see a request model defined inside a function here
@@ -290,6 +294,29 @@ def tailscale_address(run: Callable[..., Any] = subprocess.run, command: Optiona
     return lines[0] if lines and lines[0].startswith("100.") else ""
 
 
+def tailscale_serve(port: int, run: Callable[..., Any] = subprocess.run, command: Optional[str] = None) -> str:
+    """Has Tailscale pass connections to this PC's Tailscale address and name, on `port`, on to 127.0.0.1:`port`
+    (Tailscale Serve, 10.20.1; owner, 7 Dec 2026: "Yes, use Tailscale Serve"). Returns "" when done, or what went
+    wrong.
+
+    Windows puts the Tailscale network on its Private profile, and the firewall let the page's Python in on Public
+    networks only, so the phone could not open the page; a firewall rule needs an administrator. Tailscale takes
+    these connections itself, before the firewall, and only from devices on the owner's own Tailscale network
+    (never Funnel, so nothing opens to the internet). Plain TCP, not Tailscale's web mode: the web mode answered
+    only to the PC's name, and the phone knew the page by its address. Running it again changes nothing; Tailscale
+    keeps it across restarts. To undo it: tailscale serve --tcp=<port> off."""
+    target = f"tcp://{DEFAULT_HOST}:{port}"
+    try:
+        completed = run([command or tailscale_command(), "serve", "--bg", f"--tcp={port}", target],
+                        capture_output=True, text=True, timeout=SERVE_SECONDS)
+    except (OSError, subprocess.SubprocessError) as error:
+        return f"Tailscale Serve could not start: {error}"
+    if completed.returncode != 0:
+        detail = " ".join(((completed.stderr or "") + " " + (completed.stdout or "")).split())
+        return f"Tailscale Serve could not start: {detail or f'exit code {completed.returncode}'}"
+    return ""
+
+
 def resolve_host(configured: str, find_tailscale: Callable[[], str] = tailscale_address, *, wait: float = 0.0,
                  sleep: Callable[[float], None] = time.sleep, clock: Callable[[], float] = time.monotonic,
                  notice: Callable[[str], None] = lambda message: None) -> str:
@@ -318,24 +345,37 @@ def main(argv=None) -> int:
     from core.llm import online
 
     parser = argparse.ArgumentParser(description="CONSENSUS phone page (docs/PHONE_ACCESS.md).")
-    parser.add_argument("--host", default=None, help="address to listen on; 'tailscale' picks this PC's Tailscale address")
+    parser.add_argument("--host", default=None,
+                        help="address to listen on; 'tailscale' picks this PC's Tailscale address; 'tailscale-serve' "
+                             "listens on this PC only and has Tailscale Serve pass the phone's visits on")
     parser.add_argument("--wait-for-tailscale", type=float, default=0.0, metavar="SECONDS",
-                        help="with 'tailscale', wait this long for Tailscale to connect (the launcher uses 300)")
+                        help="with 'tailscale' or 'tailscale-serve', wait this long for Tailscale to connect "
+                             "(the launcher uses 300)")
     args = parser.parse_args(argv)
-    try:
-        host = resolve_host(args.host if args.host is not None else online.setting(HOST_ENV, DEFAULT_HOST),
-                            wait=args.wait_for_tailscale, notice=print)
-        app = create_app()
-    except RuntimeError as error:
-        print(error)
-        return 1
     try:
         port = int(online.setting(PORT_ENV, str(DEFAULT_PORT)))
     except ValueError:
         port = DEFAULT_PORT
+    configured = args.host if args.host is not None else online.setting(HOST_ENV, DEFAULT_HOST)
+    serve = (configured or "").strip().lower() == SERVE_HOST
+    try:
+        address = resolve_host("tailscale" if serve else configured, wait=args.wait_for_tailscale, notice=print)
+        app = create_app()
+    except RuntimeError as error:
+        print(error)
+        return 1
+    host = address
+    if serve:  # only once the page can start: a page that cannot start leaves Tailscale as it was
+        problem = tailscale_serve(port)
+        if problem:
+            print(problem)
+            return 1
+        host = DEFAULT_HOST
     import uvicorn
-    print(f"CONSENSUS phone page open on http://{host}:{port}/ (Ctrl+C closes it)")
-    if host == DEFAULT_HOST:
+    print(f"CONSENSUS phone page open on http://{address}:{port}/ (Ctrl+C closes it)")
+    if serve:
+        print("Tailscale passes your own devices' visits on to this PC (Tailscale Serve); nothing opens to the internet.")
+    elif host == DEFAULT_HOST:
         print("Only this PC can reach it. For the phone, see docs/PHONE_ACCESS.md.")
     uvicorn.run(app, host=host, port=port, log_level="warning")
     return 0

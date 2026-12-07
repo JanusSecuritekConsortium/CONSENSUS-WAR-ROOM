@@ -1,5 +1,22 @@
 # Changelog
 
+## 10.20.1 - The phone page opens on the phone (2026-12-07)
+
+The owner could not open the phone page from the phone. Two things were wrong. The page had stopped running; its
+window had been closed after the restart of 3 December, and it was started again. And the Windows firewall blocked
+the phone: Windows puts the Tailscale network on its Private profile, and the page's Python was allowed in only on
+Public networks. A firewall rule needs an administrator at the PC, so the owner chose Tailscale Serve instead
+("Yes, use Tailscale Serve").
+
+### Fixed
+- **The phone reaches the page through Tailscale Serve.** The launcher now starts the page with
+  `--host tailscale-serve`: the page listens on the PC only (127.0.0.1), and Tailscale passes connections to the
+  PC's Tailscale address and name, port 8891, on to it (`tailscale serve --bg --tcp=8891 tcp://127.0.0.1:8891`,
+  `integrations.phone.server.tailscale_serve`). Only devices on the owner's own Tailscale network can use it (not
+  Funnel); no firewall setting changes. Plain TCP, because Tailscale's web mode answered only to the PC's name and
+  the phone uses the address. It is set up only once the page can start, and the page does not open when Tailscale
+  refuses. The `tailscale` mode is unchanged. Guide: docs/PHONE_ACCESS.md. Tried from the phone on 7 December.
+
 ## 10.20.0 - The ten review proposals of 4 to 6 December (2026-12-07)
 
 The owner approved proposals 39 to 48 of the daily reviews on 7 December ("All list"). Codex, Gemini and Claude agreed
