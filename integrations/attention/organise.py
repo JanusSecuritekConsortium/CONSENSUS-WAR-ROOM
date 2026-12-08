@@ -6,10 +6,12 @@ Sure means one of: the sender (or mailing list) is only ever filed in one folder
 for that sender before, or the local model is at least `high_confidence` sure of an existing folder.
 A new folder is created only when at least `organise_new_folder_min` emails in one run clearly need it.
 Everything else becomes a question. Messages in a conversation with an open attention item, and
-flagged messages, stay in the inbox. Every move is recorded and can be undone. Nothing is deleted,
-marked read or sent anywhere except the questions to the owner's own Aurelius Telegram chat. A server without
-the IMAP MOVE command (iCloud) gets a copy to the folder and then that one message removed from the source
-folder (UID EXPUNGE, which needs UIDPLUS); a server with neither cannot be sorted.
+flagged messages, stay in the inbox. Only inbox email from the last `organise_max_age_days` (30) days
+is looked at (10.20.3); older email stays where it is and is never asked about. Every move is recorded
+and can be undone. Nothing is deleted, marked read or sent anywhere except the questions to the owner's
+own Aurelius Telegram chat. A server without the IMAP MOVE command (iCloud) gets a copy to the folder
+and then that one message removed from the source folder (UID EXPUNGE, which needs UIDPLUS); a server
+with neither cannot be sorted.
 IMAP accounts only; Outlook needs write permission first (Mail.ReadWrite).
 """
 from __future__ import annotations
@@ -37,6 +39,7 @@ SNIPPET = 600
 LEARN_PER_FOLDER = 150
 PROFILE_SUBJECTS = 3
 CLAIM_MINUTES = 30
+MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')  # IMAP dates are English
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS decisions(account TEXT, ref TEXT, message_id TEXT, sender TEXT, subject TEXT,
@@ -213,9 +216,20 @@ class Mailbox:
             validity = self.client.response('UIDVALIDITY')[1]
             self.validity = validity[0].decode() if validity and validity[0] else 'unknown'
 
-    def uids(self, raw: str) -> list[bytes]:
+    def uids(self, raw: str, since: datetime | None = None) -> list[bytes]:
+        """Every message in a folder, or only those that arrived, and were sent, on or after the day of `since`
+        (10.20.3: the sent date too, so old mail imported into the inbox lately is not taken for new)."""
         self.select(raw)
-        status, data = self.client.uid('search', None, 'ALL')
+        if since is None:
+            status, data = self.client.uid('search', None, 'ALL')
+        else:
+            day = imap_date(since)
+            try:
+                status, data = self.client.uid('search', None, 'SINCE', day, 'SENTSINCE', day)
+            except self.client.error:  # a server that refuses SENTSINCE: the arrival date alone
+                status = 'NO'
+            if status != 'OK':
+                status, data = self.client.uid('search', None, 'SINCE', day)
         return data[0].split() if status == 'OK' and data and data[0] else []
 
     def headers(self, raw: str, uid: bytes, fields='FROM LIST-ID') -> dict:
@@ -284,6 +298,29 @@ class Mailbox:
         if status != 'OK':
             raise RuntimeError('Folder could not be created')
         self.client.subscribe(quote(raw))
+
+
+def imap_date(moment: datetime) -> str:
+    """An IMAP search date ("8-Nov-2026"), with English month names whatever the PC's language."""
+    return f'{moment.day}-{MONTHS[moment.month - 1]}-{moment.year}'
+
+
+def oldest(settings: dict, now: datetime) -> datetime | None:
+    """The oldest day of inbox email the sorter looks at (owner, 8 Dec 2026: "doesn't go more than, I don't know,
+    30 days back"); None when `organise_max_age_days` is 0, which means no limit."""
+    days = int(settings.get('organise_max_age_days') or 0)
+    return now - timedelta(days=days) if days > 0 else None
+
+
+def drop_unsent(db, account_id: str, refs: set) -> None:
+    """Questions not sent yet about email outside the window (older, or no longer in the inbox) are dropped, with
+    their decision, so they are never sent; an email still in the window is simply looked at again."""
+    for row in db.execute('SELECT ref FROM questions WHERE account=? AND answer IS NULL AND asked_at IS NULL',
+                          (account_id,)).fetchall():
+        if row['ref'] not in refs:
+            db.execute('DELETE FROM questions WHERE account=? AND ref=? AND answer IS NULL AND asked_at IS NULL',
+                       (account_id, row['ref']))
+            db.execute("DELETE FROM decisions WHERE account=? AND ref=? AND status='asked'", (account_id, row['ref']))
 
 
 def header(message, name: str) -> str:
@@ -488,11 +525,14 @@ def sort_account(db, box, account: dict, settings: dict, now: datetime, budget: 
                            or ['{}'])[0])
     examples = examples_text(account, targets, rules, profiles)
     busy = open_threads(account['id'])
-    done = {row['ref'] for row in db.execute('SELECT ref FROM decisions WHERE account=?', (account['id'],))}
     counts = {'moved': 0, 'kept': 0, 'asked': 0, 'held': 0, 'created': 0}
     finish_copies(db, box, account['id'], inbox, now, counts, hold=hold)
+    recent = box.uids(inbox, since=oldest(settings, now))  # newest last; older email is never looked at (10.20.3)
+    drop_unsent(db, account['id'], {f'{box.validity}:{uid.decode()}' for uid in recent})
+    db.commit()
+    done = {row['ref'] for row in db.execute('SELECT ref FROM decisions WHERE account=?', (account['id'],))}
     groups: dict[str, list] = {}
-    for uid in reversed(box.uids(inbox)):
+    for uid in reversed(recent):
         if budget <= 0:
             break
         ref = f'{box.validity}:{uid.decode()}'

@@ -35,8 +35,8 @@ class FakeBox:
         return [{'raw': raw, 'name': organise.utf7_decode(raw), 'delimiter': '/', 'flags': flags.get(raw, set())}
                 for raw in self.data]
 
-    def uids(self, raw):
-        return [str(m['uid']).encode() for m in self.data[raw]]
+    def uids(self, raw, since=None):  # a message without a date counts as new
+        return [str(m['uid']).encode() for m in self.data[raw] if since is None or m.get('date', since) >= since]
 
     def _get(self, raw, uid):
         return next(m for m in self.data[raw] if str(m['uid']).encode() == uid)

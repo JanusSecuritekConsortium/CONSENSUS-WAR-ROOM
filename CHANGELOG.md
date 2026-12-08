@@ -1,5 +1,19 @@
 # Changelog
 
+## 10.20.3 - The mail sorter looks only at the last 30 days (2026-12-08)
+
+AURELIUS's mail sorter went through the whole inbox, newest first, a few dozen emails per run. Once the new mail was
+sorted it went on into email years old, and the owner was asked on Telegram where each one should go, about 90
+times a day. The owner asked for a 30-day limit.
+
+### Fixed
+- **Only inbox email from the last 30 days is sorted or asked about.** The sorter asks the mail server only for
+  email that arrived, and was sent, in the window (IMAP `SINCE` and `SENTSINCE`; the arrival date alone on a server
+  that refuses `SENTSINCE`). Older email stays in the inbox, untouched. The setting is `organise_max_age_days`
+  (default 30; 0 means no limit) in the attention settings (`integrations/attention/organise.py`, `config.py`).
+- **A question not yet sent about an email outside the window is dropped**, so none of the old ones still queued
+  reaches Telegram. Questions already sent can still be answered. Learning from the filed folders is unchanged.
+
 ## 10.20.2 - Five small fixes from the review of 7 Dec (2026-12-08)
 
 The night run's minor fixes from the daily review of 7 December (Codex, Gemini and Claude agreed). None changes how

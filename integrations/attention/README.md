@@ -84,6 +84,10 @@ at low priority; below 0.60 is kept only on the conversation for the next change
 Priority rules are in `priority.py`, and every item stores its reasons. Thresholds,
 model, times and limits are in `<state folder>/system/settings.json`.
 
+The mail sorter (`organise.py`) looks only at inbox email that arrived, and was sent, in the last
+30 days (`organise_max_age_days`; 0 means no limit; since 10.20.3). Older email stays in the inbox
+and is never asked about, and a question not yet sent about such an email is dropped.
+
 ## Commands
 
 ```powershell

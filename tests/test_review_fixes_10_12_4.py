@@ -220,7 +220,7 @@ class StubbornBox:
         flags = {"Sent": {"\\sent"}, "Trash": {"\\trash"}}
         return [{"raw": raw, "name": raw, "delimiter": "/", "flags": flags.get(raw, set())} for raw in self.data]
 
-    def uids(self, raw):
+    def uids(self, raw, since=None):
         return [str(m["uid"]).encode() for m in self.data[raw]]
 
     def _get(self, raw, uid):
