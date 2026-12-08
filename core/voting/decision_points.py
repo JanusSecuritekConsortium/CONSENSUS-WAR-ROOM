@@ -17,6 +17,10 @@ carry out, and NO_CONSENSUS, CAUTION and ESCALATE already list their next steps 
 numbers are compared in their order ("5% and 10%" against "10% and 5%"); a settled condition worded differently by
 the voters shows each wording, so a detail only one voter wrote ("annually") is not hidden; and a list cut for the
 phone, MCP or the screen says how many items were left out.
+
+10.20.4 (review of 8 Dec): the comparison a condition sets is compared too. "Keep refund rate < 5%" and "Keep refund
+rate > 5%" have the same key words, number and wording, and were shown as one settled condition; "below 5%" and
+"above 5%" were settled too. Signs and their words ("below", "more than", "por debajo"...) now count, in order.
 """
 from __future__ import annotations
 
@@ -47,6 +51,18 @@ NUMBER_WORDS = {
     "treinta": "30", "cincuenta": "50", "cien": "100",
 }
 _NUMBER_WORD = re.compile(r"\b(" + "|".join(NUMBER_WORDS) + r")\b", re.I)
+# The comparison a condition sets (10.20.4). Words map to the sign they mean; the list is kept short, English and
+# Spanish like NEGATIONS. A stray "over" or "under" can only make voters differ, the cautious side.
+COMPARISON_WORDS = {
+    "less than": "<", "fewer than": "<", "fewer": "<", "at most": "<", "below": "<", "under": "<",
+    "more than": ">", "at least": ">", "above": ">", "over": ">",
+    "menos de": "<", "por debajo": "<", "más de": ">", "por encima": ">", "al menos": ">",
+}
+COMPARISON_SIGNS = {"<=": "<=", ">=": ">=", "≤": "<=", "≥": ">=", "<": "<", ">": ">", "=": "="}
+_COMPARISON = re.compile(
+    "|".join(re.escape(sign) for sign in COMPARISON_SIGNS)
+    + r"|\b(?:" + "|".join(re.escape(word) for word in sorted(COMPARISON_WORDS, key=len, reverse=True)) + r")\b",
+    re.I)
 _PERCENT_WORD = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:percent|per cent|por ciento)\b", re.I)
 
 
@@ -58,6 +74,16 @@ def _numbers(text: str) -> tuple:
     text = _NUMBER_WORD.sub(lambda match: NUMBER_WORDS[match.group(1).lower()], text)
     text = _PERCENT_WORD.sub(lambda match: match.group(1) + "%", text)
     return tuple(value.replace(",", ".").replace(" ", "") for value in NUMBER.findall(text))
+
+
+def _comparisons(text: str) -> tuple:
+    """The comparison terms a condition sets, in their order, as signs: "< 5%" and "below 5%" give ("<",),
+    "> 5%" and "above 5%" give (">",) (10.20.4)."""
+    terms = []
+    for match in _COMPARISON.findall(text):
+        term = " ".join(match.lower().split())
+        terms.append(COMPARISON_SIGNS.get(term) or COMPARISON_WORDS[term])
+    return tuple(terms)
 
 
 def _negations(text: str) -> int:
@@ -115,11 +141,12 @@ def decision_points(result: TribunalResult) -> Dict[str, List[str]]:
     conditions = []
     for key, vote in approving:
         for full in dict.fromkeys(_full(item) for item in vote.conditions if _full(item) and not _empty(item)):
-            conditions.append((key, _short(full), key_words(full), _numbers(full), _negations(full), _wording(full)))
+            conditions.append((key, _short(full), key_words(full), _numbers(full), _negations(full), _wording(full),
+                               _comparisons(full)))
     voters = {key for key, _ in approving}
     for group in _groups(conditions):
         named = {member[0] for member in group}
-        same_terms = len({member[3] for member in group}) == 1 and len({member[4] for member in group}) == 1
+        same_terms = all(len({member[field] for member in group}) == 1 for field in (3, 4, 6))
         if named == voters and same_terms:
             if len({member[5] for member in group}) == 1:
                 points["settled"].append(group[0][1] + ("" if len(voters) == 1 else " (every approving voter)"))

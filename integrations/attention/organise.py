@@ -230,6 +230,8 @@ class Mailbox:
                 status = 'NO'
             if status != 'OK':
                 status, data = self.client.uid('search', None, 'SINCE', day)
+            if status != 'OK':  # 10.20.4: not "no new email", which would drop every unsent question
+                raise self.client.error('Date search refused')
         return data[0].split() if status == 'OK' and data and data[0] else []
 
     def headers(self, raw: str, uid: bytes, fields='FROM LIST-ID') -> dict:

@@ -1,5 +1,17 @@
 # Changelog
 
+## 10.20.4 - Two small fixes from the review of 8 Dec (2026-12-09)
+
+### Fixed
+- **Opposite comparisons are no longer one settled condition.** "Keep refund rate < 5%" and "Keep refund rate > 5%"
+  had the same key words, number and wording, so the report showed only the first, as settled by every approving
+  voter. The comparison each condition sets (`<`, `>`, `<=`, `>=`, `=` and words such as "below", "more than",
+  "por debajo", "al menos") is now compared too, in order; differing ones go under "Voters differ". "< 5%" and
+  "below 5%" still count as the same (`core/voting/decision_points.py`). The verdict is unchanged.
+- **A refused date search no longer empties the mail sorter's question queue (AURELIUS).** When the mail server
+  answered NO to the 30-day search, the sorter took it for an empty inbox and dropped every question not yet sent.
+  It now reports the account as unavailable for that run and keeps the queue (`integrations/attention/organise.py`).
+
 ## 10.20.3 - The mail sorter looks only at the last 30 days (2026-12-08)
 
 AURELIUS's mail sorter went through the whole inbox, newest first, a few dozen emails per run. Once the new mail was
