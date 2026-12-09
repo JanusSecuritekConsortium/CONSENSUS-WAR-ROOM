@@ -1,5 +1,19 @@
 # Changelog
 
+## 10.20.5 - AURELIUS fetches Msty Go's new key by itself again (2026-12-09)
+
+After each Msty Go restart the owner had to open Msty Go > Settings > Tools and copy the Built-in Server key into
+AURELIUS's form by hand ("a workaround that you can do that yourself"). AURELIUS has fetched the key itself since
+9.24.0, by pressing Msty Go's own copy button, but that had stopped working.
+
+### Fixed
+- **The wake and copy scripts find Msty Go's own window.** They drove the window Windows calls Msty Go's main one.
+  After Msty Go was started minimized (as the Msty watchdog does), that was a hidden, empty helper window, so every
+  button search failed, the server stayed asleep or kept rejecting the old key, and the setup form waited for the
+  owner. Both scripts now look for the window named "Msty Go" first (`integrations/msty/personal/msty_window.ps1`)
+  and work while it stays minimized. Tried on the PC with the window minimized: the key was fetched and checked,
+  and the wake step opened Tools. The scripts are read at each use, so the running relay uses the fix at once.
+
 ## 10.20.4 - Two small fixes from the review of 8 Dec (2026-12-09)
 
 ### Fixed

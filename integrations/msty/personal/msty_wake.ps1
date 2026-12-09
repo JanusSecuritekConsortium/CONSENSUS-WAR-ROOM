@@ -3,9 +3,9 @@
 # Prints one line: opened, no_window or not_found:<step>. Never reads or prints a token.
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $A = [System.Windows.Automation.AutomationElement]
-$process = Get-Process MstyGo -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-if (-not $process) { 'no_window'; exit 0 }
-$root = $A::FromHandle($process.MainWindowHandle)
+. (Join-Path $PSScriptRoot 'msty_window.ps1')
+$root = Get-MstyWindow  # Msty Go's own window, found by its name (10.20.5)
+if (-not $root) { 'no_window'; exit 0 }
 
 function Find-Button($name) {
     # A name with * is a wildcard pattern, matched against every element's name.

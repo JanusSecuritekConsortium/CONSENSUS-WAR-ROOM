@@ -85,6 +85,10 @@ retain their identifiers locally. Never commit the populated store.
   from Windows clipboard history (`msty_forget_key.ps1`). It tries at most every
   five minutes, and never while the clipboard holds only an image or files. Set
   `refresh_msty_key` to false in the local account store to turn it off.
+- Both scripts find Msty Go's own window by its name ("Msty Go", `msty_window.ps1`,
+  since 10.20.5) and work while it is minimized. Before, they used the window Windows
+  calls the main one, which after Msty Go started minimized was a hidden, empty helper
+  window; every button search failed and the key had to be copied by hand.
 - If that fails, copy the Auth from Settings → Tools → Built-in Server into the local
   setup form. The relay opens this form on the PC, once per rejected token, with the
   saved URL already filled in.
