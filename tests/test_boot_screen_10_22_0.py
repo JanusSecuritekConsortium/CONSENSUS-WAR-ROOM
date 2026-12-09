@@ -238,9 +238,13 @@ def test_the_helldivers_screen_lists_the_squad_and_marks_a_missing_model() -> No
 
 
 def test_new_year_always_opens_on_janus_when_the_theme_is_random() -> None:
-    assert boot.resolve_startup_theme("RANDOM", today=date(2027, 1, 1)) == "janus"
-    assert boot.resolve_startup_theme("RANDOM", seed=4, today=date(2027, 1, 2)) == boot.pick_random_gui_theme(random.Random(4))
-    assert boot.resolve_startup_theme("MILITARY", today=date(2027, 1, 1)) == "military"  # a chosen theme stays
+    from ui.boot.editions import surprise_dates
+
+    dates = surprise_dates(Path("no-local-dates.json"))  # the built-in dates only, not this PC's own
+    assert boot.resolve_startup_theme("RANDOM", today=date(2027, 1, 1), surprise_dates=dates) == "janus"
+    assert boot.resolve_startup_theme("RANDOM", seed=4, today=date(2027, 1, 2), surprise_dates=dates) == (
+        boot.pick_random_gui_theme(random.Random(4)))
+    assert boot.resolve_startup_theme("MILITARY", today=date(2027, 1, 1), surprise_dates=dates) == "military"
 
 
 @pytest.mark.parametrize("theme", THEMES)
@@ -252,6 +256,7 @@ def test_each_theme_has_its_own_rare_line_before_the_loading_bar(theme: str) -> 
 
 def test_the_start_up_shows_a_rare_line_about_once_in_500_starts(monkeypatch) -> None:
     monkeypatch.setattr(dummy, "capture_vote_record", lambda: RECORD)
+    monkeypatch.setattr(bios_boot, "_todays_edition", lambda _today: None)
     rare = sum(bios_boot._startup_extras(seed)["rare"] for seed in range(20_000))
     assert dummy.RARE_LINE_ODDS == 500 and 20 <= rare <= 60
     assert bios_boot._startup_extras(1)["record"] == RECORD
@@ -262,6 +267,7 @@ def test_an_unreadable_history_keeps_the_theme_summary(monkeypatch) -> None:
         raise OSError("unreadable")
 
     monkeypatch.setattr(dummy, "capture_vote_record", broken)
+    monkeypatch.setattr(bios_boot, "_todays_edition", lambda _today: None)
     assert bios_boot._startup_extras(1)["record"] is None
 
 
@@ -370,7 +376,8 @@ def test_the_start_up_screen_greets_with_the_status_it_showed(monkeypatch) -> No
     calls: list[tuple] = []
     monkeypatch.setattr(dummy, "render_theme_dummy", lambda theme, **kwargs: READY)
     monkeypatch.setattr(dummy, "capture_vote_record", lambda: RECORD)
-    monkeypatch.setattr(greeting, "play_greeting", lambda theme, status: calls.append((theme, status)))
+    monkeypatch.setattr(bios_boot, "_todays_edition", lambda _today: None)
+    monkeypatch.setattr(greeting, "play_greeting", lambda theme, status, edition=None: calls.append((theme, status)))
     monkeypatch.setattr(bios_boot, "await_user_interaction", lambda *_a, **_k: calls.append("enter"))
     bios_boot.render_bios_boot_console("MILITARY", speed="fast", seed=1)
     assert calls == [("military", READY), "enter"]  # the greeting starts before the Enter prompt

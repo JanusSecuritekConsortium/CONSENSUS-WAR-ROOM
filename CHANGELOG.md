@@ -1,5 +1,35 @@
 # Changelog
 
+## 10.23.0 - Anniversary editions of the boot screen (2026-12-09)
+
+The owner chose the dates (New Year, their birthday, and the day CONSENSUS was conceived) and asked for "a specific
+anniversary version for those specific dates" rather than only a forced theme.
+
+### Added
+- **Anniversary editions** (`ui/boot/editions.py`). On its date the start-up screen shows the edition's banner under
+  the key line, its own lines before the loading bar (in place of the rare line) and plays its own greeting in the
+  Drake ship computer's voice:
+  - **Janus New Year edition**, 1 January: "FACING 2026 || FACING 2027", last year's real votes in review (how many,
+    and how they ended), "Happy New Year, Commander."
+  - **CONSENSUS anniversary edition**, 28 April, EVA theme: CONSENSUS was conceived on 28 April 2025, when a question
+    about a MAGI of three computers that decide by two-thirds became RATIONALIS, AETERNUM, BELLATOR and ARBITER. It
+    counts the anniversaries, names the first vote on record (27 May 2025, "Authorize emergency protocol Alpha-7?",
+    DEADLOCK) and the votes since the last anniversary. "Happy anniversary. CONSENSUS was conceived on this day."
+  - **Commander's Day**, Military theme, on the owner's birthday: a line from each monolith and "Happy birthday,
+    Commander." The date is not in the code: personal dates live only in `.local/boot-surprise-dates.json`
+    (`{"MM-DD": "edition or theme"}`), which Git ignores.
+  A random start-up takes the edition's theme; a theme the operator chose keeps its look and shows the edition. An
+  edition's greeting plays on any theme and whatever Msty's status, since it claims nothing about the systems.
+- `python -m voice.boot_greeting make` makes every missing greeting in one run of the voice program; `status` lists
+  them.
+
+### Changed
+- The 1 January Janus date of 10.22.0 is now the New Year edition; the vote figures group ARBITER's real verdict
+  words (APPROVE, DENY, ESCALATE or HUMAN_REVIEW_REQUIRED, NO_CONSENSUS).
+
+### Tests
+- `tests/test_boot_editions_10_23_0.py` (32 tests); 213 boot tests pass on Windows and 218 on Linux.
+
 ## 10.22.0 - The boot screen shows real figures, warns about memory and greets the Commander (2026-12-09)
 
 The owner asked for the improvements suggested after 10.21.0 ("proceed with all the implementations except the theme

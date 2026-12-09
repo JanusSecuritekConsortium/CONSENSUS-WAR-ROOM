@@ -4,9 +4,13 @@ When the military boot screen asks for Enter, the Drake ship computer (AETERNUM'
 "All systems nominal. Welcome back, Commander." It is said only when the boot screen found Msty ready with every
 monolith's model: "all systems nominal" is never said over an OFFLINE or MISSING line.
 
-Making the voice takes a couple of minutes, because the voice program loads first, so it is made once and kept as
-a sound file in ``.local/boot-voice`` inside the checkout, which Git ignores. Start-up only plays that file and
-never makes it; with no file it stays silent. Make it with::
+On an anniversary edition's day (ui/boot/editions.py, 10.23.0) the edition's own greeting is said instead, on any
+theme and whatever Msty's status, since it claims nothing about the systems: "Happy New Year, Commander.", "Happy
+anniversary. CONSENSUS was conceived on this day." or "Happy birthday, Commander.".
+
+Making the voice takes a couple of minutes, because the voice program loads first, so each greeting is made once
+and kept as a sound file in ``.local/boot-voice`` inside the checkout, which Git ignores. Start-up only plays those
+files and never makes them; without one it stays silent. Make the missing ones with::
 
     python -m voice.boot_greeting make           # once, or again with --force
 
@@ -30,8 +34,15 @@ GREETING_VOICE = "aeternum"  # the Drake ship computer
 GREETING_DIR = (SYSTEM_ROOT.parent if is_frozen_runtime() else SYSTEM_ROOT) / ".local" / "boot-voice"
 
 
-def greeting_path(theme_key: str = "military") -> Path:
-    return GREETING_DIR / f"{theme_key}-greeting.wav"
+def greetings() -> dict[str, str]:
+    """Every greeting by name: the military theme's, then each edition's."""
+    from ui.boot.editions import EDITIONS
+
+    return {"military": GREETING_TEXT, **{key: edition.greeting for key, edition in EDITIONS.items()}}
+
+
+def greeting_path(name: str = "military") -> Path:
+    return GREETING_DIR / f"{name}-greeting.wav"
 
 
 def all_systems_nominal(provider_status: Any) -> bool:
@@ -62,11 +73,20 @@ def _play_async(path: Path) -> None:
         threading.Thread(target=play_wav, args=(path,), name="boot-greeting", daemon=True).start()
 
 
-def play_greeting(theme_key: str, provider_status: Any, *, player: Optional[Callable[[Path], None]] = None) -> bool:
-    """Start the greeting when the theme has one, all systems are nominal and its file exists; True if started."""
-    if not should_greet(theme_key, provider_status):
-        return False
-    path = greeting_path(str(theme_key).lower())
+def play_greeting(
+    theme_key: str,
+    provider_status: Any,
+    *,
+    edition: Optional[str] = None,
+    player: Optional[Callable[[Path], None]] = None,
+) -> bool:
+    """Start today's edition's greeting, or else the theme's when all systems are nominal, if its file exists; True
+    if started."""
+    path = greeting_path(edition) if edition else None
+    if path is None or not path.is_file():
+        if not should_greet(theme_key, provider_status):
+            return False
+        path = greeting_path(str(theme_key).lower())
     if not path.is_file():
         return False
     try:
@@ -80,10 +100,19 @@ def play_greeting(theme_key: str, provider_status: Any, *, player: Optional[Call
 
 
 def make_greeting(theme_key: str = "military", *, force: bool = False, speaker=None, lock=None) -> Path:
-    """Make the greeting's sound file with the voice program (a couple of minutes) unless it is already there."""
-    target = greeting_path(theme_key)
-    if target.is_file() and not force:
-        return target
+    """Make one greeting's sound file unless it is already there."""
+    return make_greetings([theme_key], force=force, speaker=speaker, lock=lock)[0]
+
+
+def make_greetings(names: Optional[list[str]] = None, *, force: bool = False, speaker=None, lock=None) -> list[Path]:
+    """Make the greetings' sound files that are missing (all of them with force), in one run of the voice program,
+    which takes a couple of minutes to load."""
+    texts = greetings()
+    names = list(names or texts)
+    targets = [greeting_path(name) for name in names]
+    todo = [(name, target) for name, target in zip(names, targets) if force or not target.is_file()]
+    if not todo:
+        return targets
     from voice.monolith_voice import MonolithSpeaker
 
     if lock is None:
@@ -94,30 +123,37 @@ def make_greeting(theme_key: str = "military", *, force: bool = False, speaker=N
     folder = GREETING_DIR / "work"
     folder.mkdir(parents=True, exist_ok=True)
     cancel = threading.Event()
-    made: Optional[Path] = None
+    made: list[Path] = []
     with lock("the boot greeting"):
-        for path in speaker._chatterbox_parts(GREETING_VOICE, [GREETING_TEXT], folder, cancel, lambda message: print(message)):
-            made = Path(path)
-    if made is None or not made.is_file():
-        raise RuntimeError("The voice program made no sound file for the greeting.")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    os.replace(made, target)
+        parts = [texts[name] for name, _target in todo]
+        for path in speaker._chatterbox_parts(GREETING_VOICE, parts, folder, cancel, lambda message: print(message)):
+            made.append(Path(path))
+    if len(made) != len(todo) or not all(path.is_file() for path in made):
+        raise RuntimeError("The voice program did not make every greeting's sound file.")
+    for path, (_name, target) in zip(made, todo):
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(path, target)
     (folder / "jobs.json").unlink(missing_ok=True)
-    return target
+    return targets
 
 
 def main(argv: Optional[list[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="The military boot greeting in the Drake ship computer's voice.")
     parser.add_argument("action", choices=("make", "play", "status"))
+    parser.add_argument("name", nargs="?", default=None, help="military, new_year, anniversary or birthday (default: all; play: military)")
     parser.add_argument("--force", action="store_true", help="make it again even if the file exists")
     args = parser.parse_args(argv)
-    path = greeting_path()
+    names = [args.name] if args.name else list(greetings())
     if args.action == "status":
-        print(f"{path}: {'present' if path.is_file() else 'missing'}")
-        return 0 if path.is_file() else 1
+        missing = [name for name in names if not greeting_path(name).is_file()]
+        for name in names:
+            print(f"{greeting_path(name)}: {'missing' if name in missing else 'present'}")
+        return 1 if missing else 0
     if args.action == "make":
-        print(f"Made: {make_greeting(force=args.force)}")
+        for path in make_greetings(names, force=args.force):
+            print(f"Ready: {path}")
         return 0
+    path = greeting_path(args.name or "military")
     if not path.is_file():
         print(f"Missing: {path}. Run: python -m voice.boot_greeting make")
         return 1

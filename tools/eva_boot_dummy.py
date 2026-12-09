@@ -12,7 +12,10 @@ import time
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
-from typing import Callable, Iterable, Sequence
+from typing import TYPE_CHECKING, Callable, Iterable, Sequence
+
+if TYPE_CHECKING:
+    from ui.boot.editions import EditionScreen
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -678,6 +681,11 @@ def memory_warning(provider_status: object, snapshot: object) -> str:
             f"{needed_mb / 1024:.0f} GB - CLOSE PROGRAMS BEFORE A VOTE")
 
 
+def _edition_banner(edition: "EditionScreen", width: int) -> list[str]:
+    rule = ("=" * min(width, max(len(line) for line in edition.banner) + 8)).center(width).rstrip()
+    return [rule, *(line.center(width).rstrip() for line in edition.banner), rule, ""]
+
+
 def _helldivers_squad_lines() -> list[str]:
     labels = THEMES["helldivers"].monolith_labels
     lines = ['LOAD "SQUAD",8', "SEARCHING FOR SQUAD"]
@@ -1148,9 +1156,11 @@ def build_theme_dummy_lines(
     record: VoteRecord | None = None,
     hints: bool = False,
     rare: bool = False,
+    edition: "EditionScreen | None" = None,
 ) -> list[str]:
     """record puts real vote figures in the summary line, hints adds the key line, rare the theme's rare line
-    (all 10.22.0; the start-up screen passes them, previews and tests leave them out)."""
+    (all 10.22.0), edition an anniversary edition's banner and lines (10.23.0, ui/boot/editions.py; it takes the
+    rare line's place). The start-up screen passes them; previews and tests leave them out."""
     theme_key = resolve_theme_key(theme_id)
     if theme_key not in SUPPORTED_THEME_KEYS:
         raise ValueError(f"Unsupported prototype theme: {theme_id}")
@@ -1170,7 +1180,7 @@ def build_theme_dummy_lines(
     if record is not None:
         lines = _replace_summary(theme_key, lines, provider_status, record, active_width, unicode)
     loading_label = get_loading_style(theme_key).label
-    if rare:
+    if rare and edition is None:
         loading_index = lines.index(loading_label)
         lines[loading_index:loading_index] = [RARE_LINES[theme_key], ""]
     if provider_status is not None:
@@ -1180,6 +1190,11 @@ def build_theme_dummy_lines(
             "",
         ]
         lines = mark_monolith_states(lines, provider_status)
+    if edition is not None:  # after the marking, so an edition's monolith lines keep their words
+        loading_index = lines.index(loading_label)
+        lines[loading_index:loading_index] = [*edition.lines, ""]
+        at = len(_logo_prefix(theme_key, active_width))
+        lines[at:at] = _edition_banner(edition, active_width)
     if hints:
         at = len(_logo_prefix(theme_key, active_width))
         lines[at:at] = [HINT_LINE, ""]
@@ -1644,6 +1659,7 @@ def render_theme_dummy(
     record: VoteRecord | None = None,
     hints: bool = False,
     rare: bool = False,
+    edition: "EditionScreen | None" = None,
 ) -> dict[str, object] | None:
     """provider_check, when given, answers Msty's status within the seconds it is passed, or None while it is
     still looking. The screen starts with provider_status and takes the answer just before the first line that
@@ -1655,7 +1671,7 @@ def render_theme_dummy(
     _render_theme_dummy(
         theme_id, speed=speed, patch_date=patch_date, width=width, clear=clear, color=color, layout=layout,
         reduced_motion=reduced_motion, interactive=interactive, provider_status=provider_status,
-        provider_check=provider_check, record=record, hints=hints, rare=rare, outcome=outcome,
+        provider_check=provider_check, record=record, hints=hints, rare=rare, edition=edition, outcome=outcome,
     )
     status = outcome["status"]
     return status if isinstance(status, dict) else None
@@ -1677,6 +1693,7 @@ def _render_theme_dummy(
     record: VoteRecord | None,
     hints: bool,
     rare: bool,
+    edition: "EditionScreen | None",
     outcome: dict[str, object],
 ) -> None:
     _configure_stdout()
@@ -1700,6 +1717,7 @@ def _render_theme_dummy(
             record=record,
             hints=hints,
             rare=rare,
+            edition=edition,
         )
 
     static_lines = build(provider_status)

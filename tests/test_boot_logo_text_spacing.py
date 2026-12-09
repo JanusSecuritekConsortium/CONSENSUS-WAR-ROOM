@@ -55,6 +55,7 @@ def test_arasaka_console_boot_uses_approved_theme_renderer() -> None:
     # 10.22.0: real vote figures (from this test run's own history), the key line on Windows, a rare line.
     record = rendered[0][1].pop("record")
     assert record is None or isinstance(record, VoteRecord)
+    rendered[0][1].pop("edition")  # 10.23.0: today's anniversary edition, if any (tests/test_boot_editions_10_23_0.py)
     assert rendered == [
         (
             "arasaka",

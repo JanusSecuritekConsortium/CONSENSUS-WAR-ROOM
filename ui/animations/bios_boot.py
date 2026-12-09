@@ -977,6 +977,7 @@ def render_bios_boot_console(
     normalized_speed = speed.lower()
     if normalized_speed not in {"fast", "normal", "slow"}:
         normalized_speed = random.Random(seed).choice(("fast", "normal", "slow"))
+    extras = _startup_extras(seed)
     shown_status = render_theme_dummy(
         preview_theme,
         speed=normalized_speed,
@@ -988,14 +989,16 @@ def render_bios_boot_console(
         interactive=True,
         provider_status=provider_status,
         provider_check=provider_check,
-        **_startup_extras(seed),
+        **extras,
     )
-    _greet(preview_theme, shown_status)
+    edition = extras.get("edition")
+    _greet(preview_theme, shown_status, edition.key if edition is not None else None)
     await_user_interaction()
 
 
-def _startup_extras(seed: int | None) -> Dict[str, Any]:
-    """The start-up screen's real vote figures, key line and rare line (10.22.0; see build_theme_dummy_lines)."""
+def _startup_extras(seed: int | None, today: date | None = None) -> Dict[str, Any]:
+    """The start-up screen's real vote figures, key line and rare line (10.22.0) and today's anniversary edition,
+    if any (10.23.0); see build_theme_dummy_lines."""
     from tools.eva_boot_dummy import RARE_LINE_ODDS, capture_vote_record
 
     try:
@@ -1006,15 +1009,26 @@ def _startup_extras(seed: int | None) -> Dict[str, Any]:
         "record": record,
         "hints": os.name == "nt",  # the keys are read only in a Windows console
         "rare": random.Random(seed).randrange(RARE_LINE_ODDS) == 0,
+        "edition": _todays_edition(today or date.today()),
     }
 
 
-def _greet(theme_key: str, shown_status: Dict[str, Any] | None) -> None:
-    """The military welcome, said only when the screen showed every system ready (10.22.0)."""
+def _todays_edition(today: date):
+    try:
+        from ui.boot.editions import edition_screen, surprise_for
+
+        surprise = surprise_for(today)
+        return edition_screen(surprise.edition, today) if surprise is not None and surprise.edition else None
+    except Exception:  # an edition never stops the start-up
+        return None
+
+
+def _greet(theme_key: str, shown_status: Dict[str, Any] | None, edition: str | None = None) -> None:
+    """Today's edition's greeting, or the military welcome when the screen showed every system ready (10.22.0)."""
     try:
         from voice.boot_greeting import play_greeting
 
-        play_greeting(theme_key, shown_status)
+        play_greeting(theme_key, shown_status, edition=edition)
     except Exception:  # a sound never stops the start-up
         return
 

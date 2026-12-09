@@ -36,18 +36,23 @@ THEME_VALIDATION_TESTS = [
 ]
 
 
-# 10.22.0: on these days (month, day) a random start-up always shows this theme instead of drawing one.
-SURPRISE_THEME_DATES = {(1, 1): "janus"}  # New Year: Janus, the god of beginnings, faces both years
+def resolve_startup_theme(
+    startup_theme: str | None,
+    *,
+    seed: int | None = None,
+    today: date | None = None,
+    surprise_dates: dict | None = None,
+) -> str:
+    """A RANDOM start-up draws a theme, except on a surprise date, which picks its own (10.22.0); its edition is
+    shown by the start-up screen (ui/boot/editions.py, 10.23.0)."""
+    from ui.boot.editions import surprise_for
 
-
-def resolve_startup_theme(startup_theme: str | None, *, seed: int | None = None, today: date | None = None) -> str:
     configured = str(startup_theme or "RANDOM").strip()
     available = [theme.key for theme in get_gui_theme_options()]
     if configured.upper() == "RANDOM":
-        today = today or date.today()
-        surprise = SURPRISE_THEME_DATES.get((today.month, today.day))
-        if surprise in available:
-            return surprise
+        surprise = surprise_for(today or date.today(), surprise_dates)
+        if surprise is not None and surprise.theme in available:
+            return surprise.theme
         return pick_random_gui_theme(random.Random(seed))
     resolved = resolve_theme_key(configured)
     if resolved not in available:
