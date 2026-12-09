@@ -12,7 +12,11 @@ The full text, with reasons, is `50 Agents/Consensus Maxims.md` in the local vau
 1. Every change is its own version: bump `config/version.py` (version and
    last-patch date), `pyproject.toml` and `tools/packaging/windows_version_info.txt`,
    add a `CHANGELOG.md` entry, commit on `main`, tag `vX.Y.Z`, push commit and tag,
-   confirm CI, rebuild `dist/CONSENSUS.exe`.
+   confirm CI, rebuild `dist/CONSENSUS.exe` when a changed file is packed into it
+   (owner, 2026-12-09): a module the last build lists in
+   `.local/build/CONSENSUS/PYZ-00.toc`, a new module a packed one imports, a data
+   entry of `CONSENSUS.spec`, the spec, `build_exe.py` or `consensus_launcher.py`.
+   The version files and `CHANGELOG.md` alone do not count. When in doubt, rebuild.
 2. Everything is written in the vault so anyone can pick it up: decision log
    entry, task record and the project note's current state, after each release.
 3. No personal data or secrets in the repository; scan the staged diff.

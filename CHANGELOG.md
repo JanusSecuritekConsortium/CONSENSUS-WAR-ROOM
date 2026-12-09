@@ -1,5 +1,17 @@
 # Changelog
 
+## 10.20.6 - The program is rebuilt only when a change is part of it (2026-12-09)
+
+The owner asked why CONSENSUS.exe was rebuilt for a fix to AURELIUS's Msty Go scripts, which the program does not
+contain, and chose to skip those rebuilds ("Yes, skip those").
+
+### Changed
+- **Release rule: rebuild `dist/CONSENSUS.exe` only when a changed file is packed into it**: a module the last
+  build lists, a new module a packed one imports, a data entry of `CONSENSUS.spec`, the spec, `build_exe.py` or
+  `consensus_launcher.py`. The version files and the changelog alone do not count. Every change is still versioned,
+  tagged, pushed and recorded (`AGENT_COLLABORATION.md`). This release is the first without a rebuild, so the
+  program still shows 10.20.5.
+
 ## 10.20.5 - AURELIUS fetches Msty Go's new key by itself again (2026-12-09)
 
 After each Msty Go restart the owner had to open Msty Go > Settings > Tools and copy the Built-in Server key into
