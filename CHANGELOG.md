@@ -1,5 +1,37 @@
 # Changelog
 
+## 10.21.0 - The boot screen tells the truth about the PC and about Msty (2026-12-09)
+
+The owner asked for four boot screen fixes ("fix all four"). The look of each theme is unchanged; only words that
+were wrong now say what is true.
+
+### Fixed
+- **Windows 11 is called Windows 11.** Windows 11 still reports itself as release 10, so every theme said
+  "Windows 10". The build number (22000 or later) now tells them apart (`tools/eva_boot_dummy.os_label`).
+- **The whole processor model shows.** The narrower themes (EVA, Arasaka, Janus) cut the name off before the model
+  number. Trade marks, the generation words, "CPU", "Processor" and the clock speed are now dropped, so a name like
+  "11th Gen Intel(R) Core(TM) i7-11700K" reads "Intel Core i7-11700K" everywhere (`short_cpu_name`).
+- **The drive shown is the one CONSENSUS runs from** (G:, where the models live), led by its letter, instead of
+  the Windows drive (`core.paths.PORTABLE_DRIVE`, `drive_text`).
+
+### Added
+- **The boot screen shows Msty's real status.** It used to say "PROVIDER STATUS UNRESOLVED" at every start and
+  "OK" for every monolith even with Msty off. `tools/boot.BootProviderCheck` now looks Msty up in the background
+  from the moment the configuration is loaded, while the identity check and the boot screen run. The screen is
+  typed up to the first line that depends on the answer, waits there at most 4 seconds
+  (`BOOT_PROVIDER_WAIT_SECONDS`), then shows "[OK]", "DEGRADED" or "OFFLINE" on the provider line, and OFFLINE,
+  MISSING or STAND-IN (a missing model replaced by another) in place of a monolith's all-clear word in every theme
+  that lists the monoliths, in the warning colour where the theme colours words. Words keep their columns and
+  frames. With no answer in time the screen goes on as before; the War Room checks again once it is open.
+- When nothing listens at any provider address on the PC, the check says offline at once instead of waiting out
+  the full check's retries. It asks Msty by number (127.0.0.1): Windows tries "localhost" over IPv6 first and
+  loses about 2 seconds a request before the llama.cpp server, which listens on IPv4, answers. This applies to the
+  boot check only; the saved settings are not changed.
+
+### Tests
+- `tests/test_boot_screen_10_21_0.py` (28 tests); `tests/test_boot_logo_text_spacing.py` expects the new
+  `provider_check` argument.
+
 ## 10.20.6 - The program is rebuilt only when a change is part of it (2026-12-09)
 
 The owner asked why CONSENSUS.exe was rebuilt for a fix to AURELIUS's Msty Go scripts, which the program does not

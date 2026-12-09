@@ -9,7 +9,7 @@ import time
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
-from typing import Any, Dict, Iterable, List
+from typing import Any, Callable, Dict, Iterable, List
 
 from config.version import SYSTEM_AUTHOR, SYSTEM_LAST_PATCH_DATE, SYSTEM_ORGANIZATION, SYSTEM_VERSION
 from core.paths import RESOURCE_ROOT
@@ -967,7 +967,9 @@ def render_bios_boot_console(
     speed: str = "random",
     seed: int | None = None,
     provider_status: Dict[str, Any] | None = None,
+    provider_check: Callable[[float], Dict[str, Any] | None] | None = None,
 ) -> None:
+    """provider_check: Msty's status looked up while the screen is drawn (10.21.0; see render_theme_dummy)."""
     from tools.eva_boot_dummy import render_theme_dummy
 
     theme_key = resolve_theme_key(theme_id)
@@ -985,6 +987,7 @@ def render_bios_boot_console(
         reduced_motion=False,
         interactive=True,
         provider_status=provider_status,
+        provider_check=provider_check,
     )
     await_user_interaction()
 

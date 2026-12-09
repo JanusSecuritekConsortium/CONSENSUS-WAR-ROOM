@@ -11,7 +11,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Callable, Iterable, Sequence
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -49,6 +49,8 @@ SPEEDS = {
 }
 TARGET_BOOT_SECONDS = {"fast": 7.0, "normal": 13.0, "slow": 21.0}
 MIN_RENDER_SLEEP = 0.016
+# The longest the boot screen pauses for Msty's status before going on without it (10.21.0).
+BOOT_PROVIDER_WAIT_SECONDS = 4.0
 
 BASE_CONFIGURATION_ROWS: Sequence[tuple[str, str, str, str]] = (
     ("0D0E0", "SYS", "5296", "kernel"),
@@ -133,6 +135,8 @@ class ExtendedBootTelemetry(BootHardwareSnapshot):
     os_version: str = "OPERATING SYSTEM QUERY UNAVAILABLE"
     system_drive_total_gib: float = 0.0
     system_drive_free_gib: float = 0.0
+    # The letter of the drive CONSENSUS runs from, such as "G:"; empty where drives have no letters (10.21.0).
+    system_drive_label: str = ""
 
 
 @dataclass
@@ -151,6 +155,31 @@ def _clean_hardware_label(value: object, fallback: str, limit: int = 58) -> str:
     return text[:limit] if text else fallback
 
 
+def short_cpu_name(value: object) -> str:
+    """The processor's name without the trade marks and filler that pushed the model number off the narrower
+    boot screens: "11th Gen Intel(R) Core(TM) i7-11700K" becomes "Intel Core i7-11700K" (10.21.0)."""
+    text = re.sub(r"\((?:R|TM|C)\)|®|™", "", str(value or ""), flags=re.IGNORECASE)
+    text = re.sub(r"^\s*\d+(?:st|nd|rd|th)\s+Gen\s+", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s+@\s*[\d.]+\s*[GM]Hz\b", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\b(?:CPU|Processor)\b", "", text, flags=re.IGNORECASE)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def os_label() -> str:
+    """The operating system's name. Windows 11 still reports itself as release 10, so its build number
+    (22000 or later) tells the two apart (10.21.0)."""
+    system, release = platform.system(), platform.release()
+    if system == "Windows" and release == "10":
+        getwindowsversion = getattr(sys, "getwindowsversion", None)
+        try:
+            build = int(getwindowsversion().build) if getwindowsversion else 0
+        except (AttributeError, OSError, TypeError, ValueError):
+            build = 0
+        if build >= 22000:
+            release = "11"
+    return f"{system} {release} ({platform.machine()})"
+
+
 @functools.lru_cache(maxsize=1)
 def _cpu_model() -> str:
     if os.name == "nt":
@@ -162,11 +191,11 @@ def _cpu_model() -> str:
                 r"HARDWARE\DESCRIPTION\System\CentralProcessor\0",
             ) as key:
                 value, _ = winreg.QueryValueEx(key, "ProcessorNameString")
-                return _clean_hardware_label(value, "WINDOWS PROCESSOR")
+                return _clean_hardware_label(short_cpu_name(value), "WINDOWS PROCESSOR")
         except (OSError, ImportError):
             pass
     return _clean_hardware_label(
-        platform.processor() or platform.machine(),
+        short_cpu_name(platform.processor() or platform.machine()),
         "PROCESSOR QUERY UNAVAILABLE",
     )
 
@@ -203,9 +232,25 @@ def _available_memory_mb(total_memory_mb: int) -> int:
         return total_memory_mb
 
 
+def drive_text(snapshot: object, free_only: bool = False, totals: bool = False) -> str:
+    """The free space of the drive CONSENSUS runs from, led by its letter when it has one (10.21.0)."""
+    free = getattr(snapshot, "system_drive_free_gib", 0.0)
+    total = getattr(snapshot, "system_drive_total_gib", 0.0)
+    label = getattr(snapshot, "system_drive_label", "")
+    prefix = f"{label} " if label else ""
+    if free_only:
+        return f"{prefix}{free:.1f} GiB FREE"
+    if totals:
+        return f"{prefix}{free:.1f} GiB FREE / {total:.1f} GiB TOTAL"
+    return f"{prefix}{free:.1f}/{total:.1f} GiB FREE"
+
+
 def capture_extended_boot_telemetry() -> ExtendedBootTelemetry:
     base = capture_boot_hardware_snapshot()
-    system_root = Path(os.environ.get("SystemDrive", Path.home().anchor or "C:"))
+    # The drive CONSENSUS runs from (G:, where the models live), not the Windows drive (10.21.0).
+    from core.paths import PORTABLE_DRIVE
+
+    system_root = Path(PORTABLE_DRIVE)
     if not str(system_root).endswith(("\\", "/")):
         system_root = Path(f"{system_root}\\")
     try:
@@ -215,7 +260,6 @@ def capture_extended_boot_telemetry() -> ExtendedBootTelemetry:
     except OSError:
         total_gib = 0.0
         free_gib = 0.0
-    os_label = f"{platform.system()} {platform.release()} ({platform.machine()})"
     return ExtendedBootTelemetry(
         total_memory_mb=base.total_memory_mb,
         physical_cores=base.physical_cores,
@@ -225,9 +269,10 @@ def capture_extended_boot_telemetry() -> ExtendedBootTelemetry:
         available_memory_mb=_available_memory_mb(base.total_memory_mb),
         cpu_model=_cpu_model(),
         gpu_model=_gpu_model(),
-        os_version=_clean_hardware_label(os_label, "OPERATING SYSTEM QUERY UNAVAILABLE"),
+        os_version=_clean_hardware_label(os_label(), "OPERATING SYSTEM QUERY UNAVAILABLE"),
         system_drive_total_gib=total_gib,
         system_drive_free_gib=free_gib,
+        system_drive_label=system_root.drive,
     )
 
 
@@ -295,7 +340,7 @@ def _diagnostic_rows(
             (
                 "SYSTEM DRIVE",
                 "DETECT",
-                f"{active_snapshot.system_drive_free_gib:.1f}/{active_snapshot.system_drive_total_gib:.1f} GiB FREE",
+                drive_text(active_snapshot),
                 "OK",
             ),
         ]
@@ -374,6 +419,79 @@ def _themed_provider_lines(
     if theme_key == "helldivers":
         return [f'VERIFY "{_theme_runtime_label(theme_key).upper()}": {runtime}']
     return [runtime]
+
+
+# A monolith whose model Msty cannot give shows that on the boot screen in place of its usual all-clear word
+# (10.21.0). Janus's counterpart column mirrors the monolith on its line.
+MONOLITH_STATE_WORDS = {"offline": "OFFLINE", "missing": "MISSING", "remapped": "STAND-IN"}
+MONOLITH_BOOT_NAMES = {
+    "RATIONALIS": ("RATIONALIS", "COUNTERLOGIC"),
+    "AETERNUM": ("AETERNUM", "COUNTERFUTURE"),
+    "BELLATOR": ("BELLATOR", "COUNTERFORCE"),
+    "ARBITER": ("ARBITER", "MIRROR SEAL"),
+}
+ALL_CLEAR_WORDS = re.compile(
+    r"(?<![A-Z])(YIELD VERIFIED|AUTHORIZED|COMPLIANT|ACCEPTED|BLESSED|AFFIRM|ONLINE|LOCKED|ARMED|OK)(?![A-Z])"
+)
+OFFLINE_PROBE_STATUS = {"status": "offline", "model_status": {name: "offline" for name in MONOLITH_BOOT_NAMES}}
+
+
+def monolith_states(provider_status: object) -> dict[str, str]:
+    """The word for each monolith whose model is not ready; nothing while Msty's status is still unknown."""
+    if not isinstance(provider_status, dict):
+        return {}
+    payload = provider_status.get("provider", provider_status)
+    if not isinstance(payload, dict) or str(payload.get("status") or "unknown").lower() == "unknown":
+        return {}
+    states = payload.get("model_status") or {}
+    if not isinstance(states, dict):
+        return {}
+    words: dict[str, str] = {}
+    for agent_id, state in states.items():
+        word = MONOLITH_STATE_WORDS.get(str(state).lower())
+        if word and str(agent_id).upper() in MONOLITH_BOOT_NAMES:
+            words[str(agent_id).upper()] = word
+    return words
+
+
+def _swap_word(line: str, start: int, end: int, word: str) -> str:
+    """Put word where line[start:end] was, keeping the columns and frames around it where the spaces allow."""
+    change = len(word) - (end - start)
+    rest = line[end:]
+    at_line_end = not rest.strip()
+    right_aligned = at_line_end and line[max(0, start - 2):start] == "  "
+    if change <= 0:
+        if right_aligned:
+            return line[:start] + " " * -change + word + rest
+        return line[:start] + word + " " * -change + rest
+    room_after = len(rest) - len(rest.lstrip(" "))
+    if room_after >= change:
+        return line[:start] + word + rest[change:]
+    room_before = len(line[:start]) - len(line[:start].rstrip(" "))
+    if right_aligned and room_before > change:
+        return line[: start - change] + word + rest
+    return line[:start] + word + rest
+
+
+def mark_monolith_states(lines: Sequence[str], provider_status: object) -> list[str]:
+    """The boot lines with each unready monolith's all-clear word replaced by OFFLINE, MISSING or STAND-IN."""
+    words = monolith_states(provider_status)
+    if not words:
+        return list(lines)
+    marked: list[str] = []
+    for line in lines:
+        for agent_id, word in words.items():
+            for name in MONOLITH_BOOT_NAMES[agent_id]:
+                for found in list(re.finditer(rf"(?<![A-Za-z_]){re.escape(name)}(?![A-Za-z_])", line)):
+                    bar = re.search(r"[|║]", line[found.end():])
+                    stop = found.end() + bar.start() if bar else len(line)
+                    clear = None
+                    for clear in ALL_CLEAR_WORDS.finditer(line, found.end(), stop):
+                        pass
+                    if clear is not None:
+                        line = _swap_word(line, clear.start(), clear.end(), word)
+        marked.append(line)
+    return marked
 
 
 def _compact_notice(theme_key: str, width: int, unicode: bool) -> list[str]:
@@ -488,7 +606,7 @@ def _build_military_post_dummy_lines(
             f"MEMORY CHECK: {snapshot.total_memory_mb:,} MB  OK",
             f"DISPLAY ADAPTER: {snapshot.gpu_model}",
             f"OPERATING SYSTEM: {snapshot.os_version}",
-            f"SYSTEM DRIVE: {snapshot.system_drive_free_gib:.1f} GiB FREE / {snapshot.system_drive_total_gib:.1f} GiB TOTAL",
+            f"SYSTEM DRIVE: {drive_text(snapshot, totals=True)}",
             "",
             "USB DEVICES TOTAL: 1 KEYBOARD, 1 POINTER, 2 SECURE HUBS",
             "DETECTED ATA/NVME DEVICES...",
@@ -572,7 +690,7 @@ def _build_arasaka_configuration_dummy_lines(
             ),
             _boxed_pair(
                 f"AVAILABLE RAM  : {snapshot.available_memory_mb:,} MB",
-                f"System Drive   : {snapshot.system_drive_free_gib:.1f}/{snapshot.system_drive_total_gib:.1f} GiB FREE",
+                f"System Drive   : {drive_text(snapshot)}",
                 width,
             ),
             _boxed_pair(f"CPU Identity   : {snapshot.cpu_model}", f"Display Adapter: {snapshot.gpu_model}", width),
@@ -625,7 +743,7 @@ def _build_helldivers_basic_dummy_lines(
             f"{snapshot.physical_cores} PHYSICAL FREEDOM CORES / {snapshot.logical_threads} LOGICAL LIBERTY THREADS",
             f"PROCESSOR: {snapshot.cpu_model}",
             f"DISPLAY: {snapshot.gpu_model}",
-            f"SYSTEM DISK: {snapshot.system_drive_free_gib:.1f}/{snapshot.system_drive_total_gib:.1f} GiB FREE",
+            f"SYSTEM DISK: {drive_text(snapshot)}",
             f"RUNTIME: {snapshot.os_version}",
             f"MINISTRY BUILD: v{SYSTEM_VERSION}   PATCH {patch}",
             AUTHOR_LINE,
@@ -704,7 +822,7 @@ def _build_janus_mirror_dummy_lines(
             ),
             _dual_column(
                 f"AVAILABLE RAM  : {snapshot.available_memory_mb:,} MB",
-                f"SYSTEM DRIVE   : {snapshot.system_drive_free_gib:.1f} GiB FREE",
+                f"SYSTEM DRIVE   : {drive_text(snapshot, free_only=True)}",
                 width,
             ),
             _dual_column(f"CPU IDENTITY  : {snapshot.cpu_model}", f"GPU IDENTITY  : {snapshot.gpu_model}", width),
@@ -794,7 +912,7 @@ def _build_wh40k_ritual_dummy_lines(
             _ritual_frame(f"PROCESSOR RELIC ......... {snapshot.cpu_model}", width, unicode),
             _ritual_frame(f"DISPLAY RELIC ........... {snapshot.gpu_model}", width, unicode),
             _ritual_frame(
-                f"SYSTEM VAULT ............ {snapshot.system_drive_free_gib:.1f}/{snapshot.system_drive_total_gib:.1f} GiB FREE",
+                f"SYSTEM VAULT ............ {drive_text(snapshot)}",
                 width,
                 unicode,
             ),
@@ -856,6 +974,7 @@ def build_theme_dummy_lines(
             *_themed_provider_lines(theme_key, provider_status, active_width, unicode),
             "",
         ]
+        lines = mark_monolith_states(lines, provider_status)
     compact = layout == "compact" or (layout == "auto" and active_width < COMPACT_WIDTH)
     if compact:
         lines = _compact_preview_lines(theme_key, lines, active_width, unicode)
@@ -948,7 +1067,7 @@ def _extended_diagnostics_lines(
         f"CPU TOPOLOGY    : {telemetry.physical_cores} PHYSICAL / {telemetry.logical_threads} LOGICAL",
         f"MEMORY          : {telemetry.available_memory_mb:,} MB AVAILABLE / {telemetry.total_memory_mb:,} MB TOTAL",
         f"DISPLAY ADAPTER : {telemetry.gpu_model}",
-        f"SYSTEM DRIVE    : {telemetry.system_drive_free_gib:.1f} GiB FREE / {telemetry.system_drive_total_gib:.1f} GiB TOTAL",
+        f"SYSTEM DRIVE    : {drive_text(telemetry, totals=True)}",
         f"OS RUNTIME      : {telemetry.os_version}",
         "PRIVACY         : USER, NETWORK AND SERIAL IDENTIFIERS SUPPRESSED",
     ]
@@ -1006,6 +1125,10 @@ def _styled_segments(line: str, palette: EvaPalette) -> list[tuple[str, str]]:
         return [(palette.cyan, line)]
     if stripped.startswith(("Copyright", "MAGI Consensus Array", "DATE", "SERIAL:", "Chief Architect:", "Janus ", "LAST PATCH:")):
         return [(palette.white, line)]
+    for problem in MONOLITH_STATE_WORDS.values():  # an unready monolith stands out (10.21.0)
+        if stripped.endswith(problem):
+            split_at = line.rfind(problem)
+            return [(palette.red, line[:split_at]), (palette.warning, line[split_at:])]
     for status in (
         "AUTHORIZED",
         "SANCTIFIED",
@@ -1304,22 +1427,32 @@ def render_theme_dummy(
     reduced_motion: bool = False,
     interactive: bool = True,
     provider_status: dict[str, object] | None = None,
+    provider_check: Callable[[float], dict[str, object] | None] | None = None,
 ) -> None:
+    """provider_check, when given, answers Msty's status within the seconds it is passed, or None while it is
+    still looking. The screen starts with provider_status and takes the answer just before the first line that
+    depends on it, waiting up to BOOT_PROVIDER_WAIT_SECONDS there (10.21.0)."""
     _configure_stdout()
     theme_key = resolve_theme_key(theme_id)
     active_width = _terminal_width(width)
     palette = _palette(color, theme_key)
     unicode = _stdout_supports("■□")
     telemetry = capture_extended_boot_telemetry()
-    static_lines = build_theme_dummy_lines(
-        theme_key,
-        width=active_width,
-        patch_date=patch_date,
-        unicode=unicode,
-        layout=layout,
-        telemetry=telemetry,
-        provider_status=provider_status,
-    )
+    if provider_check is not None and provider_status is None:
+        provider_status = {"status": "unknown"}
+
+    def build(status: dict[str, object] | None) -> list[str]:
+        return build_theme_dummy_lines(
+            theme_key,
+            width=active_width,
+            patch_date=patch_date,
+            unicode=unicode,
+            layout=layout,
+            telemetry=telemetry,
+            provider_status=status,
+        )
+
+    static_lines = build(provider_status)
     logo_prefix = _logo_prefix(theme_key, active_width)
     logo_lines = logo_prefix[:-1]
     loading_label = get_loading_style(theme_key).label
@@ -1336,8 +1469,41 @@ def render_theme_dummy(
         animated_lines,
         compact,
     )
+    # The first line that changes with Msty's answer: the screen is typed up to there before the answer is taken.
+    live_from = loading_index + 1
+    if provider_check is not None:
+        probe = build(OFFLINE_PROBE_STATUS)[body_start:]
+        live_from = next(
+            (index for index, (line, other) in enumerate(zip(body, probe)) if line != other),
+            live_from,
+        )
+        live_from = min(live_from, loading_index + 1)
+
+    def take_status(timeout: float, final: bool) -> None:
+        nonlocal static_lines, body, provider_check
+        if provider_check is None:
+            return
+        status = provider_check(timeout)
+        if status is None and not final:
+            return
+        provider_check = None
+        if status is not None:
+            lines = build(status)
+            if len(lines) == len(static_lines):  # only words change with the answer, never the layout
+                static_lines = lines
+                body = static_lines[body_start:]
+
+    def wait_for_status() -> None:
+        deadline = time.monotonic() + BOOT_PROVIDER_WAIT_SECONDS
+        while provider_check is not None and time.monotonic() < deadline:
+            take_status(0.1, final=False)
+            _poll_controls(controls)
+            if controls and (controls.skip or controls.static):
+                break
+        take_status(0.0, final=True)
 
     def finish_immediately() -> None:
+        take_status(0.0, final=True)
         _clear(clear)
         _print_styled_lines(static_lines, palette, active_width)
         if controls and controls.extended:
@@ -1367,13 +1533,24 @@ def render_theme_dummy(
     _clear(clear)
 
     if not _type_styled_lines(
-        body[: loading_index + 1],
+        body[:live_from],
         char_delay,
         line_delay,
         palette,
         active_width,
         controls,
         telemetry.total_memory_mb if theme_key in {"military", "arasaka"} else None,
+    ):
+        finish_immediately()
+        return
+    wait_for_status()
+    if not _type_styled_lines(
+        body[live_from : loading_index + 1],
+        char_delay,
+        line_delay,
+        palette,
+        active_width,
+        controls,
     ):
         finish_immediately()
         return

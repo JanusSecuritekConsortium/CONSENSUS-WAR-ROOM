@@ -59,6 +59,7 @@ def test_arasaka_console_boot_uses_approved_theme_renderer() -> None:
                 "reduced_motion": False,
                 "interactive": True,
                 "provider_status": {"status": "ready"},
+                "provider_check": None,  # 10.21.0: Msty's status looked up while the screen is drawn
             },
         )
     ]

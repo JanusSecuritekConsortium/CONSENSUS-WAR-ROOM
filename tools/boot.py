@@ -46,6 +46,97 @@ def resolve_startup_theme(startup_theme: str | None, *, seed: int | None = None)
     return resolved
 
 
+# How long each address of a provider on this PC gets to answer before the boot check counts it as closed.
+BOOT_PROBE_TIMEOUT_SECONDS = 0.3
+LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def numeric_local_url(url: str | None) -> str:
+    """The address with "localhost" written as 127.0.0.1; any other address as it is."""
+    import re
+
+    return re.sub(r"^(\w+://)localhost(?=[:/]|$)", r"\g<1>127.0.0.1", str(url or ""), flags=re.IGNORECASE)
+
+
+def local_port_open(base_url: str, timeout: float = BOOT_PROBE_TIMEOUT_SECONDS) -> bool | None:
+    """Whether something listens at a provider address on this PC; None for an address elsewhere."""
+    import socket
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(base_url)
+        host = (parts.hostname or "").lower()
+        port = parts.port or (443 if parts.scheme == "https" else 80)
+    except ValueError:
+        return None
+    if host not in LOCAL_HOSTS:
+        return None
+    for address in (("127.0.0.1", "::1") if host == "localhost" else (host,)):
+        try:
+            with socket.create_connection((address, port), timeout=timeout):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+class BootProviderCheck:
+    """Msty's status, looked up in the background while the identity check and the boot screen run, so the boot
+    screen shows it instead of "unresolved" (10.21.0). When nothing answers at any provider address on this PC,
+    it says offline at once instead of waiting out the full check's retries."""
+
+    def __init__(self, config: RuntimeConfig, nodes: dict[str, Any]) -> None:
+        import threading
+
+        self._result: dict[str, Any] | None = None
+        self._done = threading.Event()
+        threading.Thread(target=self._run, args=(config, nodes), name="boot-provider-check", daemon=True).start()
+
+    def _run(self, config: RuntimeConfig, nodes: dict[str, Any]) -> None:
+        try:
+            self._result = self.check(config, nodes)
+        except Exception:
+            self._result = None
+        finally:
+            self._done.set()
+
+    @staticmethod
+    def check(config: RuntimeConfig, nodes: dict[str, Any]) -> dict[str, Any]:
+        import dataclasses
+
+        from integrations.msty import api
+
+        if config.backend != "mock":
+            # Windows tries "localhost" over IPv6 first and loses about 2 seconds a request before Msty's
+            # llama.cpp server, which listens on IPv4, answers. The boot check asks by number instead.
+            config = dataclasses.replace(
+                config,
+                msty_base_url=numeric_local_url(config.msty_base_url),
+                msty_llama_cpp_base_url=numeric_local_url(config.msty_llama_cpp_base_url or api.MSTY_LLAMA_CPP_SERVICE),
+                ollama_base_url=numeric_local_url(config.ollama_base_url),
+            )
+            urls = list(dict.fromkeys(
+                str(candidate["base_url"])
+                for candidate in api.resolve_provider(config).get("candidate_priority", [])
+                if candidate.get("base_url")
+            ))
+            if urls and all(local_port_open(url) is False for url in urls):
+                return {
+                    "status": "offline",
+                    "active_backend": config.backend,
+                    "model_status": {agent_id: "offline" for agent_id in api.required_model_map(nodes, config)},
+                    "mock_fallback_enabled": config.mock_fallback_enabled,
+                }
+        from integrations.msty.runtime import MstyRuntime
+
+        return MstyRuntime(config).health_check()
+
+    def wait(self, timeout: float) -> dict[str, Any] | None:
+        """The status, waiting up to timeout seconds for it; None while the check is still running."""
+        self._done.wait(max(0.0, timeout))
+        return self._result if self._done.is_set() else None
+
+
 def run_boot(
     *,
     safe: bool = False,
@@ -55,6 +146,7 @@ def run_boot(
     render_bios: Callable[..., Any] | None = None,
     hide_console: Callable[[], Any] | None = None,
     unlock: Callable[[], Any] | None = None,
+    start_provider_check: Callable[..., Any] | None = None,
 ) -> int:
     dependencies = build_dependency_report()
     print_human_report(dependencies)
@@ -85,6 +177,15 @@ def run_boot(
         print_health_report(report, verbose=True)
         return 0 if report["status"] != "fail" else 1
 
+    # Msty's status is looked up from now on, while the identity check and the boot screen run, so the boot
+    # screen can show it (10.21.0). Stand-in boot screens (the tests) get no check unless they bring one.
+    provider_check = None
+    if not config_error:
+        if start_provider_check is None and render_bios is None:
+            start_provider_check = BootProviderCheck
+        if start_provider_check is not None:
+            provider_check = start_provider_check(config, nodes).wait
+
     # Identity check, before anything of the War Room is shown. With no operator
     # profiles the lock is off and this passes straight through.
     if unlock is None:
@@ -93,13 +194,14 @@ def run_boot(
     if not allowed:
         return 1
 
-    # Preserve the themed animation on ordinary executable launches. Provider
-    # readiness is still resolved by DIRECTORATE after the desktop mounts.
+    # Preserve the themed animation on ordinary executable launches. The boot screen shows Msty's status when
+    # the check above answers in time; the War Room checks again after the desktop mounts.
     # Configuration failures go straight to the recovery interface.
     if not config_error:
         renderer = render_bios or render_bios_boot_console
         renderer(theme_id=theme_key, speed="random", seed=seed,
-                 provider_status={"status": "unknown", "active_backend": config.backend})
+                 provider_status={"status": "unknown", "active_backend": config.backend},
+                 provider_check=provider_check)
         # Enter was pressed: the boot window goes away now, not once the War Room has finished mounting.
         # It is only hidden when CONSENSUS opened it, never a terminal the owner started it from.
         if hide_console is None:
