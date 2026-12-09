@@ -47,6 +47,14 @@ def test_arasaka_console_boot_uses_approved_theme_renderer() -> None:
         approved_boot.render_theme_dummy = original_render
         bios_boot.await_user_interaction = original_await
 
+    import os
+    import random
+
+    from tools.eva_boot_dummy import VoteRecord
+
+    # 10.22.0: real vote figures (from this test run's own history), the key line on Windows, a rare line.
+    record = rendered[0][1].pop("record")
+    assert record is None or isinstance(record, VoteRecord)
     assert rendered == [
         (
             "arasaka",
@@ -60,6 +68,8 @@ def test_arasaka_console_boot_uses_approved_theme_renderer() -> None:
                 "interactive": True,
                 "provider_status": {"status": "ready"},
                 "provider_check": None,  # 10.21.0: Msty's status looked up while the screen is drawn
+                "hints": os.name == "nt",
+                "rare": random.Random(1).randrange(500) == 0,
             },
         )
     ]

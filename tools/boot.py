@@ -4,6 +4,7 @@ import argparse
 import random
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 from typing import Any, Callable
 
@@ -35,10 +36,18 @@ THEME_VALIDATION_TESTS = [
 ]
 
 
-def resolve_startup_theme(startup_theme: str | None, *, seed: int | None = None) -> str:
+# 10.22.0: on these days (month, day) a random start-up always shows this theme instead of drawing one.
+SURPRISE_THEME_DATES = {(1, 1): "janus"}  # New Year: Janus, the god of beginnings, faces both years
+
+
+def resolve_startup_theme(startup_theme: str | None, *, seed: int | None = None, today: date | None = None) -> str:
     configured = str(startup_theme or "RANDOM").strip()
     available = [theme.key for theme in get_gui_theme_options()]
     if configured.upper() == "RANDOM":
+        today = today or date.today()
+        surprise = SURPRISE_THEME_DATES.get((today.month, today.day))
+        if surprise in available:
+            return surprise
         return pick_random_gui_theme(random.Random(seed))
     resolved = resolve_theme_key(configured)
     if resolved not in available:
@@ -129,7 +138,60 @@ class BootProviderCheck:
                 }
         from integrations.msty.runtime import MstyRuntime
 
-        return MstyRuntime(config).health_check()
+        health = MstyRuntime(config).health_check()
+        if config.backend != "mock":
+            memory = BootProviderCheck.memory_need(health, config.msty_base_url)
+            if memory:
+                health["boot_memory"] = memory
+        return health
+
+    @staticmethod
+    def memory_need(health: dict[str, Any], local_ai_url: str | None = None) -> dict[str, Any] | None:
+        """What the biggest voter's model needs, by the vote's own rule (runtime._make_room_for: the model file
+        plus MEMORY_HEADROOM_BYTES), and what the models Msty holds now would give back, in MB (10.22.0). The
+        boot screen weighs it against the PC's free memory and warns before a vote that could not load.
+
+        The vote unloads the voters' server's other models and, when memory is short, Msty Local AI's (AURELIUS's
+        assistant), so both count as memory it gets back."""
+        from integrations.msty import api
+
+        provider = health.get("provider", health) if isinstance(health, dict) else {}
+        base_url = provider.get("base_url") if isinstance(provider, dict) else None
+        models = (provider.get("resolved_required_models") or {}) if isinstance(provider, dict) else {}
+        if not base_url or not isinstance(models, dict):
+            return None
+        try:
+            sizes = api.model_file_sizes(str(base_url))
+            need = [(sizes[model], agent) for agent, model in models.items() if model in sizes]
+            if not need:
+                return None
+            size, agent = max(need)
+            resident = sum(sizes.get(model, 0) for model in api.loaded_models(str(base_url)))
+        except Exception:
+            return None
+        resident += BootProviderCheck._local_ai_resident(local_ai_url, str(base_url))
+        return {
+            "agent": str(agent),
+            "needed_mb": (size + api.MEMORY_HEADROOM_BYTES) // 2**20,
+            "resident_mb": resident // 2**20,
+        }
+
+    @staticmethod
+    def _local_ai_resident(local_ai_url: str | None, voters_url: str) -> int:
+        """Bytes of the models Msty Local AI holds, when it is a different server from the voters' one."""
+        from urllib.parse import urlparse
+
+        from core.llm import backends
+
+        try:
+            if not local_ai_url or urlparse(local_ai_url).port == urlparse(voters_url).port:
+                return 0
+            response = backends.requests.get(f"{local_ai_url.rstrip('/')}/api/ps", timeout=2)
+            response.raise_for_status()
+            return sum(int(model.get("size") or 0) for model in response.json().get("models", [])
+                       if isinstance(model, dict))
+        except Exception:
+            return 0
 
     def wait(self, timeout: float) -> dict[str, Any] | None:
         """The status, waiting up to timeout seconds for it; None while the check is still running."""

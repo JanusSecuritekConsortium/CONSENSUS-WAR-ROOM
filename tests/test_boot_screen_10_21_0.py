@@ -119,10 +119,13 @@ def test_one_missing_model_marks_only_its_monolith() -> None:
     assert "NVME PORT1: ARBITER AUDIT ARCHIVE" in lines  # a name without an all-clear word is left alone
 
 
-def test_helldivers_only_changes_its_provider_line() -> None:
+def test_helldivers_only_changes_its_squad_and_provider_lines() -> None:
     changed = [new for old, new in zip(lines_for("helldivers", {"status": "unknown"}), lines_for("helldivers", OFFLINE))
                if old != new]
-    assert changed == ['VERIFY "DEMOCRACY RUNTIME": [ERROR] MSTY PROVIDER OFFLINE']
+    # 10.22.0 added the squad list, whose monoliths are marked like the other themes'.
+    assert [line.split()[0] for line in changed[:4]] == ["RATIONALIS", "AETERNUM", "BELLATOR", "ARBITER"]
+    assert all(line.endswith(" OFFLINE") for line in changed[:4])
+    assert changed[4:] == ['VERIFY "DEMOCRACY RUNTIME": [ERROR] MSTY PROVIDER OFFLINE']
 
 
 def test_swapped_words_keep_columns() -> None:

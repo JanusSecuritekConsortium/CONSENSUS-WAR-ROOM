@@ -1,5 +1,38 @@
 # Changelog
 
+## 10.22.0 - The boot screen shows real figures, warns about memory and greets the Commander (2026-12-09)
+
+The owner asked for the improvements suggested after 10.21.0 ("proceed with all the implementations except the theme
+odds") and for a spoken greeting on the military theme.
+
+### Added
+- **A key line.** Under the logo the start-up screen names its keys: Esc or Space skips, F2 or DEL opens the extended
+  diagnostics, F12 shows everything at once. DEL now works, as the military screen's "PRESS DEL TO ENTER EXCOMM
+  SETUP" always promised. Shown only in a Windows console, where the keys are read.
+- **Graphics memory.** Every theme shows free and total graphics card memory (nvidia-smi), and so do the extended
+  diagnostics. Without nvidia-smi the line is left out.
+- **A low-memory warning.** The boot check works out what the biggest voter's model needs by the vote's own rule (the
+  model file plus 3 GB) and what the vote would get back by unloading the models Msty holds, Msty Local AI's
+  (AURELIUS's assistant) included. When even that would not fit beside free RAM and graphics memory, the screen says
+  "[WARN] LOW MEMORY: ... CLOSE PROGRAMS BEFORE A VOTE" next to Msty's status.
+- **Real figures instead of invented ones.** The summary line no longer claims "COMMAND INTEGRITY: 99.91%". It shows
+  a word that follows Msty's status (military THREATCON GREEN, AMBER when a model is missing, RED when Msty is offline;
+  each theme has its own words), the real votes of the last 30 days and the last verdict with its date, from the War
+  Room's own decision history. Narrow screens get a shorter form.
+- **The Helldivers squad.** The Helldivers screen lists the four monoliths under their Super Earth names, marked
+  MISSING or OFFLINE like the other themes' monolith lines.
+- **Surprises.** On 1 January a random start-up always opens on the Janus theme (the god of beginnings), and about one
+  start in 500 shows a rare line of the theme's own.
+- **The Commander's greeting.** When the military screen finds Msty ready with every monolith's model, the Drake ship
+  computer (AETERNUM's voice) says "All systems nominal. Welcome back, Commander." as the Enter prompt appears. Never
+  over an OFFLINE or MISSING line, never on the other themes. The sound is made once (about three minutes) with
+  `python -m voice.boot_greeting make` into `.local/boot-voice`, which Git ignores; start-up only plays it, and is
+  silent without it.
+
+### Tests
+- `tests/test_boot_screen_10_22_0.py` (63 tests); the 10.21.0 Helldivers test now expects the squad lines and the
+  boot spacing test the new screen options. 181 boot tests pass on Windows and Linux.
+
 ## 10.21.1 - Msty answers about 2 seconds sooner on every request (2026-12-09)
 
 Found while fixing the boot screen (10.21.0); the owner chose to fix it everywhere ("proceed with all the

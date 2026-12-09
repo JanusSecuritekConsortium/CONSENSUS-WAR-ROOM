@@ -10,6 +10,7 @@ import shutil
 import sys
 import time
 from dataclasses import dataclass
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable, Iterable, Sequence
 
@@ -137,6 +138,19 @@ class ExtendedBootTelemetry(BootHardwareSnapshot):
     system_drive_free_gib: float = 0.0
     # The letter of the drive CONSENSUS runs from, such as "G:"; empty where drives have no letters (10.21.0).
     system_drive_label: str = ""
+    # Free and total graphics card memory in MB from nvidia-smi; 0 when it cannot be read (10.22.0).
+    gpu_memory_free_mb: int = 0
+    gpu_memory_total_mb: int = 0
+
+
+@dataclass(frozen=True)
+class VoteRecord:
+    """Real figures from the decision history for the boot screen's summary line (10.22.0)."""
+
+    recent_votes: int = 0  # real votes (not simulations) in the last RECENT_VOTE_DAYS days
+    last_verdict: str = ""
+    last_day: date | None = None
+    today: date | None = None
 
 
 @dataclass
@@ -232,6 +246,21 @@ def _available_memory_mb(total_memory_mb: int) -> int:
         return total_memory_mb
 
 
+def _gpu_memory_mb() -> tuple[int, int]:
+    """(free, total) graphics card memory in MB from nvidia-smi; (0, 0) when it cannot be read."""
+    import subprocess
+
+    try:
+        completed = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.free,memory.total", "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=3, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        rows = [[int(float(part)) for part in line.split(",")] for line in completed.stdout.splitlines() if line.strip()]
+        return sum(row[0] for row in rows), sum(row[1] for row in rows)
+    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+        return 0, 0
+
+
 def drive_text(snapshot: object, free_only: bool = False, totals: bool = False) -> str:
     """The free space of the drive CONSENSUS runs from, led by its letter when it has one (10.21.0)."""
     free = getattr(snapshot, "system_drive_free_gib", 0.0)
@@ -260,6 +289,7 @@ def capture_extended_boot_telemetry() -> ExtendedBootTelemetry:
     except OSError:
         total_gib = 0.0
         free_gib = 0.0
+    gpu_free, gpu_total = _gpu_memory_mb()
     return ExtendedBootTelemetry(
         total_memory_mb=base.total_memory_mb,
         physical_cores=base.physical_cores,
@@ -273,6 +303,8 @@ def capture_extended_boot_telemetry() -> ExtendedBootTelemetry:
         system_drive_total_gib=total_gib,
         system_drive_free_gib=free_gib,
         system_drive_label=system_root.drive,
+        gpu_memory_free_mb=gpu_free,
+        gpu_memory_total_mb=gpu_total,
     )
 
 
@@ -408,17 +440,22 @@ def _themed_provider_lines(
     provider_status: dict[str, object],
     width: int,
     unicode: bool,
+    snapshot: object = None,
 ) -> list[str]:
     runtime = _provider_runtime_line(theme_key, provider_status)
+    warning = memory_warning(provider_status, snapshot) if snapshot is not None else ""  # 10.22.0
     if theme_key == "arasaka":
-        return [_boxed_rule(width), _boxed_full(runtime, width), _boxed_rule(width)]
+        return [_boxed_rule(width), _boxed_full(runtime, width),
+                *([_boxed_full(warning, width)] if warning else []), _boxed_rule(width)]
     if theme_key == "wh40k":
-        return [_ritual_rule(width, unicode), _ritual_frame(runtime, width, unicode)]
+        return [_ritual_rule(width, unicode), _ritual_frame(runtime, width, unicode),
+                *([_ritual_frame(warning, width, unicode)] if warning else [])]
     if theme_key == "janus":
-        return [_dual_column(runtime, runtime, width)]
+        return [_dual_column(runtime, runtime, width), *([warning] if warning else [])]
     if theme_key == "helldivers":
-        return [f'VERIFY "{_theme_runtime_label(theme_key).upper()}": {runtime}']
-    return [runtime]
+        return [f'VERIFY "{_theme_runtime_label(theme_key).upper()}": {runtime}',
+                *([f'VERIFY "MEMORY": {warning}'] if warning else [])]
+    return [runtime, *([warning] if warning else [])]
 
 
 # A monolith whose model Msty cannot give shows that on the boot screen in place of its usual all-clear word
@@ -492,6 +529,162 @@ def mark_monolith_states(lines: Sequence[str], provider_status: object) -> list[
                         line = _swap_word(line, clear.start(), clear.end(), word)
         marked.append(line)
     return marked
+
+
+# --- 10.22.0: what the boot screen adds on top of each theme's own layout -------------------------------------
+# One line naming the keys that work while the screen is drawn (Windows consoles only, where they are read).
+HINT_LINE = "ESC OR SPACE: SKIP   F2 OR DEL: EXTENDED DIAGNOSTICS   F12: SHOW ALL AT ONCE"
+# About once in RARE_LINE_ODDS starts, the theme slips in one line of its own.
+RARE_LINE_ODDS = 500
+RARE_LINES = {
+    "military": "EXCOMM NOTE: THE COFFEE MACHINE HAS ALSO REACHED CONSENSUS.",
+    "eva": "MAGI NOTE: CASPER PROPOSED A LUNCH BREAK. OVERRULED, 2 TO 1.",
+    "arasaka": "ASSET NOTICE: YOUR LOYALTY HAS BEEN PRE-APPROVED. NO FURTHER ACTION IS REQUIRED.",
+    "wh40k": "LITANY ADDENDUM: THE MACHINE SPIRIT REQUESTS MORE INCENSE.",
+    "helldivers": "MINISTRY NOTICE: DOUBTING THIS BOOT SCREEN IS A TREASONOUS ACT.",
+    "janus": "MIRROR NOTE: THE OTHER FACE SAYS HELLO. IT ALWAYS DOES.",
+}
+RECENT_VOTE_DAYS = 30
+# The summary line's three fields: a word that follows Msty's status (ready, degraded, offline), the real votes of
+# the last RECENT_VOTE_DAYS days and the last verdict with its date. It replaced invented percentages.
+SUMMARY_FIELDS = {
+    "military": ("THREATCON", ("GREEN", "AMBER", "RED"), "VOTES IN 30 DAYS", "LAST VERDICT"),
+    "eva": ("PATTERN ANALYSIS", ("BLUE", "ORANGE", "RED"), "RESOLUTIONS IN 30 DAYS", "LAST RESOLUTION"),
+    "arasaka": ("BLACKWALL", ("SECURED", "BREACHED", "DOWN"), "RULINGS IN 30 DAYS", "LAST RULING"),
+    "wh40k": ("MACHINE SPIRIT", ("PURE", "TROUBLED", "SILENT"), "RITES IN 30 DAYS", "LAST JUDGEMENT"),
+    "helldivers": ("LIBERTY INDEX", ("MAXIMUM", "REDUCED", "SUPPRESSED"), "VOTES IN 30 DAYS", "LAST VERDICT"),
+    "janus": ("MIRROR STATE", ("ALIGNED", "DRIFTING", "DARK"), "DECISIONS IN 30 DAYS", "LAST DECISION"),
+}
+MONTH_NAMES = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+HELLDIVERS_SQUAD_LABELS = {"ARBITER": "MINISTRY OF TRUTH OVERSIGHT"}
+
+
+def capture_vote_record(path: Path | None = None, today: date | None = None) -> VoteRecord:
+    """Real votes of the last RECENT_VOTE_DAYS days and the last verdict, from the decision history."""
+    from core.analytics.decision_metrics import load_decisions
+
+    today = today or date.today()
+    if path is None:
+        from core.paths import HISTORY_PATH
+
+        path = HISTORY_PATH
+    dated: list[tuple[datetime, str]] = []
+    for record in load_decisions(path):
+        if record.get("simulation"):
+            continue
+        try:
+            moment = datetime.fromisoformat(str(record.get("timestamp", "")).replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        dated.append((moment.replace(tzinfo=None), str(record.get("verdict") or "")))
+    if not dated:
+        return VoteRecord(today=today)
+    since = today - timedelta(days=RECENT_VOTE_DAYS)
+    moment, verdict = max(dated, key=lambda item: item[0])
+    return VoteRecord(
+        recent_votes=sum(1 for when, _verdict in dated if when.date() > since),
+        last_verdict=verdict,
+        last_day=moment.date(),
+        today=today,
+    )
+
+
+def _status_word(provider_status: object) -> str:
+    """ready, degraded or offline, from the provider's own word (the runtime's wrapper says "degraded" for an
+    offline provider). A status still unknown keeps the theme's usual word."""
+    payload = provider_status.get("provider", provider_status) if isinstance(provider_status, dict) else {}
+    status = str(payload.get("status") or "unknown").lower() if isinstance(payload, dict) else "unknown"
+    if status == "offline":
+        return "offline"
+    states = payload.get("model_status") if isinstance(payload, dict) else None
+    if isinstance(states, dict) and any(str(state).lower() not in {"ready", "mock"} for state in states.values()):
+        return "degraded"  # a voter's model offline, missing or stood in for
+    return "ready" if status in {"ready", "unknown", "mock"} else "degraded"
+
+
+def summary_text(theme_key: str, provider_status: object, record: VoteRecord, limit: int = 0) -> str:
+    """The summary line; when it is longer than limit, it drops how long ago the last vote was."""
+    label, words, votes_label, last_label = SUMMARY_FIELDS[theme_key]
+    state = {"ready": words[0], "degraded": words[1], "offline": words[2]}[_status_word(provider_status)]
+    ago = ""
+    if record.last_day is None:
+        last = "NONE YET"
+    else:
+        days = max(0, ((record.today or date.today()) - record.last_day).days)
+        ago = " (TODAY)" if days == 0 else (" (1 DAY AGO)" if days == 1 else f" ({days} DAYS AGO)")
+        verdict = (record.last_verdict or "UNKNOWN").replace("_", " ").upper()
+        last = f"{verdict}, {record.last_day.day} {MONTH_NAMES[record.last_day.month - 1]}"
+    text = f"{label}: {state}   {votes_label}: {record.recent_votes}   {last_label}: {last}{ago}"
+    if limit and len(text) > limit:
+        text = f"{label}: {state}   {votes_label}: {record.recent_votes}   {last_label}: {last}"
+    if limit and len(text) > limit:
+        text = f"{label}: {state}  {votes_label}: {record.recent_votes}  LAST: {last}"
+    return text
+
+
+def _replace_summary(
+    theme_key: str, lines: list[str], provider_status: object, record: VoteRecord, width: int, unicode: bool
+) -> list[str]:
+    old = SUMMARY_LINES[theme_key]
+    for index, line in enumerate(lines):
+        if old[:24] in line:  # a frame may have cut the end of the line off
+            framed = line.strip() != old
+            text = summary_text(theme_key, provider_status, record, (width - 3) if framed else width)
+            lines[index] = _ritual_frame(text, width, unicode) if framed else line.replace(old, text)
+            break
+    return lines
+
+
+def _gpu_line(theme_key: str, snapshot: object, width: int, unicode: bool) -> tuple[str, str]:
+    """(the line it goes after, the graphics memory line) in the theme's own style."""
+    free = getattr(snapshot, "gpu_memory_free_mb", 0)
+    total = getattr(snapshot, "gpu_memory_total_mb", 0)
+    styles = {
+        "military": ("AVAILABLE MEMORY: ", f"GRAPHICS MEMORY: {free:,} MB FREE / {total:,} MB"),
+        "eva": ("MEMORY AVAILABLE", _diagnostic_line("GRAPHICS MEMORY", "DETECT", f"{free:,}/{total:,} MB FREE", "OK")),
+        "arasaka": ("|AVAILABLE RAM  :", _boxed_pair(f"Graphics Free  : {free:,} MB", f"Graphics Total : {total:,} MB", width)),
+        "wh40k": ("AVAILABLE MEMORY ....", _ritual_frame(f"GRAPHICS RELIQUARY ...... {free:,} MB FREE OF {total:,} MB", width, unicode)),
+        "helldivers": ("MB AVAILABLE TO DEFEND FREEDOM", f"{free:,} OF {total:,} MB GRAPHICS MEMORY READY FOR DEPLOYMENT"),
+        "janus": ("AVAILABLE RAM  :", _dual_column(f"GRAPHICS FREE : {free:,} MB", f"GRAPHICS TOTAL: {total:,} MB", width)),
+    }
+    return styles[theme_key]
+
+
+def _add_gpu_line(theme_key: str, lines: list[str], snapshot: object, width: int, unicode: bool) -> list[str]:
+    if getattr(snapshot, "gpu_memory_total_mb", 0) <= 0:
+        return lines
+    anchor, gpu = _gpu_line(theme_key, snapshot, width, unicode)
+    for index, line in enumerate(lines):
+        if anchor in line:
+            lines.insert(index + 1, gpu)
+            break
+    return lines
+
+
+def memory_warning(provider_status: object, snapshot: object) -> str:
+    """A warning when the biggest voter's model would not fit beside the rest of the PC; "" when it would.
+
+    The rule is the vote's own (runtime._make_room_for): the model file plus MEMORY_HEADROOM_BYTES must fit in free
+    RAM and graphics memory, counting the models Msty holds now as free because the vote unloads them."""
+    memory = provider_status.get("boot_memory") if isinstance(provider_status, dict) else None
+    if not isinstance(memory, dict) or not memory.get("needed_mb"):
+        return ""
+    free_mb = (getattr(snapshot, "available_memory_mb", 0) + getattr(snapshot, "gpu_memory_free_mb", 0)
+               + int(memory.get("resident_mb") or 0))
+    needed_mb = int(memory["needed_mb"])
+    if free_mb >= needed_mb:
+        return ""
+    return (f"[WARN] LOW MEMORY: {free_mb / 1024:.0f} GB FREE, {memory.get('agent', 'A VOTER')} NEEDS "
+            f"{needed_mb / 1024:.0f} GB - CLOSE PROGRAMS BEFORE A VOTE")
+
+
+def _helldivers_squad_lines() -> list[str]:
+    labels = THEMES["helldivers"].monolith_labels
+    lines = ['LOAD "SQUAD",8', "SEARCHING FOR SQUAD"]
+    for agent_id in MONOLITH_BOOT_NAMES:
+        label = HELLDIVERS_SQUAD_LABELS.get(agent_id) or labels.get(agent_id, {}).get("node", agent_id)
+        lines.append(f"{agent_id:<12}{(label + ' '):.<38} ARMED")
+    return [*lines, "READY.", ""]
 
 
 def _compact_notice(theme_key: str, width: int, unicode: bool) -> list[str]:
@@ -771,6 +964,7 @@ def _build_helldivers_basic_dummy_lines(
             "60 SYS CONSENSUS_WAR_ROOM",
             "READY.",
             "",
+            *_helldivers_squad_lines(),  # 10.22.0: the monoliths, so their state shows here too
             "LOADING STRATAGEM COMMAND BUS",
             "LOADING HELLDIVER DEPLOYMENT MATRIX",
             "LOADING SUPER EARTH TRIBUNAL",
@@ -951,7 +1145,12 @@ def build_theme_dummy_lines(
     layout: str = "full",
     telemetry: ExtendedBootTelemetry | None = None,
     provider_status: dict[str, object] | None = None,
+    record: VoteRecord | None = None,
+    hints: bool = False,
+    rare: bool = False,
 ) -> list[str]:
+    """record puts real vote figures in the summary line, hints adds the key line, rare the theme's rare line
+    (all 10.22.0; the start-up screen passes them, previews and tests leave them out)."""
     theme_key = resolve_theme_key(theme_id)
     if theme_key not in SUPPORTED_THEME_KEYS:
         raise ValueError(f"Unsupported prototype theme: {theme_id}")
@@ -967,14 +1166,23 @@ def build_theme_dummy_lines(
         "wh40k": _build_wh40k_ritual_dummy_lines,
     }
     lines = builders[theme_key](width=active_width, patch=patch, unicode=unicode, snapshot=snapshot)
+    lines = _add_gpu_line(theme_key, lines, snapshot, active_width, unicode)
+    if record is not None:
+        lines = _replace_summary(theme_key, lines, provider_status, record, active_width, unicode)
+    loading_label = get_loading_style(theme_key).label
+    if rare:
+        loading_index = lines.index(loading_label)
+        lines[loading_index:loading_index] = [RARE_LINES[theme_key], ""]
     if provider_status is not None:
-        loading_label = get_loading_style(theme_key).label
         loading_index = lines.index(loading_label)
         lines[loading_index:loading_index] = [
-            *_themed_provider_lines(theme_key, provider_status, active_width, unicode),
+            *_themed_provider_lines(theme_key, provider_status, active_width, unicode, snapshot),
             "",
         ]
         lines = mark_monolith_states(lines, provider_status)
+    if hints:
+        at = len(_logo_prefix(theme_key, active_width))
+        lines[at:at] = [HINT_LINE, ""]
     compact = layout == "compact" or (layout == "auto" and active_width < COMPACT_WIDTH)
     if compact:
         lines = _compact_preview_lines(theme_key, lines, active_width, unicode)
@@ -1067,6 +1275,11 @@ def _extended_diagnostics_lines(
         f"CPU TOPOLOGY    : {telemetry.physical_cores} PHYSICAL / {telemetry.logical_threads} LOGICAL",
         f"MEMORY          : {telemetry.available_memory_mb:,} MB AVAILABLE / {telemetry.total_memory_mb:,} MB TOTAL",
         f"DISPLAY ADAPTER : {telemetry.gpu_model}",
+        *(
+            [f"GRAPHICS MEMORY : {telemetry.gpu_memory_free_mb:,} MB FREE / {telemetry.gpu_memory_total_mb:,} MB TOTAL"]
+            if telemetry.gpu_memory_total_mb > 0
+            else []
+        ),
         f"SYSTEM DRIVE    : {drive_text(telemetry, totals=True)}",
         f"OS RUNTIME      : {telemetry.os_version}",
         "PRIVACY         : USER, NETWORK AND SERIAL IDENTIFIERS SUPPRESSED",
@@ -1192,7 +1405,7 @@ def _poll_controls(controls: PreviewControls | None) -> None:
             key = msvcrt.getwch()
             if key in {"\x00", "\xe0"}:
                 code = ord(msvcrt.getwch())
-                if code == 60:  # F2
+                if code in {60, 83}:  # F2, or DEL as the military screen offers (10.22.0)
                     controls.extended = True
                 elif code == 134:  # F12
                     controls.static = True
@@ -1428,10 +1641,44 @@ def render_theme_dummy(
     interactive: bool = True,
     provider_status: dict[str, object] | None = None,
     provider_check: Callable[[float], dict[str, object] | None] | None = None,
-) -> None:
+    record: VoteRecord | None = None,
+    hints: bool = False,
+    rare: bool = False,
+) -> dict[str, object] | None:
     """provider_check, when given, answers Msty's status within the seconds it is passed, or None while it is
     still looking. The screen starts with provider_status and takes the answer just before the first line that
-    depends on it, waiting up to BOOT_PROVIDER_WAIT_SECONDS there (10.21.0)."""
+    depends on it, waiting up to BOOT_PROVIDER_WAIT_SECONDS there (10.21.0).
+
+    record, hints and rare are build_theme_dummy_lines' (10.22.0). Returns the Msty status the screen showed in
+    the end, so the start-up knows whether all systems were nominal."""
+    outcome: dict[str, object] = {"status": provider_status}
+    _render_theme_dummy(
+        theme_id, speed=speed, patch_date=patch_date, width=width, clear=clear, color=color, layout=layout,
+        reduced_motion=reduced_motion, interactive=interactive, provider_status=provider_status,
+        provider_check=provider_check, record=record, hints=hints, rare=rare, outcome=outcome,
+    )
+    status = outcome["status"]
+    return status if isinstance(status, dict) else None
+
+
+def _render_theme_dummy(
+    theme_id: str,
+    *,
+    speed: str,
+    patch_date: str | None,
+    width: int | None,
+    clear: bool,
+    color: bool,
+    layout: str,
+    reduced_motion: bool,
+    interactive: bool,
+    provider_status: dict[str, object] | None,
+    provider_check: Callable[[float], dict[str, object] | None] | None,
+    record: VoteRecord | None,
+    hints: bool,
+    rare: bool,
+    outcome: dict[str, object],
+) -> None:
     _configure_stdout()
     theme_key = resolve_theme_key(theme_id)
     active_width = _terminal_width(width)
@@ -1450,6 +1697,9 @@ def render_theme_dummy(
             layout=layout,
             telemetry=telemetry,
             provider_status=status,
+            record=record,
+            hints=hints,
+            rare=rare,
         )
 
     static_lines = build(provider_status)
@@ -1480,7 +1730,7 @@ def render_theme_dummy(
         live_from = min(live_from, loading_index + 1)
 
     def take_status(timeout: float, final: bool) -> None:
-        nonlocal static_lines, body, provider_check
+        nonlocal static_lines, body, provider_check, loading_index
         if provider_check is None:
             return
         status = provider_check(timeout)
@@ -1488,10 +1738,14 @@ def render_theme_dummy(
             return
         provider_check = None
         if status is not None:
+            outcome["status"] = status
             lines = build(status)
-            if len(lines) == len(static_lines):  # only words change with the answer, never the layout
+            typed = body_start + live_from
+            # The answer changes words and may add a memory warning, but never a line already on the screen.
+            if len(lines) == len(static_lines) or lines[:typed] == static_lines[:typed]:
                 static_lines = lines
                 body = static_lines[body_start:]
+                loading_index = body.index(loading_label)
 
     def wait_for_status() -> None:
         deadline = time.monotonic() + BOOT_PROVIDER_WAIT_SECONDS
