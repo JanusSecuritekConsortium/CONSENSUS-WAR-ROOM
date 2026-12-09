@@ -1,5 +1,24 @@
 # Changelog
 
+## 10.23.2 - The key line stays on screen on every theme (2026-12-09)
+
+The owner asked why only the EVA (MAGI) start-up screen showed F12 and the other keys, and to make them available on
+every theme. Every theme had the key line, but as the first line under the logo it scrolled off the top of a normal
+console window within 6 to 9 seconds, before most of the screen was drawn.
+
+### Changed
+- The key line ("ESC OR SPACE: SKIP   F2 OR DEL: EXTENDED DIAGNOSTICS   F12: SHOW ALL AT ONCE") now sits on the
+  console's last row on every theme while the screen is drawn; the screen scrolls above it. It is typed only there,
+  not again at the top. When the screen is done, or Esc, Space or F12 shows it all at once, the console is given back
+  and the pinned line is blanked, since the keys then do nothing; the all-at-once screen keeps its key line at the top.
+- Without a real console of at least 12 rows, without colour, or when the keys are off, nothing changes: the line
+  stays the first line under the logo (`tools/eva_boot_dummy._console_size`, `_pin_hint_line`, `_unpin_hint_line`).
+
+### Tests
+- `tests/test_boot_key_line_10_23_2.py` (19 tests): every theme pins the line once after the logo and gives the
+  console back at the end; a skip gives it back before the full screen; no pin without keys, a cleared console, colour
+  or a known console size; 232 boot tests pass on Windows and Linux.
+
 ## 10.23.1 - A quieter birthday edition (2026-12-09)
 
 The owner was "not quite convinced" by the birthday edition of 10.23.0 and chose "Make it quieter".

@@ -537,6 +537,8 @@ def mark_monolith_states(lines: Sequence[str], provider_status: object) -> list[
 # --- 10.22.0: what the boot screen adds on top of each theme's own layout -------------------------------------
 # One line naming the keys that work while the screen is drawn (Windows consoles only, where they are read).
 HINT_LINE = "ESC OR SPACE: SKIP   F2 OR DEL: EXTENDED DIAGNOSTICS   F12: SHOW ALL AT ONCE"
+# A console lower than this keeps the key line at the top of the screen, where it scrolls away (10.23.2).
+PIN_MIN_ROWS = 12
 # About once in RARE_LINE_ODDS starts, the theme slips in one line of its own.
 RARE_LINE_ODDS = 500
 RARE_LINES = {
@@ -1411,6 +1413,33 @@ def _write_styled_inline(line: str, palette: EvaPalette) -> None:
         sys.stdout.write(palette.reset)
 
 
+def _console_size() -> tuple[int, int] | None:
+    """The console's rows and columns when the key line can be pinned to its last row (10.23.2), else None."""
+    try:
+        if not sys.stdout.isatty():
+            return None
+        size = os.get_terminal_size(sys.stdout.fileno())
+    except (AttributeError, OSError, ValueError):
+        return None
+    return (size.lines, size.columns) if size.lines >= PIN_MIN_ROWS else None
+
+
+def _pin_hint_line(rows: int, palette: EvaPalette, width: int) -> None:
+    """Keep the key line on the console's last row while the screen scrolls above it (owner, 10.23.2: "why only
+    magi has the f12 and other options ... make it avaliable for all boot bios"). Every theme had the line, but as
+    the first line under the logo it scrolled off the top within seconds."""
+    sys.stdout.write(f"\x1b[1;{rows - 1}r\x1b7\x1b[{rows};1H")  # the screen scrolls above the last row
+    _write_styled_inline(HINT_LINE[: max(1, width - 1)], palette)
+    sys.stdout.write("\x1b8")
+    sys.stdout.flush()
+
+
+def _unpin_hint_line(rows: int) -> None:
+    """Give the whole console back and blank the key line: the keys do nothing once the screen is drawn."""
+    sys.stdout.write(f"\x1b7\x1b[r\x1b[{rows};1H\x1b[2K\x1b8")
+    sys.stdout.flush()
+
+
 def _poll_controls(controls: PreviewControls | None) -> None:
     if controls is None or os.name != "nt":
         return
@@ -1775,7 +1804,14 @@ def _render_theme_dummy(
                 break
         take_status(0.0, final=True)
 
+    pinned: list[int] = []
+
+    def release() -> None:
+        if pinned:
+            _unpin_hint_line(pinned.pop())
+
     def finish_immediately() -> None:
+        release()
         take_status(0.0, final=True)
         _clear(clear)
         _print_styled_lines(static_lines, palette, active_width)
@@ -1804,35 +1840,29 @@ def _render_theme_dummy(
         finish_immediately()
         return
     _clear(clear)
-
-    if not _type_styled_lines(
-        body[:live_from],
-        char_delay,
-        line_delay,
-        palette,
-        active_width,
-        controls,
-        telemetry.total_memory_mb if theme_key in {"military", "arasaka"} else None,
-    ):
-        finish_immediately()
-        return
-    wait_for_status()
-    if not _type_styled_lines(
-        body[live_from : loading_index + 1],
-        char_delay,
-        line_delay,
-        palette,
-        active_width,
-        controls,
-    ):
-        finish_immediately()
-        return
-
-    extended_rendered = False
-    if controls and controls.extended:
+    size = _console_size() if hints and interactive and clear and palette.reset else None
+    first = 0
+    if size is not None:
+        pinned.append(size[0])
+        _pin_hint_line(size[0], palette, min(active_width, size[1]))
+        if body[:2] == [HINT_LINE, ""]:
+            first = 2  # the key line is on the last row, so it is not typed again at the top
+    try:
         if not _type_styled_lines(
-            _extended_diagnostics_lines(theme_key, telemetry, active_width),
-            char_delay * 0.6,
+            body[first:live_from],
+            char_delay,
+            line_delay,
+            palette,
+            active_width,
+            controls,
+            telemetry.total_memory_mb if theme_key in {"military", "arasaka"} else None,
+        ):
+            finish_immediately()
+            return
+        wait_for_status()
+        if not _type_styled_lines(
+            body[max(first, live_from) : loading_index + 1],
+            char_delay,
             line_delay,
             palette,
             active_width,
@@ -1840,44 +1870,59 @@ def _render_theme_dummy(
         ):
             finish_immediately()
             return
-        extended_rendered = True
 
-    for percent in range(0, 101, 4):
-        _poll_controls(controls)
-        if controls and (controls.skip or controls.static):
-            finish_immediately()
-            return
-        bar = format_theme_loading_bar(theme_key, percent, unicode=unicode)
-        display_bar = bar.ljust(active_width) if palette.background else bar
-        if palette.orange or palette.background:
-            sys.stdout.write(f"\r{palette.background}{palette.orange}{display_bar}{palette.reset}")
-        else:
-            sys.stdout.write(f"\r{bar}")
-        sys.stdout.flush()
-        if not _wait_with_controls(loading_step_delay, controls):
-            finish_immediately()
-            return
-    print()
-    if controls and controls.extended and not extended_rendered:
+        extended_rendered = False
+        if controls and controls.extended:
+            if not _type_styled_lines(
+                _extended_diagnostics_lines(theme_key, telemetry, active_width),
+                char_delay * 0.6,
+                line_delay,
+                palette,
+                active_width,
+                controls,
+            ):
+                finish_immediately()
+                return
+            extended_rendered = True
+
+        for percent in range(0, 101, 4):
+            _poll_controls(controls)
+            if controls and (controls.skip or controls.static):
+                finish_immediately()
+                return
+            bar = format_theme_loading_bar(theme_key, percent, unicode=unicode)
+            display_bar = bar.ljust(active_width) if palette.background else bar
+            if palette.orange or palette.background:
+                sys.stdout.write(f"\r{palette.background}{palette.orange}{display_bar}{palette.reset}")
+            else:
+                sys.stdout.write(f"\r{bar}")
+            sys.stdout.flush()
+            if not _wait_with_controls(loading_step_delay, controls):
+                finish_immediately()
+                return
+        print()
+        if controls and controls.extended and not extended_rendered:
+            if not _type_styled_lines(
+                _extended_diagnostics_lines(theme_key, telemetry, active_width),
+                char_delay * 0.6,
+                line_delay,
+                palette,
+                active_width,
+                controls,
+            ):
+                finish_immediately()
+                return
         if not _type_styled_lines(
-            _extended_diagnostics_lines(theme_key, telemetry, active_width),
-            char_delay * 0.6,
+            body[loading_index + 2 :],
+            char_delay,
             line_delay,
             palette,
             active_width,
             controls,
         ):
             finish_immediately()
-            return
-    if not _type_styled_lines(
-        body[loading_index + 2 :],
-        char_delay,
-        line_delay,
-        palette,
-        active_width,
-        controls,
-    ):
-        finish_immediately()
+    finally:
+        release()
 
 
 def render_eva_dummy(
