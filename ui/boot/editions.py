@@ -4,7 +4,8 @@ On a few dates the start-up screen becomes an edition of its own: New Year (1 Ja
 beginnings facing both years), CONSENSUS's anniversary (28 April, EVA theme: it was conceived on 28 April 2025 as a
 MAGI of its own, three minds that decide by two-thirds) and the Commander's birthday (Military theme). An edition
 puts a banner under the key line, its own lines before the loading bar, and its own greeting in the Drake ship
-computer's voice (voice/boot_greeting.py).
+computer's voice (voice/boot_greeting.py). The birthday is the quiet one: no banner, one line and the greeting
+(owner, 10.23.1: "Make it quieter").
 
 When the start-up theme is RANDOM the date also picks the edition's theme; a theme the operator chose stays, and
 the edition shows on it.
@@ -53,7 +54,8 @@ class Surprise:
 
 @dataclass(frozen=True)
 class EditionScreen:
-    """What an edition adds to the screen: banner lines under the key line, lines before the loading bar."""
+    """What an edition adds to the screen: banner lines under the key line (none for a quiet edition), lines before
+    the loading bar."""
 
     key: str
     banner: tuple[str, ...]
@@ -166,10 +168,5 @@ def edition_screen(key: str, today: date, records: Iterable[dict[str, Any]] | No
             "HAPPY ANNIVERSARY, CONSENSUS.",
         ))
     if key == "birthday":
-        return EditionScreen(key, ("EXCOMM COMMANDER'S DAY", "ALL MONOLITHS STAND AT ATTENTION"), (
-            "RATIONALIS : ANOTHER ORBIT OF THE SUN COMPLETED. TRAJECTORY NOMINAL.",
-            "AETERNUM   : FORECAST FOR TODAY: CAKE. CONFIDENCE 0.99.",
-            "BELLATOR   : TWENTY-ONE GUN SALUTE FIRED. NO CASUALTIES.",
-            "ARBITER    : VERDICT UNANIMOUS. HAPPY BIRTHDAY, COMMANDER.",
-        ))
+        return EditionScreen(key, (), ("EXCOMM SALUTES THE COMMANDER.",))
     raise ValueError(f"Unknown edition: {key}")

@@ -1193,8 +1193,9 @@ def build_theme_dummy_lines(
     if edition is not None:  # after the marking, so an edition's monolith lines keep their words
         loading_index = lines.index(loading_label)
         lines[loading_index:loading_index] = [*edition.lines, ""]
-        at = len(_logo_prefix(theme_key, active_width))
-        lines[at:at] = _edition_banner(edition, active_width)
+        if edition.banner:
+            at = len(_logo_prefix(theme_key, active_width))
+            lines[at:at] = _edition_banner(edition, active_width)
     if hints:
         at = len(_logo_prefix(theme_key, active_width))
         lines[at:at] = [HINT_LINE, ""]

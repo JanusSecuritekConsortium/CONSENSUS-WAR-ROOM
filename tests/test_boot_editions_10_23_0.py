@@ -124,11 +124,16 @@ def test_the_anniversary_names_the_first_vote_and_the_votes_since_the_last_one()
     assert lines[-1] == "HAPPY ANNIVERSARY, CONSENSUS."
 
 
-def test_the_birthday_has_a_line_from_each_monolith() -> None:
+def test_the_birthday_is_quiet_one_line_and_no_banner() -> None:
+    # 10.23.1, owner: "Make it quieter".
     screen = editions.edition_screen("birthday", date(2027, 7, 15), [])
-    assert screen.banner == ("EXCOMM COMMANDER'S DAY", "ALL MONOLITHS STAND AT ATTENTION")
-    assert [line.split()[0] for line in screen.lines] == list(AGENTS)
-    assert screen.lines[-1].endswith("HAPPY BIRTHDAY, COMMANDER.")
+    assert screen.banner == ()
+    assert screen.lines == ("EXCOMM SALUTES THE COMMANDER.",)
+    plain = dummy.build_theme_dummy_lines("military", width=100, telemetry=TELEMETRY, provider_status=READY, hints=True)
+    lines = dummy.build_theme_dummy_lines("military", width=100, telemetry=TELEMETRY, provider_status=READY, hints=True,
+                                          edition=screen)
+    assert len(lines) == len(plain) + 2  # the line and a blank one, nothing else
+    assert not any(line.strip().startswith("====") for line in lines)
     with pytest.raises(ValueError):
         editions.edition_screen("no such edition", date(2027, 7, 15), [])
 
@@ -155,8 +160,8 @@ def test_every_theme_carries_every_edition(theme: str, width: int) -> None:
         assert not any("…" in line for line in lines if line.strip() in screen.lines or line.strip() in screen.banner)
 
 
-def test_an_offline_monolith_does_not_change_the_birthday_lines() -> None:
-    screen = editions.edition_screen("birthday", date(2027, 7, 15), [])
+def test_an_offline_monolith_does_not_change_an_editions_lines() -> None:
+    screen = editions.EditionScreen("test", (), ("RATIONALIS : ONLINE AND OK", "ARBITER    : LOCKED"))
     lines = dummy.build_theme_dummy_lines("military", width=100, telemetry=TELEMETRY, provider_status=OFFLINE,
                                           edition=screen)
     assert all(line in lines for line in screen.lines)
@@ -169,7 +174,7 @@ def test_the_screen_draws_the_edition() -> None:
     with redirect_stdout(out):
         dummy.render_theme_dummy("military", speed="fast", width=100, clear=False, color=False, interactive=False,
                                  reduced_motion=True, provider_status=READY, edition=screen)
-    assert "EXCOMM COMMANDER'S DAY" in out.getvalue() and "HAPPY BIRTHDAY, COMMANDER." in out.getvalue()
+    assert "EXCOMM SALUTES THE COMMANDER." in out.getvalue()
 
 
 def test_the_start_up_finds_todays_edition(monkeypatch, tmp_path: Path) -> None:
