@@ -53,10 +53,11 @@ NUMBER_WORDS = {
 _NUMBER_WORD = re.compile(r"\b(" + "|".join(NUMBER_WORDS) + r")\b", re.I)
 # The comparison a condition sets (10.20.4). Words map to the sign they mean; the list is kept short, English and
 # Spanish like NEGATIONS. A stray "over" or "under" can only make voters differ, the cautious side.
+# "At least" and "at most" include the limit (10.23.3): "at least 5%" and "above 5%" differ at exactly 5%.
 COMPARISON_WORDS = {
-    "less than": "<", "fewer than": "<", "fewer": "<", "at most": "<", "below": "<", "under": "<",
-    "more than": ">", "at least": ">", "above": ">", "over": ">",
-    "menos de": "<", "por debajo": "<", "más de": ">", "por encima": ">", "al menos": ">",
+    "less than": "<", "fewer than": "<", "fewer": "<", "at most": "<=", "below": "<", "under": "<",
+    "more than": ">", "at least": ">=", "above": ">", "over": ">",
+    "menos de": "<", "por debajo": "<", "más de": ">", "por encima": ">", "al menos": ">=",
 }
 COMPARISON_SIGNS = {"<=": "<=", ">=": ">=", "≤": "<=", "≥": ">=", "<": "<", ">": ">", "=": "="}
 _COMPARISON = re.compile(

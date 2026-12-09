@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List
 
 from core.history import is_real_decision
+from core.logging import log_event
 from core.paths import HISTORY_PATH, SESSION_MEMORY_PATH
 from core.memory.outcomes import OUTCOMES_PATH, describe, load_outcomes, track_record, track_record_line
 from core.memory.session import load_session_memory
@@ -37,6 +38,11 @@ def _load_history(path: Path = HISTORY_PATH) -> List[Dict[str, Any]]:
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
+        return []
+    except (OSError, UnicodeDecodeError) as error:
+        # A history file another program holds open, or one with broken text, must not stop the vote before any
+        # voter is asked (10.23.3); it is read as no earlier votes, like a corrupt file. Only the error type is logged.
+        log_event("history_unreadable", {"error": type(error).__name__}, level="WARNING")
         return []
     return payload if isinstance(payload, list) else []
 

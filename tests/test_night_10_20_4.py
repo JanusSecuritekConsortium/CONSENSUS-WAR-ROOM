@@ -41,7 +41,7 @@ def test_the_same_comparison_stays_settled(first, second):
 
 
 def test_comparison_terms_in_their_order():
-    assert _comparisons("at most 3 retries, at least 2 seconds apart") == ("<", ">")
+    assert _comparisons("at most 3 retries, at least 2 seconds apart") == ("<=", ">=")  # 10.23.3: the limit counts
     assert _comparisons("≤ 3 and >= 2") == ("<=", ">=")
     assert _comparisons("Keep the shop's audit log") == ()
     assert _comparisons("Overall cost") == ()  # a word that only starts with "over"

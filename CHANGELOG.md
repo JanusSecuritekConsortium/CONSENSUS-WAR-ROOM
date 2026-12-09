@@ -1,5 +1,24 @@
 # Changelog
 
+## 10.23.3 - Three small fixes from the 9 Dec review (2026-12-10)
+
+Night run. Nothing changes how votes are decided.
+
+### Fixed
+- "At least" and "al menos" now mean `>=`, and "at most" means `<=`, in the "Settled / For you to decide" lists. So
+  "at least 5%" and "above 5%", or "at most 5%" and "below 5%", are listed under "Voters differ"; they differ at
+  exactly 5%. "At least 5%" and ">= 5%" stay one settled condition (`core/voting/decision_points.COMPARISON_WORDS`).
+- A history file that cannot be read (held by another program, or with broken text) no longer stops a vote before any
+  voter is asked. It counts as no earlier votes, like a corrupt file, and the event `history_unreadable` logs the
+  error type only (`core/memory/retrieval._load_history`).
+- The boot screen and the anniversary editions count only real votes: a saved attempt that no real model answered no
+  longer adds to "real votes" or becomes the last verdict (`tools/eva_boot_dummy.capture_vote_record`,
+  `ui/boot/editions._real_votes` now use `core.history.is_real_decision`).
+
+### Tests
+- `tests/test_night_10_23_3.py` (12 tests). One 10.20.4 test now expects `<=` and `>=` for "at most" and "at least".
+  261 tests pass on Windows and Linux.
+
 ## 10.23.2 - The key line stays on screen on every theme (2026-12-09)
 
 The owner asked why only the EVA (MAGI) start-up screen showed F12 and the other keys, and to make them available on

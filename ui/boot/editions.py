@@ -97,9 +97,12 @@ def surprise_for(today: date, dates: dict[tuple[int, int], Surprise] | None = No
 
 
 def _real_votes(records: Iterable[dict[str, Any]]) -> list[tuple[date, str]]:
+    from core.history import is_real_decision
+
     votes = []
     for record in records:
-        if not isinstance(record, dict) or record.get("simulation"):
+        # 10.23.3: an attempt no real model answered is not a real vote, like a simulation
+        if not isinstance(record, dict) or not is_real_decision(record):
             continue
         try:
             moment = datetime.fromisoformat(str(record.get("timestamp", "")).replace("Z", "+00:00"))

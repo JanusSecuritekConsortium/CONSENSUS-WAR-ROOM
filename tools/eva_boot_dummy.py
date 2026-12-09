@@ -567,6 +567,7 @@ HELLDIVERS_SQUAD_LABELS = {"ARBITER": "MINISTRY OF TRUTH OVERSIGHT"}
 def capture_vote_record(path: Path | None = None, today: date | None = None) -> VoteRecord:
     """Real votes of the last RECENT_VOTE_DAYS days and the last verdict, from the decision history."""
     from core.analytics.decision_metrics import load_decisions
+    from core.history import is_real_decision
 
     today = today or date.today()
     if path is None:
@@ -575,7 +576,7 @@ def capture_vote_record(path: Path | None = None, today: date | None = None) -> 
         path = HISTORY_PATH
     dated: list[tuple[datetime, str]] = []
     for record in load_decisions(path):
-        if record.get("simulation"):
+        if not is_real_decision(record):  # 10.23.3: an attempt no real model answered is not a real vote
             continue
         try:
             moment = datetime.fromisoformat(str(record.get("timestamp", "")).replace("Z", "+00:00"))
