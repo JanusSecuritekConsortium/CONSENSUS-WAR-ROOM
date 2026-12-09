@@ -1,5 +1,22 @@
 # Changelog
 
+## 10.23.1 - A quieter birthday edition (2026-12-09)
+
+The owner was "not quite convinced" by the birthday edition of 10.23.0 and chose "Make it quieter".
+
+### Changed
+- On the Commander's birthday the start-up screen is the normal Military screen with one line before the loading bar,
+  "EXCOMM SALUTES THE COMMANDER.", and the spoken "Happy birthday, Commander." The banner and the monoliths' joke
+  lines are gone. An edition without a banner adds nothing under the key line.
+
+### Fixed
+- The release commit (tag v10.23.1) missed the Windows file version, this entry and the doc line, because the bump
+  script stopped on the version file; the next commit adds them.
+
+### Tests
+- `tests/test_boot_editions_10_23_0.py` checks the birthday adds one line and a blank one and nothing else; 213 boot
+  tests pass on Windows and Linux.
+
 ## 10.23.0 - Anniversary editions of the boot screen (2026-12-09)
 
 The owner chose the dates (New Year, their birthday, and the day CONSENSUS was conceived) and asked for "a specific
