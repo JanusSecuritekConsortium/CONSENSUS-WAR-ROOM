@@ -17,7 +17,7 @@ class DualFallbackBackend:
         self.base_url = base_url.rstrip("/")
 
     def list_models(self) -> list[str]:
-        if self.base_url == "http://localhost:11454":
+        if self.base_url == "http://127.0.0.1:11454":
             return [
                 "llama3.3:70b",
                 "deepseek-coder:33b",
@@ -43,7 +43,7 @@ def test_msty_llama_cpp_is_preferred_when_both_fallbacks_are_reachable() -> None
         payload = api_module.list_models(RuntimeConfig(backend="msty-local", refresh_model_cache=True))
 
         assert payload["active_backend"] == "msty-llama-cpp"
-        assert payload["base_url"] == "http://localhost:11454"
+        assert payload["base_url"] == "http://127.0.0.1:11454"
         assert "mistral:latest" not in payload["models"]
     finally:
         api_module.OllamaBackend = original_backend

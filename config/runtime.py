@@ -48,7 +48,7 @@ class RuntimeConfig:
     )
     ollama_base_url: str = "http://127.0.0.1:11434"
     msty_base_url: str = "http://127.0.0.1:11964"
-    msty_llama_cpp_base_url: str = "http://localhost:11454"
+    msty_llama_cpp_base_url: str = "http://127.0.0.1:11454"
     mock_fallback_enabled: bool = True
     strict_provider_mode: bool = False
     use_available_model_fallback: bool = False

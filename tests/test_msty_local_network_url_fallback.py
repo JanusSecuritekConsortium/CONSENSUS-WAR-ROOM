@@ -20,7 +20,7 @@ class NetworkMstyBackend:
         self.base_url = base_url.rstrip("/")
 
     def list_models(self) -> list[str]:
-        if self.base_url == "http://localhost:11454":
+        if self.base_url == "http://127.0.0.1:11454":
             return REQUIRED_MODELS
         raise RuntimeError(f"unreachable {self.base_url}")
 
@@ -37,7 +37,7 @@ def test_msty_local_alias_uses_llama_cpp_not_claw_network_url() -> None:
 
         assert status["requested_backend"] == "msty-llama-cpp"
         assert status["active_backend"] == "msty-llama-cpp"
-        assert status["base_url"] == "http://localhost:11454"
+        assert status["base_url"] == "http://127.0.0.1:11454"
         assert status["fallback_active"] is False
     finally:
         api_module.OllamaBackend = original_backend

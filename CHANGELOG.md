@@ -1,5 +1,21 @@
 # Changelog
 
+## 10.21.1 - Msty answers about 2 seconds sooner on every request (2026-12-09)
+
+Found while fixing the boot screen (10.21.0); the owner chose to fix it everywhere ("proceed with all the
+implementations").
+
+### Fixed
+- **Every request to Msty's model server lost about 2 seconds.** CONSENSUS called the llama.cpp server as
+  `http://localhost:11454`. Windows tries "localhost" over IPv6 first, and only after that fails, about 2 seconds
+  later, over IPv4, where the server listens. Votes, status checks and model lists all paid it on each new
+  connection. The default address is now `http://127.0.0.1:11454` (`MSTY_LLAMA_CPP_SERVICE`, `RuntimeConfig`,
+  `core/llm/backends.py`); the shipped settings' `msty_base_url`, the Ollama backend's default and the MCP server's
+  default use 127.0.0.1 too. Measured: a status request takes 0.01 seconds instead of 2.05.
+
+### Tests
+- Nine provider tests expect the numeric address; 66 test files pass on Windows and Linux.
+
 ## 10.21.0 - The boot screen tells the truth about the PC and about Msty (2026-12-09)
 
 The owner asked for four boot screen fixes ("fix all four"). The look of each theme is unchanged; only words that

@@ -24,7 +24,7 @@ def test_provider_candidate_priority_uses_llama_cpp_before_ollama_fallback() -> 
             backend="msty-local",
             msty_base_url="http://127.0.0.1:11964",
             ollama_base_url="http://127.0.0.1:11434",
-            msty_llama_cpp_base_url="http://localhost:11454",
+            msty_llama_cpp_base_url="http://127.0.0.1:11454",
         )
         candidates = api_module._provider_candidates(config)
         sources = [candidate["source"] for candidate in candidates]
@@ -33,7 +33,7 @@ def test_provider_candidate_priority_uses_llama_cpp_before_ollama_fallback() -> 
             "config_msty_llama_cpp",
             "config_ollama",
         ]
-        assert candidates[0]["base_url"] == "http://localhost:11454"
+        assert candidates[0]["base_url"] == "http://127.0.0.1:11454"
     finally:
         for key, value in {
             "MSTY_BASE_URL": original_msty,
@@ -50,7 +50,7 @@ def test_llama_cpp_candidate_only_when_selected() -> None:
     candidates = api_module._provider_candidates(RuntimeConfig(backend="msty-llama-cpp"))
 
     assert candidates[0]["source"] == "config_msty_llama_cpp"
-    assert candidates[0]["base_url"] == "http://localhost:11454"
+    assert candidates[0]["base_url"] == "http://127.0.0.1:11454"
     assert candidates[1]["backend"] == "ollama-direct"
 
 
@@ -77,7 +77,7 @@ def test_provider_diagnostics_reports_named_services_and_shapes() -> None:
     try:
         api_module._probe_api_shape = lambda base_url: {
             "base_url": base_url.rstrip("/"),
-            "reachable": base_url.rstrip("/") in {"http://127.0.0.1:11964", "http://localhost:11454", "http://127.0.0.1:11434"},
+            "reachable": base_url.rstrip("/") in {"http://127.0.0.1:11964", "http://127.0.0.1:11454", "http://127.0.0.1:11434"},
             "api_shapes": ["health"] if base_url.rstrip("/") == "http://127.0.0.1:11964" else ["ollama_tags"],
             "models": [] if base_url.rstrip("/") == "http://127.0.0.1:11964" else ["mistral:latest"],
             "model_count": 1,
@@ -91,7 +91,7 @@ def test_provider_diagnostics_reports_named_services_and_shapes() -> None:
         assert by_name["MSTY_CLAW_SERVICE"]["reachable"] is True
         assert by_name["MSTY_CLAW_SERVICE"]["service_classification"] == "tool_bridge"
         assert by_name["OLLAMA_DIRECT"]["base_url"] == "http://127.0.0.1:11434"
-        assert by_name["MSTY_LLAMA_CPP_SERVICE"]["base_url"] == "http://localhost:11454"
+        assert by_name["MSTY_LLAMA_CPP_SERVICE"]["base_url"] == "http://127.0.0.1:11454"
     finally:
         api_module._probe_api_shape = original_probe
 

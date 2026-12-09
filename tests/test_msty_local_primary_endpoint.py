@@ -15,7 +15,7 @@ def test_msty_local_compatibility_alias_is_not_claw_endpoint() -> None:
     candidates = api_module._provider_candidates(RuntimeConfig(backend="msty-local"))
 
     assert candidates[0]["backend"] == "msty-llama-cpp"
-    assert candidates[0]["base_url"] == "http://localhost:11454"
+    assert candidates[0]["base_url"] == "http://127.0.0.1:11454"
     assert not any(candidate["base_url"].endswith(":11964") for candidate in candidates)
 
 

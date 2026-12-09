@@ -150,7 +150,7 @@ class OllamaBackend:
 
     name = "ollama"
 
-    def __init__(self, base_url: str = "http://localhost:11434", timeout: int = 60):
+    def __init__(self, base_url: str = "http://127.0.0.1:11434", timeout: int = 60):
         if requests is None:
             raise RuntimeError("The requests package is required for OllamaBackend.")
         self.base_url = base_url.rstrip("/")
@@ -205,7 +205,7 @@ def build_backend(name: str, config: RuntimeConfig) -> LLMBackend:
     if name == "msty-claw":
         return OllamaBackend(base_url=os.getenv("MSTY_BASE_URL", config.msty_base_url))
     if name == "msty-local":
-        return OllamaBackend(base_url=os.getenv("MSTY_LLAMA_CPP_BASE_URL", config.msty_llama_cpp_base_url or "http://localhost:11454"))
+        return OllamaBackend(base_url=os.getenv("MSTY_LLAMA_CPP_BASE_URL", config.msty_llama_cpp_base_url or "http://127.0.0.1:11454"))
     if name == "ollama":
         return OllamaBackend(base_url=os.getenv("OLLAMA_BASE_URL", config.ollama_base_url))
     raise ValueError(f"Unknown backend: {name}")

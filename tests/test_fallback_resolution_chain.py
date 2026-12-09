@@ -28,7 +28,7 @@ class ChainBackend:
         self.base_url = base_url.rstrip("/")
 
     def list_models(self) -> list[str]:
-        if self.base_url == "http://localhost:11454":
+        if self.base_url == "http://127.0.0.1:11454":
             return REQUIRED_MODELS
         if self.base_url == "http://127.0.0.1:11434":
             return ["mistral:latest"]
@@ -48,7 +48,7 @@ def test_fallback_chain_uses_msty_llama_cpp_before_ollama(tmp_path: Path) -> Non
         assert status["status"] == "ready"
         assert status["requested_backend"] == "msty-llama-cpp"
         assert status["active_backend"] == "msty-llama-cpp"
-        assert status["base_url"] == "http://localhost:11454"
+        assert status["base_url"] == "http://127.0.0.1:11454"
         assert status["fallback_active"] is False
         assert status["fallback_reason"] is None
         assert status["missing_required_models"] == {}

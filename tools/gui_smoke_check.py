@@ -61,7 +61,7 @@ def _smoke_provider_status() -> dict[str, Any]:
         "status": "ready",
         "active_backend": "msty-local",
         "backend": "msty-local",
-        "base_url": "http://localhost:11454",
+        "base_url": "http://127.0.0.1:11454",
         "models": [item["resolved_model"] for item in model_report],
         "model_count": len(model_report),
         "missing_required_models": {},

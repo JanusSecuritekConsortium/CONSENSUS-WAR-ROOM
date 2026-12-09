@@ -16,7 +16,7 @@ class EmptyReachableBackend:
         self.base_url = base_url.rstrip("/")
 
     def list_models(self) -> list[str]:
-        if self.base_url == "http://localhost:11454":
+        if self.base_url == "http://127.0.0.1:11454":
             return []
         if self.base_url == "http://127.0.0.1:11434":
             return ["mistral:latest"]
@@ -32,7 +32,7 @@ def test_explicit_reachable_llama_cpp_does_not_fallback_to_ollama_when_models_mi
         api_module.MODEL_CACHE_PATH = tmp_path / "provider_model_cache.json"
         api_module._probe_api_shape = lambda base_url: {
             "base_url": base_url.rstrip("/"),
-            "reachable": base_url.rstrip("/") == "http://localhost:11454",
+            "reachable": base_url.rstrip("/") == "http://127.0.0.1:11454",
             "api_shapes": ["health"],
             "models": [],
             "model_count": 0,
@@ -43,7 +43,7 @@ def test_explicit_reachable_llama_cpp_does_not_fallback_to_ollama_when_models_mi
 
         assert status["status"] == "degraded"
         assert status["active_backend"] == "msty-llama-cpp"
-        assert status["base_url"] == "http://localhost:11454"
+        assert status["base_url"] == "http://127.0.0.1:11454"
         assert status["degraded_reason"] == "models_not_enumerated"
         assert status["fallback_active"] is False
     finally:

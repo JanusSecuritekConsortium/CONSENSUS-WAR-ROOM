@@ -17,7 +17,7 @@ class LlamaCppBackend:
         self.base_url = base_url.rstrip("/")
 
     def list_models(self) -> list[str]:
-        if self.base_url == "http://localhost:11454":
+        if self.base_url == "http://127.0.0.1:11454":
             return ["llama3.3:70b", "deepseek-coder:33b", "mixtral:8x7b"]
         if self.base_url == "http://127.0.0.1:11964":
             return ["tool-bridge"]
@@ -37,7 +37,7 @@ def test_msty_llama_cpp_is_default_inference_runtime() -> None:
         status = api_module.health_check(RuntimeConfig(backend="msty-local", refresh_model_cache=True))
 
         assert status["active_backend"] == "msty-llama-cpp"
-        assert status["base_url"] == "http://localhost:11454"
+        assert status["base_url"] == "http://127.0.0.1:11454"
     finally:
         api_module.OllamaBackend = original_backend
         for name, value in original_env.items():

@@ -21,7 +21,7 @@ class ReadyLlamaBackend:
         self.base_url = base_url.rstrip("/")
 
     def list_models(self) -> list[str]:
-        if self.base_url == "http://localhost:11454":
+        if self.base_url == "http://127.0.0.1:11454":
             return [
                 "llama3.3:70b",
                 "hermes3:8b",

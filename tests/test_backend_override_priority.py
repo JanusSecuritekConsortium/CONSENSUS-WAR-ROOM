@@ -24,7 +24,7 @@ def test_explicit_backend_selection_is_first_candidate() -> None:
     candidates = api_module._provider_candidates(RuntimeConfig(backend="msty-llama-cpp"))
 
     assert candidates[0]["backend"] == "msty-llama-cpp"
-    assert candidates[0]["base_url"] == "http://localhost:11454"
+    assert candidates[0]["base_url"] == "http://127.0.0.1:11454"
 
 
 def test_msty_local_compatibility_alias_targets_llama_cpp_inference() -> None:

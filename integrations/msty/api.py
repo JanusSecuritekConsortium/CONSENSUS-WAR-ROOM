@@ -29,7 +29,9 @@ from integrations.msty.runtime import MstyRuntime
 
 
 MSTY_CLAW_SERVICE = "http://127.0.0.1:11964"
-MSTY_LLAMA_CPP_SERVICE = "http://localhost:11454"
+# By number, not "localhost": Windows tries localhost over IPv6 first and loses about 2 seconds a request
+# before the llama.cpp server, which listens on IPv4, answers (10.21.1).
+MSTY_LLAMA_CPP_SERVICE = "http://127.0.0.1:11454"
 OLLAMA_DIRECT = "http://127.0.0.1:11434"
 DEFAULT_MSTY_BASE_URL = MSTY_CLAW_SERVICE
 DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434"

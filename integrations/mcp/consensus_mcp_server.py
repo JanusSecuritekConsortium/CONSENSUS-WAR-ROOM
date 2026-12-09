@@ -17,7 +17,7 @@ from typing import Any
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 AURELIUS_ROOT = PROJECT_ROOT / "_ARBITER" / "Bot"
 AURELIUS_LOG = AURELIUS_ROOT / "logs" / "aurelius_bot.log"
-MSTY_BASE_URL = os.getenv("MSTY_BASE_URL", "http://localhost:11964").rstrip("/")
+MSTY_BASE_URL = os.getenv("MSTY_BASE_URL", "http://127.0.0.1:11964").rstrip("/")
 MSTY_MODELS_URL = f"{MSTY_BASE_URL}/v1/models"
 AURELIUS_MODEL = os.getenv("AURELIUS_MODEL", "qwen3:latest")
 MCP_LOG_PATH = Path(os.getenv("CONSENSUS_MCP_LOG", str(PROJECT_ROOT / "logs" / "consensus_mcp.log")))
@@ -887,7 +887,7 @@ TOOLS = [
     },
     {
         "name": "msty_models",
-        "description": "Return available model ids from Msty Local AI at localhost:11964.",
+        "description": "Return available model ids from Msty Local AI at 127.0.0.1:11964.",
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
     {
