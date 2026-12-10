@@ -1,5 +1,27 @@
 # Changelog
 
+## 10.23.4 - AURELIUS's key fetch says why it failed (2026-12-10)
+
+After the night run restarted Msty Go on 10 December, AURELIUS could not fetch the new Built-in Server key: every try
+for 15 minutes ended as "clipboard busy", and the owner fixed the key by hand. That one word covered several different
+failures, and the relay kept no record of them. Nothing changes how votes are decided, and the exe is not affected.
+
+### Changed
+- A failed fetch names the step and the error type, such as `clipboard_busy:before:OSError` or
+  `clipboard_busy:after:RuntimeError`, instead of only `clipboard_busy`.
+- Every attempt's result word and time are kept in `msty-key-refresh.json` in AURELIUS's private folder. The key is
+  never written there.
+- A clipboard held open by another program is waited for up to 10 seconds instead of 2 (`CLIPBOARD_WAIT`).
+
+### Fixed
+- Clipboard text that is listed but cannot be read (for example, the program that copied it was closed before
+  handing it over) no longer stops the fetch. It counts as empty, since nobody could paste it
+  (`integrations/msty/personal/msty_key.clipboard_snapshot`).
+
+### Tests
+- 5 new tests in `tests/test_msty_key.py`; the key, relay and Msty window tests pass on Windows (51) and Linux (50,
+  one Windows-only test skipped).
+
 ## 10.23.3 - Three small fixes from the 9 Dec review (2026-12-10)
 
 Night run. Nothing changes how votes are decided.

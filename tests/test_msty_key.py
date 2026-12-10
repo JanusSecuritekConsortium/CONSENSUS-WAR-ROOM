@@ -126,3 +126,51 @@ def test_scripts_never_read_or_print_the_key():
     # The history clean-up prints only a count.
     assert 'DeleteItemFromHistory' in forget and '"removed $removed"' in forget
     assert 'Write-Host' not in forget and '$text"' not in forget
+
+
+# ---- 10.23.4: the failure says which step and why, waits longer, and an unreadable clipboard is not a stop ------
+
+def test_a_busy_clipboard_names_the_step_and_the_error(fake, monkeypatch):
+    def busy(): raise OSError('The clipboard is in use')
+    monkeypatch.setattr(msty_key, 'clipboard_snapshot', busy)
+    assert msty_key.refresh() == 'clipboard_busy:before:OSError'
+    assert fake['scripts'] == []
+
+
+def test_a_failed_read_after_the_copy_names_its_step_and_puts_the_clipboard_back(fake, monkeypatch):
+    def broken(): raise RuntimeError('cannot read')
+    monkeypatch.setattr(msty_key, 'clipboard_text', broken)
+    assert msty_key.refresh() == 'clipboard_busy:after:RuntimeError'
+    assert fake['saved'] is None and fake['restored'] == 'owner text'
+
+
+def test_each_result_is_recorded_without_the_key(fake, tmp_path):
+    import json
+    assert msty_key.refresh() == 'refreshed'
+    text = (tmp_path / msty_key.RESULT_FILE).read_text(encoding='utf-8')
+    assert json.loads(text)['result'] == 'refreshed' and 'at' in json.loads(text)
+    assert KEY not in text and 'b5b6' not in text
+    fake['copy_line'] = 'not_found:Auth'
+    msty_key.refresh()
+    assert json.loads((tmp_path / msty_key.RESULT_FILE).read_text(encoding='utf-8'))['result'] == 'not_found:Auth'
+
+
+class _UnreadableText(_FakeClipboard):
+    def GetClipboardData(self, fmt): raise _Error(1418)
+
+
+def test_listed_text_that_cannot_be_read_counts_as_empty(monkeypatch):
+    # The program that copied it was closed before handing the text over; nobody can paste it.
+    monkeypatch.setattr(msty_key, '_clipboard', lambda: _UnreadableText(text='listed'))
+    assert msty_key.clipboard_snapshot() == ''
+
+
+def test_a_held_clipboard_is_waited_for_ten_seconds(monkeypatch):
+    import sys, types
+    tries = []
+    module = types.SimpleNamespace(OpenClipboard=lambda: tries.append(1) or (_ for _ in ()).throw(OSError('held')))
+    monkeypatch.setitem(sys.modules, 'win32clipboard', module)
+    monkeypatch.setattr(msty_key.time, 'sleep', lambda seconds: None)
+    with pytest.raises(OSError):
+        msty_key._clipboard()
+    assert len(tries) == 100 and msty_key.CLIPBOARD_WAIT == 10

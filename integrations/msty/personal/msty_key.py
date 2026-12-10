@@ -9,9 +9,13 @@ The key is never printed, logged or sent anywhere else.
 
 Set refresh_msty_key to false in the local account store to turn this off; the setup form then opens as
 before.
+
+Each attempt's result word (never the key) is kept in msty-key-refresh.json, so a failed night can be explained
+afterwards (10.23.4).
 """
 import json
 import subprocess
+from datetime import datetime, timezone
 import time
 from pathlib import Path
 from . import store
@@ -19,6 +23,8 @@ from .msty_local import Client
 
 DEFAULT_URL = 'http://127.0.0.1:6274/mcp'
 HERE = Path(__file__).resolve().parent
+CLIPBOARD_WAIT = 10  # seconds to wait for a clipboard another program holds open (2 until 10.23.4)
+RESULT_FILE = 'msty-key-refresh.json'
 
 
 def _powershell(script, *args, timeout=90):
@@ -35,7 +41,7 @@ def _powershell(script, *args, timeout=90):
 
 def _clipboard():
     import win32clipboard
-    for _ in range(20):
+    for _ in range(int(CLIPBOARD_WAIT * 10)):
         try:
             win32clipboard.OpenClipboard()
             return win32clipboard
@@ -62,7 +68,12 @@ def clipboard_snapshot():
     cb = _clipboard()
     try:
         if cb.IsClipboardFormatAvailable(cb.CF_UNICODETEXT):
-            return cb.GetClipboardData(cb.CF_UNICODETEXT)
+            try:
+                return cb.GetClipboardData(cb.CF_UNICODETEXT)
+            except Exception:
+                # Text is listed but cannot be read, for example when the program that copied it was closed
+                # before handing it over (10.23.4). Nobody can paste it, so there is nothing to keep.
+                return ''
         return '' if _format_count(cb) == 0 else None
     finally:
         cb.CloseClipboard()
@@ -100,14 +111,32 @@ def saved_url():
     return url if isinstance(url, str) and url.startswith('http://') else DEFAULT_URL
 
 
+def _record(result):
+    """Keep the last attempt's result word and time; never the key."""
+    try:
+        store.ROOT.mkdir(parents=True, exist_ok=True)
+        (store.ROOT / RESULT_FILE).write_text(
+            json.dumps({'result': result, 'at': datetime.now(timezone.utc).isoformat()}), encoding='utf-8')
+    except OSError:
+        pass
+
+
 def refresh():
-    """Fetch, check and save the current key. Returns 'refreshed' or the reason it did not."""
+    """Fetch, check and save the current key. Returns 'refreshed' or the reason it did not, and records it."""
+    result = _refresh()
+    _record(result)
+    return result
+
+
+def _refresh():
     if store.load().get('refresh_msty_key', True) is False:
         return 'disabled'
     try:
         before = clipboard_snapshot()
-    except Exception:
-        return 'clipboard_busy'
+    except Exception as error:
+        # Which step and which error, not only "busy" (10.23.4): a missing library or an unreadable clipboard
+        # looked the same as a clipboard held open by another program.
+        return f'clipboard_busy:before:{type(error).__name__}'
     if before is None:
         return 'clipboard_holds_other_content'  # do not replace the owner's image or files
     key = ''
@@ -119,8 +148,8 @@ def refresh():
         first, last = parts[1], parts[2]
         try:
             key = clipboard_text().strip()
-        except Exception:
-            return 'clipboard_busy'
+        except Exception as error:
+            return f'clipboard_busy:after:{type(error).__name__}'
     finally:
         try:
             restore_clipboard(before)
