@@ -35,7 +35,9 @@ class DataSourceCache:
             return None
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            return None
+        if not isinstance(payload, dict):
             return None
         fetched_at = _parse(payload.get("fetched_at"))
         age = (datetime.now(timezone.utc) - fetched_at).total_seconds() if fetched_at else None

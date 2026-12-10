@@ -1,5 +1,24 @@
 # Changelog
 
+## 10.23.6 - four small fixes from the 10 Dec review (2026-12-11)
+
+The 23:00 review of 10 December found four small faults; Codex, Gemini and Claude agreed on all four. Nothing changes
+how votes are decided. The exe is rebuilt, since the vote code it contains changed.
+
+### Fixed
+- A session-memory file that cannot be read (held by another program, or with broken text) no longer stops a vote
+  before any voter is asked. It is read as empty and left in place, and the event `session_memory_unreadable` names
+  only the error type (`core/memory/session.py`).
+- A damaged data-source cache file (broken text, or not a JSON object) is now a cache miss instead of an error that
+  could stop AETERNUM's enrichment (`core/data_sources/cache.py`).
+- "Search decisions" returns nothing when nothing matches, instead of filling the list with unrelated earlier votes;
+  votes still get the latest ones (`core/memory/retrieval.py`).
+- A log write that fails after the verdict (disk full, file in use) no longer marks a finished phone or MCP vote as
+  failed; the verdict is returned and saved (`core/tribunal.py`).
+
+### Tests
+- 5 new tests in `tests/test_night_10_23_6.py`; 210 related tests pass on Windows and 209 on Linux.
+
 ## 10.23.5 - AURELIUS waits for the unlock to fetch Msty Go's key (2026-12-10)
 
 The owner asked whether the locked screen kept the key from being copied. Windows' log says yes: the session was

@@ -170,17 +170,20 @@ class Tribunal:
         if not guest:
             self._save_verdict(result)
             self._record_session_memory(result, memory_context, provider_context)
-        log_event(
-            "verdict",
-            {
-                "session_id": session_id,
-                "verdict": result.verdict.value,
-                "confidence": result.confidence,
-                "review_triggers": result.review_triggers,
-                "terminal_branch": result.terminal_branch,
-                "elapsed": round(time.perf_counter() - started, 6),
-            },
-        )
+        try:  # best effort: a log that cannot be written must not lose a finished verdict
+            log_event(
+                "verdict",
+                {
+                    "session_id": session_id,
+                    "verdict": result.verdict.value,
+                    "confidence": result.confidence,
+                    "review_triggers": result.review_triggers,
+                    "terminal_branch": result.terminal_branch,
+                    "elapsed": round(time.perf_counter() - started, 6),
+                },
+            )
+        except OSError:
+            pass
         if not guest:
             self._announce_verdict(result)
             self._queue_verdict_note(result)
@@ -276,4 +279,8 @@ class Tribunal:
         try:
             upsert_session_record(record)
         except Exception as exc:
-            log_event("session_memory_write_failed", {"session_id": result.session_id, "error": str(exc)}, level="WARN")
+            try:
+                log_event("session_memory_write_failed", {"session_id": result.session_id, "error": str(exc)},
+                          level="WARN")
+            except OSError:
+                pass

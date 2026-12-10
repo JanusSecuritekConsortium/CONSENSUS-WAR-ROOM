@@ -41,6 +41,10 @@ def _load_json_object(path: Path, empty: Dict[str, Any]) -> Dict[str, Any]:
         backup = _backup_corrupt(path)
         log_error("session_memory_corruption", exc, {"path": str(path), "backup": str(backup)})
         return dict(empty)
+    except (OSError, UnicodeDecodeError) as exc:
+        # Unreadable (held by another program, or not UTF-8) is not known to be corrupt: leave the file in place.
+        log_event("session_memory_unreadable", {"path": str(path), "error": type(exc).__name__}, level="WARN")
+        return dict(empty)
     if not isinstance(payload, dict):
         backup = _backup_corrupt(path)
         log_event("session_memory_invalid_shape", {"path": str(path), "backup": str(backup)}, level="WARN")

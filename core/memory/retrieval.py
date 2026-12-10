@@ -101,7 +101,7 @@ def retrieve_relevant_context(
 
     latest_items = []
     latest_seen: set[str] = set()
-    for item in [*sessions, *history][-latest:]:
+    for item in ([*sessions, *history][-latest:] if latest > 0 else []):
         if isinstance(item, dict):
             session_id = str(item.get("session_id") or "")
             if session_id in latest_seen or session_id in excluded:
