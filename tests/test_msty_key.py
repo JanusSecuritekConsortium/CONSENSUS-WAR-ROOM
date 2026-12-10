@@ -13,6 +13,7 @@ def fake(tmp_path, monkeypatch):
              'copy_line': 'copied b5b6 9107', 'copied': KEY}
     monkeypatch.setattr(msty_key.store, 'ROOT', tmp_path)
     monkeypatch.setattr(msty_key.store, 'load', lambda: {})
+    monkeypatch.setattr(msty_key, 'screen_locked', lambda: False)
     monkeypatch.setattr(msty_key.store, 'secret_read', lambda account: {'url': 'http://127.0.0.1:6274/mcp'})
     monkeypatch.setattr(msty_key.store, 'secret_write', lambda account, value: state.update(saved=(account, value)))
     monkeypatch.setattr(msty_key, 'clipboard_snapshot', lambda: state['clipboard'])
@@ -174,3 +175,17 @@ def test_a_held_clipboard_is_waited_for_ten_seconds(monkeypatch):
     with pytest.raises(OSError):
         msty_key._clipboard()
     assert len(tries) == 100 and msty_key.CLIPBOARD_WAIT == 10
+
+
+# ---- 10.23.5: nothing is tried behind a locked screen ----------------------------------------------------------------
+
+def test_a_locked_screen_is_not_tried_and_the_clipboard_is_untouched(fake, monkeypatch, tmp_path):
+    import json
+    monkeypatch.setattr(msty_key, 'screen_locked', lambda: True)
+    assert msty_key.refresh() == 'screen_locked'
+    assert fake['scripts'] == [] and 'restored' not in fake and fake['saved'] is None
+    assert json.loads((tmp_path / msty_key.RESULT_FILE).read_text(encoding='utf-8'))['result'] == 'screen_locked'
+
+
+def test_the_lock_check_answers_true_false_or_none():
+    assert msty_key.screen_locked() in (True, False, None)

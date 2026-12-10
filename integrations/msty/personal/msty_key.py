@@ -12,6 +12,10 @@ before.
 
 Each attempt's result word (never the key) is kept in msty-key-refresh.json, so a failed night can be explained
 afterwards (10.23.4).
+
+While the screen is locked the fetch does not try (10.23.5): on 10 Dec every try failed between Msty Go's restart at
+01:51 and the owner's unlock at 07:54, and the key was saved 21 seconds after the unlock. The relay tries again as
+soon as the screen is unlocked.
 """
 import json
 import subprocess
@@ -111,6 +115,31 @@ def saved_url():
     return url if isinstance(url, str) and url.startswith('http://') else DEFAULT_URL
 
 
+def screen_locked():
+    """True while this Windows session is locked, False when unlocked, None when it cannot be told (not Windows)."""
+    try:
+        import ctypes
+        wtsapi = ctypes.windll.wtsapi32
+    except (AttributeError, ImportError, OSError):
+        return None
+    buffer, size = ctypes.c_void_p(), ctypes.c_uint32()
+    # WTS_CURRENT_SERVER_HANDLE (0), WTS_CURRENT_SESSION (-1), WTSSessionInfoEx (25)
+    if not wtsapi.WTSQuerySessionInformationW(None, ctypes.c_uint32(0xFFFFFFFF), 25, ctypes.byref(buffer),
+                                              ctypes.byref(size)):
+        return None
+    try:
+        if size.value < 20:
+            return None
+        # WTSINFOEXW: Level, 4 bytes of padding (the union holds 8-byte counters), then SessionId, SessionState,
+        # SessionFlags (WTS_SESSIONSTATE_LOCK 0, UNLOCK 1)
+        level, _padding, _session, _state, flags = (ctypes.c_int32 * 5).from_address(buffer.value)
+        if level != 1:
+            return None
+        return {0: True, 1: False}.get(flags)
+    finally:
+        wtsapi.WTSFreeMemory(buffer)
+
+
 def _record(result):
     """Keep the last attempt's result word and time; never the key."""
     try:
@@ -131,6 +160,8 @@ def refresh():
 def _refresh():
     if store.load().get('refresh_msty_key', True) is False:
         return 'disabled'
+    if screen_locked() is True:
+        return 'screen_locked'  # Msty Go's copy button and the clipboard do not work behind the lock screen
     try:
         before = clipboard_snapshot()
     except Exception as error:

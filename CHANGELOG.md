@@ -1,5 +1,22 @@
 # Changelog
 
+## 10.23.5 - AURELIUS waits for the unlock to fetch Msty Go's key (2026-12-10)
+
+The owner asked whether the locked screen kept the key from being copied. Windows' log says yes: the session was
+locked from 23:09 to 07:54, every key fetch after Msty Go's restart at 01:51 failed, and the key was saved 21 seconds
+after the unlock. Nothing changes how votes are decided, and the exe is not affected.
+
+### Changed
+- While the Windows session is locked, the key fetch does not try (result `screen_locked`) and the token form does not
+  open on a screen nobody sees (`integrations/msty/personal/msty_key.screen_locked`, read from Windows' session
+  information).
+- When the screen is unlocked and Msty Go still refuses the saved key, the relay checks and fetches the key at once
+  instead of waiting up to 5 minutes (`voice_relay.run`).
+
+### Tests
+- 2 new tests in `tests/test_msty_key.py` and 2 in `tests/test_voice_relay.py`; the lock is faked in the relay tests,
+  since night runs happen behind a locked screen. 55 tests pass on Windows.
+
 ## 10.23.4 - AURELIUS's key fetch says why it failed (2026-12-10)
 
 After the night run restarted Msty Go on 10 December, AURELIUS could not fetch the new Built-in Server key: every try

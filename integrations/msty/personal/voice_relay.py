@@ -401,6 +401,7 @@ def token_form(ready, reason):
         if ready and opened:path.write_text(json.dumps({'opened':False}),encoding='utf-8')
         return
     if opened or store.load().get('open_token_form',True) is False:return
+    if msty_key.screen_locked() is True:return  # nobody can see it; the relay fetches the key on unlock (10.23.5)
     try:launch_token_form()
     except Exception:return  # no desktop session; the Telegram alert still explains the fix
     path.write_text(json.dumps({'opened':True,'at':datetime.now(timezone.utc).isoformat()}),encoding='utf-8')
@@ -444,7 +445,7 @@ def run():
     with single_instance():
         # None, not 0: time.monotonic() counts from boot, so 0 would skip the first check for a minute after boot.
         last_check=None;last_wake=None;last_refresh=None
-        msty_ready=False
+        msty_ready=False;was_locked=False
         failures=0;reason=None;msty_checked_at=None
         while store.load().get('telegram_voice_relay_enabled'):
             try:
@@ -453,6 +454,10 @@ def run():
                     time.sleep(10)
                     continue
                 route=telegram_route()
+                locked=msty_key.screen_locked() is True
+                if was_locked and not locked and not msty_ready:
+                    last_check=None;last_refresh=None  # unlocked: check and fetch the key at once (10.23.5)
+                was_locked=locked
                 if last_check is None or time.monotonic()-last_check>60:
                     client=None
                     try:

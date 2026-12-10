@@ -10,6 +10,8 @@ def isolated(tmp_path,monkeypatch):
     monkeypatch.setattr(relay,'launch_token_form',lambda:pytest.fail('tests never open the real token form'))
     # Tests never drive Msty Go or the real clipboard.
     monkeypatch.setattr(relay.msty_key,'refresh',lambda:'disabled')
+    # Tests run at night too, behind a locked screen; the lock is faked where it matters.
+    monkeypatch.setattr(relay.msty_key,'screen_locked',lambda:False)
 
 
 def update(uid=100, sender=42):
@@ -427,3 +429,42 @@ def test_missing_health_file_reads_not_started(tmp_path, monkeypatch):
     monkeypatch.setattr(relay.store, 'load', lambda: {'telegram_voice_relay_enabled': True})
     monkeypatch.setattr(relay, 'receiver_alive', lambda: None)
     assert relay.health()['status'] == 'not_started'
+
+
+# ---- 10.23.5: a locked screen ------------------------------------------------------------------------------------
+
+def test_token_form_waits_while_the_screen_is_locked(isolated,monkeypatch):
+    opened=[];monkeypatch.setattr(relay,'launch_token_form',lambda:opened.append(1))
+    monkeypatch.setattr(relay.msty_key,'screen_locked',lambda:True)
+    relay.token_form(False,'unauthorized')
+    assert opened==[]
+    assert not (relay.store.ROOT/'msty-token-form.json').exists() or json.loads((relay.store.ROOT/'msty-token-form.json').read_text(encoding='utf-8')).get('opened') is not True
+    monkeypatch.setattr(relay.msty_key,'screen_locked',lambda:False)
+    relay.token_form(False,'unauthorized')
+    assert opened==[1]
+
+
+def test_the_key_is_fetched_at_once_when_the_screen_is_unlocked(isolated,monkeypatch):
+    """Locked: one fetch try (it says screen_locked). Unlocked on the next pass: fetched at once, not 5 minutes on."""
+    states=iter([True,True,False,False])
+    monkeypatch.setattr(relay.msty_key,'screen_locked',lambda:next(states,False))
+    passes=iter(range(4))
+    def enabled_flag():
+        return {'telegram_voice_relay_enabled':next(passes,None) is not None}
+    from contextlib import nullcontext
+    monkeypatch.setattr(relay.store,'load',enabled_flag)
+    monkeypatch.setattr(relay,'single_instance',nullcontext)
+    monkeypatch.setattr(relay,'enabled',lambda:True)
+    monkeypatch.setattr(relay,'telegram_route',lambda:{'chat_id':'42'})
+    class Client:
+        def initialize(self):raise RuntimeError('401')
+        def close(self):pass
+    monkeypatch.setattr(relay,'Client',Client)
+    monkeypatch.setattr(relay,'msty_failure',lambda error:'unauthorized')
+    fetched=[];monkeypatch.setattr(relay.msty_key,'refresh',lambda:fetched.append(1) or 'screen_locked')
+    monkeypatch.setattr(relay,'token_form',lambda ready,reason:None)
+    monkeypatch.setattr(relay,'msty_alert',lambda route,ready,failures,reason:None)
+    monkeypatch.setattr(relay,'api',lambda route,method,data:[])
+    monkeypatch.setattr(relay.time,'sleep',lambda seconds:None)
+    relay.run()
+    assert len(fetched)==2  # once while locked, once right after the unlock
