@@ -230,13 +230,12 @@ def _guest_local_only() -> bool:
     return online.setting("CONSENSUS_GUEST_ONLINE", "0") != "1"
 
 
-def _voter_memory(local_only: bool = False, settings: Optional[Dict[str, Any]] = None):
-    """Each local voter's installed models in the order it tries them, as (name, bytes), and the memory a vote
-    counts as free: RAM, free graphics memory and the models the voters' server holds, which it unloads before
-    each voter. Raises when it cannot tell. Shared by memory_note and memory_report (10.2.0)."""
-    import psutil
+def voter_models(local_only: bool = False, settings: Optional[Dict[str, Any]] = None, config: Any = None):
+    """Each local voter's installed models in the order it tries them, as (name, bytes), with every model size on
+    the voters' server and its address. Raises when it cannot tell. Shared by memory_note, memory_report (10.2.0)
+    and the start-up screen's memory warning (proposal 54, 10.24.0), so they all weigh the same models."""
     from integrations.msty import api
-    config = settings_config(settings)
+    config = config if config is not None else settings_config(settings)
     base_url = api.resolve_provider_base_url(config)
     sizes = api.model_file_sizes(base_url)
     from core.llm import online
@@ -246,8 +245,8 @@ def _voter_memory(local_only: bool = False, settings: Optional[Dict[str, Any]] =
     node_overrides = config.node_overrides if isinstance(getattr(config, "node_overrides", None), dict) else {}
     nodes = apply_node_overrides(DEFAULT_NODES, node_overrides)
     # A voter without its own model setting uses its node's model, so it is measured too (DeepSeek, 2026-11-24).
+    # Only the three voters: ARBITER's model setting is not loaded during the deliberation (proposal 54, 10.24.0).
     names = {agent: overrides.get(agent) or getattr(nodes.get(agent), "model", "") for agent in TRIBUNAL_AGENT_IDS}
-    names.update({agent: name for agent, name in overrides.items() if agent not in names})
     voters: Dict[str, List[Tuple[str, int]]] = {}
     for agent, name in names.items():
         # Voters on an online model load nothing locally unless every online attempt fails.
@@ -257,6 +256,27 @@ def _voter_memory(local_only: bool = False, settings: Optional[Dict[str, Any]] =
                   if model in sizes]
         if usable:
             voters[agent] = usable
+    return voters, sizes, base_url
+
+
+def smallest_need(voters: Dict[str, List[Tuple[str, int]]]) -> Optional[Tuple[str, int]]:
+    """The voter whose smallest allowed model is the largest, and that model's bytes. The runtime moves on to a
+    smaller same-maker backup when the main model does not fit (9.21.1), so a voter fits when its smallest allowed
+    model fits (Codex review 2026-11-24)."""
+    needed = {agent: min(size for _, size in models) for agent, models in voters.items() if models}
+    if not needed:
+        return None
+    agent = max(needed, key=needed.get)
+    return agent, needed[agent]
+
+
+def _voter_memory(local_only: bool = False, settings: Optional[Dict[str, Any]] = None):
+    """Each local voter's installed models in the order it tries them, as (name, bytes), and the memory a vote
+    counts as free: RAM, free graphics memory and the models the voters' server holds, which it unloads before
+    each voter. Raises when it cannot tell. Shared by memory_note and memory_report (10.2.0)."""
+    import psutil
+    from integrations.msty import api
+    voters, sizes, base_url = voter_models(local_only, settings)
     if not voters:
         return voters, 0
     # Every model the router holds is unloaded before a voter's model loads, so its memory counts as free.
@@ -276,16 +296,14 @@ def memory_note(*, local_only: bool = False, settings: Optional[Dict[str, Any]] 
         voters, free = _voter_memory(local_only, settings)
     except Exception:
         return None
-    # The runtime moves on to a smaller same-maker backup when the main model does not fit (9.21.1), so a
-    # voter fits when its smallest allowed model fits (Codex review 2026-11-24).
-    needed = {agent: min(size for _, size in models) for agent, models in voters.items()}
-    if not needed:
+    largest = smallest_need(voters)
+    if largest is None:
         return None
-    agent = max(needed, key=needed.get)
-    if needed[agent] + api.MEMORY_HEADROOM_BYTES <= free:
+    agent, size = largest
+    if size + api.MEMORY_HEADROOM_BYTES <= free:
         return None
     gb = lambda value: f"{value / 2**30:.0f} GB"
-    return (f"Low memory: {agent}'s model needs about {gb(needed[agent])} (its smallest allowed model, backups "
+    return (f"Low memory: {agent}'s model needs about {gb(size)} (its smallest allowed model, backups "
             f"included), but only about {gb(free)} of RAM and "
             "graphics memory is free. The deliberation will probably fail or slow the PC; close other programs "
             "or unload other models first.")

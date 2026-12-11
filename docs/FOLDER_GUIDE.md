@@ -19,7 +19,7 @@ Updated 2026-10-09.
 | `archive/` | Historical source; inactive prototypes are grouped in `archive/prototypes/` |
 | `external/` | Existing third-party sources required by voice integrations |
 
-The newest report in each archived family remains at its original report-root path for existing export fallbacks. Runtime histories, verdicts, dossiers, screenshots and `dist/_ARBITER` / `dist/reports` keep their paths.
+The newest report in each archived family remains at its original report-root path for existing export fallbacks. Runtime histories, verdicts, dossiers, screenshots and `dist/_ARBITER` / `dist/reports` keep their paths. Since 10.24.0 the desktop program keeps its vote records (history, session memory, outcomes) in the repository's `_ARBITER`, shared with phone and MCP votes; `dist/_ARBITER` keeps its settings and caches.
 
 Older executable copies and feature build snapshots are grouped outside the source tree under `G:\Backup\Consensus`. Historical personal notes formerly in root `memory/` are preserved with provenance in the canonical private vault; active session memory remains under `_ARBITER/memory/`.
 

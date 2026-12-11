@@ -6,8 +6,11 @@ vote would fail. On a busy news day BELLATOR's prompt reached 9,572 tokens. Rath
 are trimmed in this order until the prompt fits: archive reference passages, news citations, news items,
 AETERNUM data items, older retrieved decisions, deliberation rounds older than the latest, the data feeds'
 health reports, the personal brief (shortened to its floor), the passages looked up for earlier extra rounds,
-the latest earlier round, shortened to each voter's vote, claim, objection and conditions, and last the latest
-extra round's looked-up passages, shortened. (Owner, 4 Dec 2026, proposal 32: the brief is shortened before the
+the question lists of the owner's earlier answers, the owner's earlier answers (shortened; the latest answer is
+kept whole and every answer stays whole in the saved record), the latest earlier round, shortened to each voter's
+vote, claim, objection and conditions, and last the latest extra round's looked-up passages, shortened.
+(Proposal 52, owner: "The first six", 11 Dec 2026: every answer of up to 4,000 characters and its questions stayed
+in the prompt, so a long vote with long answers could be refused by the server late on.) (Owner, 4 Dec 2026, proposal 32: the brief is shortened before the
 looked-up passages go, since those are the evidence the voters asked for.) The proposal, the voter's instructions, the current round and each
 peer's claim in the latest earlier round (which later rounds must answer) are never cut.
 
@@ -61,6 +64,11 @@ LATEST_REASONING_CHARS = 300   # of each peer's reasoning when the latest round 
 EARLIER_LOOKUP = "lookup_answers.earlier"
 LATEST_LOOKUP = "lookup_answers.latest"
 LOOKUP_PASSAGE_CHARS = 300     # of each of the latest extra round's passages when they are shortened
+# The owner's answers to the voters' questions (proposal 52): earlier answers lose their question lists, then are
+# shortened; the latest answer is never cut here.
+EARLIER_OWNER_QUESTIONS = "owner_answers.earlier.questions"
+EARLIER_OWNER_ANSWERS = "owner_answers.earlier"
+OWNER_ANSWER_CHARS = 800       # of each earlier answer when it is shortened
 
 
 def char_budget(max_output_tokens: int, system_prompt_chars: int = 0) -> int:
@@ -147,6 +155,31 @@ def _drop_earlier_lookup(context: Dict[str, Any]) -> bool:
     return False
 
 
+def _drop_earlier_owner_questions(context: Dict[str, Any]) -> bool:
+    """Drop the question lists of all but the latest owner answer. True only if one was dropped."""
+    answers = context.get("owner_answers")
+    changed = False
+    for entry in answers[:-1] if isinstance(answers, list) else []:
+        if isinstance(entry, dict) and "questions" in entry:
+            del entry["questions"]
+            changed = True
+    return changed
+
+
+def _shorten_earlier_owner_answers(context: Dict[str, Any]) -> bool:
+    """Shorten each owner answer but the latest once. A quote must match the text the voter saw, and
+    evidence_passages follows the context. True only if something changed, so the fitting loop always ends."""
+    answers = context.get("owner_answers")
+    changed = False
+    for entry in answers[:-1] if isinstance(answers, list) else []:
+        text = entry.get("text") if isinstance(entry, dict) else None
+        if isinstance(text, str) and len(text) > OWNER_ANSWER_CHARS and not entry.get("shortened_to_fit"):
+            entry["text"] = text[:OWNER_ANSWER_CHARS].rstrip() + " [shortened to fit]"
+            entry["shortened_to_fit"] = True
+            changed = True
+    return changed
+
+
 def _shorten_latest_lookup(context: Dict[str, Any]) -> bool:
     """Shorten each remaining looked-up passage once. A quote must match the shortened text the voter saw, and
     evidence_passages follows the context, so the quote check stays consistent. True only if something changed."""
@@ -182,6 +215,10 @@ def fit_prompt(render: Callable[[Dict[str, Any]], str], context: Dict[str, Any],
                 trimmed.append(".".join(BRIEF))
             elif _drop_earlier_lookup(context):
                 trimmed.append(EARLIER_LOOKUP)
+            elif _drop_earlier_owner_questions(context):
+                trimmed.append(EARLIER_OWNER_QUESTIONS)
+            elif _shorten_earlier_owner_answers(context):
+                trimmed.append(EARLIER_OWNER_ANSWERS)
             elif _shorten_latest_round(context):
                 trimmed.append(LATEST_ROUND)
             elif _shorten_latest_lookup(context):

@@ -133,15 +133,19 @@ def test_every_theme_shows_the_memory_warning_beside_msty_status(theme: str) -> 
 
 
 def test_the_boot_check_works_out_what_the_biggest_model_needs(monkeypatch) -> None:
+    # 10.24.0 (proposal 54): the voters as the phone's memory check measures them, each by its smallest allowed model.
+    from integrations.mcp import tribunal_job
     from integrations.msty import api
 
     gib = 2**30
-    monkeypatch.setattr(api, "model_file_sizes", lambda _url: {"small.gguf": 5 * gib, "big.gguf": 16 * gib, "chat.gguf": 6 * gib})
+    sizes = {"small.gguf": 5 * gib, "big.gguf": 16 * gib, "backup.gguf": 12 * gib, "chat.gguf": 6 * gib}
+    voters = {"AETERNUM": [("big.gguf", 16 * gib), ("backup.gguf", 12 * gib)], "BELLATOR": [("small.gguf", 5 * gib)]}
+    monkeypatch.setattr(tribunal_job, "voter_models", lambda **_kw: (voters, sizes, "http://127.0.0.1:9"))
     monkeypatch.setattr(api, "loaded_models", lambda _url: ["chat.gguf"])
-    health = {"provider": {"base_url": "http://127.0.0.1:9", "resolved_required_models": {"ARBITER": "small.gguf", "AETERNUM": "big.gguf"}}}
+    health = {"provider": {"base_url": "http://127.0.0.1:9"}}
     assert boot.BootProviderCheck.memory_need(health) == {
         "agent": "AETERNUM",
-        "needed_mb": (16 * gib + api.MEMORY_HEADROOM_BYTES) // 2**20,
+        "needed_mb": (12 * gib + api.MEMORY_HEADROOM_BYTES) // 2**20,
         "resident_mb": 6 * 1024,
     }
     assert boot.BootProviderCheck.memory_need({"provider": {"status": "offline"}}) is None
@@ -151,8 +155,11 @@ def test_the_boot_check_counts_msty_local_ai_models_a_vote_would_unload(monkeypa
     from core.llm import backends
     from integrations.msty import api
 
+    from integrations.mcp import tribunal_job
+
     gib = 2**30
-    monkeypatch.setattr(api, "model_file_sizes", lambda _url: {"big.gguf": 16 * gib})
+    monkeypatch.setattr(tribunal_job, "voter_models", lambda **_kw: ({"AETERNUM": [("big.gguf", 16 * gib)]},
+                                                                      {"big.gguf": 16 * gib}, "http://127.0.0.1:9101"))
     monkeypatch.setattr(api, "loaded_models", lambda _url: [])
     asked: list[str] = []
 

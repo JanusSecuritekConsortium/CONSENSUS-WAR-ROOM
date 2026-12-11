@@ -279,7 +279,18 @@ def split_list(value: str) -> List[str]:
     ]
 
 
+_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+
+
 def parse_unit_float(value: str) -> Optional[float]:
+    numbers = _NUMBER.findall(value)
+    if any("," in number for number in numbers):
+        # "CONFIDENCE: 0,85" was read as 0 and accepted, so a confident voter could fall below the quorum
+        # (proposal 53, owner: "The first six", 11 Dec 2026). One number written with a decimal comma is read as
+        # its value; any other number with a comma between digits is refused, which costs one correction.
+        if len(numbers) != 1:
+            return None
+        value = value.replace(numbers[0], numbers[0].replace(",", "."), 1)
     found = re.search(r"(?<![\w.])([+-]?(?:\d+(?:\.\d+)?|\.\d+))\s*(%)?(?!\w|\.\d)", value)
     if not found:
         return None

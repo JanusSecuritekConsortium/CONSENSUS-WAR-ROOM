@@ -56,10 +56,18 @@ def _printed_once(context: Dict[str, Any]) -> Dict[str, Any]:
             return {**item, "text": IN_EVIDENCE_PASSAGES}
         return item
 
+    def vote_once(item: Any) -> Any:
+        # An earlier vote's proposal and summary are inside its passage: printed beside it as well, a voter quoted
+        # the summary past the passage's end and was refused (proposal 49, owner: "The first six", 11 Dec 2026).
+        shown = once(item)
+        if shown is not item:
+            shown = {key: value for key, value in shown.items() if key not in {"proposal", "summary"}}
+        return shown
+
     view = dict(context)
     memory = view.get("memory_context")
     if isinstance(memory, dict) and isinstance(memory.get("items"), list):  # earlier votes' passages (10.20.0)
-        view["memory_context"] = {**memory, "items": [once(item) for item in memory["items"]]}
+        view["memory_context"] = {**memory, "items": [vote_once(item) for item in memory["items"]]}
     if isinstance(view.get("owner_answers"), list):
         view["owner_answers"] = [once(item) for item in view["owner_answers"]]
     if isinstance(view.get("lookup_answers"), list):

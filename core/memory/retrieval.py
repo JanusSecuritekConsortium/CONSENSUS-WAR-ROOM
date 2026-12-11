@@ -11,7 +11,10 @@ from core.memory.outcomes import OUTCOMES_PATH, describe, load_outcomes, track_r
 from core.memory.session import load_session_memory
 
 DECISION_SOURCE = "decision:"  # an earlier vote's source id, as in a rerun's look-up (core.tribunal)
-DECISION_PASSAGE_CHARS = 500
+# Proposal 49 (owner: "The first six", 11 Dec 2026): at 500 characters the passage cut most real votes' summaries
+# (600 to 700 characters in the desktop's history), while the prompt also printed the whole summary, so a voter
+# quoting its later words was refused. The passage now holds a whole summary and is the only copy the voter reads.
+DECISION_PASSAGE_CHARS = 1000
 
 
 def decision_passage(item: Dict[str, Any]) -> str:

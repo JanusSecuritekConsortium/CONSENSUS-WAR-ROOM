@@ -38,9 +38,26 @@ PORTABLE_DRIVE = resolve_portable_drive()
 
 def on_portable_drive(*parts: str) -> Path:
     return PORTABLE_DRIVE.joinpath(*parts)
+
+
+def resolve_shared_root(system_root: Path) -> Path:
+    """The folder whose `_ARBITER` every way of starting a vote shares. The desktop program runs from
+    `<repository>\\dist`, while phone, MCP, web API and command-line votes run from the repository itself; a program
+    inside a `dist` folder whose parent has `_ARBITER` uses the parent's. The vote lock has used this rule since
+    10.1.0 (core.vote_lock.shared_root); the vote records follow it since 10.24.0."""
+    root = Path(system_root)
+    if root.name.lower() == "dist" and (root.parent / "_ARBITER").is_dir():
+        return root.parent
+    return root
+
+
 ARBITER_DIR = SYSTEM_ROOT / "_ARBITER"
+# One memory of earlier votes for the desktop program and the phone, MCP and command-line votes (proposal 58, owner:
+# "The first six", 11 Dec 2026). Before, the desktop kept its own history, session memory and outcomes in
+# dist\_ARBITER, so each side's earlier votes, outcomes and counts were partial. Settings stay beside each program.
+SHARED_ARBITER_DIR = resolve_shared_root(SYSTEM_ROOT) / "_ARBITER"
 # Test runs set this (tests/conftest.py) so the deliberations they run never land in the owner's decision records.
-DECISION_STORE_DIR = Path(os.environ["CONSENSUS_TEST_DECISION_DIR"]) if os.environ.get("CONSENSUS_TEST_DECISION_DIR") else ARBITER_DIR
+DECISION_STORE_DIR = Path(os.environ["CONSENSUS_TEST_DECISION_DIR"]) if os.environ.get("CONSENSUS_TEST_DECISION_DIR") else SHARED_ARBITER_DIR
 HISTORY_PATH = DECISION_STORE_DIR / "decision_history.json"
 GENESIS_HISTORY_PATH = ARBITER_DIR / "decision_history_genesis.json"
 BUNDLED_CONFIG_PATH = RESOURCE_ROOT / "_ARBITER" / "genesis_config.json"

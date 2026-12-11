@@ -1,5 +1,37 @@
 # Changelog
 
+## 10.24.0 - six approved improvements (2026-12-11)
+
+The owner approved the first six proposals of the 11 December list ("The first six"). Four change what the voters may
+cite or how their answers are read, so each needs a night test vote before it counts as proven. The exe is rebuilt.
+
+### Changed
+- **A voter may cite an earlier source its trimmed prompt left out** (proposal 56). When a long vote shortens a
+  voter's prompt, the sources and passages that voter was shown in earlier rounds stay citable, with the fuller text
+  it saw. Before, a correct citation of an earlier round's source was refused as unknown. Only the voter's own earlier
+  sources count, and a wrong quote is still refused. The event `earlier_sources_kept` names the sources
+  (`core/voting/orchestrator.py`).
+- **A decimal comma is read** (proposal 53). `CONFIDENCE: 0,85` now counts as 0.85 instead of a missing value; a line
+  with two numbers and a comma, or a thousands comma, is still refused (`core/voting/parser.py`).
+- **Long owner answers fit** (proposal 52). When a prompt is too long, earlier answers from the owner first lose the
+  questions they answered, then are shortened to 800 characters; the latest answer stays whole, and the saved record
+  keeps every answer in full (`core/prompting/fit.py`).
+- **An earlier vote is shown once, as its citable passage** (proposal 49). The passage now holds up to 1000
+  characters (was 500), enough for a whole summary, and its proposal and summary are no longer printed a second time
+  beside it. Before, a voter quoting the end of a long summary was refused (`core/memory/retrieval.py`,
+  `core/prompting/assembler.py`).
+- **The start-up memory warning measures the voters as the phone does** (proposal 54): the three voters only (not
+  ARBITER, which a vote does not load), no voter on an online model, and each by its smallest allowed model. The phone
+  check no longer counts ARBITER's model setting either (`tools/boot.py`, `integrations/mcp/tribunal_job.py`).
+- **One vote history for the desktop and the phone** (proposal 58). The desktop program now keeps its decision
+  history, session memory and outcomes in the repository's `_ARBITER`, found by the vote lock's rule, so earlier votes,
+  outcomes and counts are the same everywhere. Its settings stay in `dist\_ARBITER`. The desktop's earlier records were
+  merged once by vote id after a backup (`core/paths.py`, `core/vote_lock.py`, `core/memory/outcomes.py`).
+
+### Tests
+- 23 new tests in `tests/test_approved_10_24_0.py`; two 10.22.0 start-up memory tests now describe the voters'
+  measure. The 100 related test files pass: 1004 tests on Windows, 1001 on Linux (3 window tests skipped there).
+
 ## 10.23.6 - four small fixes from the 10 Dec review (2026-12-11)
 
 The 23:00 review of 10 December found four small faults; Codex, Gemini and Claude agreed on all four. Nothing changes

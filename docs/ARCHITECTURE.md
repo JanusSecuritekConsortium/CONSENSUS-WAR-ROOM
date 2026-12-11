@@ -282,6 +282,15 @@ CONSENSUS keeps persistent reasoning memory in:
 - `_ARBITER/decision_history.json`: existing decision audit log.
 - `_ARBITER/memory/session_memory.json`: session-level proposal, vote, verdict, provider, model, context, and tag memory.
 - `_ARBITER/memory/context_index.json`: readable keyword/tag index rebuilt from session memory.
+- `_ARBITER/memory/outcomes.json`: the owner's marks on how earlier verdicts turned out.
+
+Since 10.24.0 these records sit in one shared `_ARBITER`, found by the vote lock's rule (`core.paths.resolve_shared_root`):
+the desktop program in `dist` uses the repository's folder, so desktop, phone, MCP, web API and command-line votes see
+the same earlier votes and outcomes. Settings (`genesis_config.json`) stay beside each program.
+
+An earlier vote reaches the voters once, as a citable passage (`decision:<session id>`) of up to 1000 characters that
+holds its outcome, proposal, verdict and summary; its proposal and summary are not printed a second time beside it, so
+any quote a voter takes from it can be checked (10.24.0).
 
 Session memory writes use atomic temporary-file replacement. If a session memory file is malformed, it is moved to a `.bak` corruption backup and a clean empty memory object is used. Memory failures are logged as WARN in GUI flows rather than crashing the War Room.
 

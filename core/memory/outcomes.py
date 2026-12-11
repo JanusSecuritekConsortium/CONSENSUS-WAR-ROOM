@@ -12,9 +12,10 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from core.history import is_real_decision
-from core.paths import ARBITER_DIR, HISTORY_PATH
+from core.paths import DECISION_STORE_DIR, HISTORY_PATH
 
-OUTCOMES_PATH = ARBITER_DIR / "memory" / "outcomes.json"
+# Beside the shared decision history (proposal 58, 10.24.0), so the desktop and phone votes share their outcomes.
+OUTCOMES_PATH = DECISION_STORE_DIR / "memory" / "outcomes.json"
 RESULTS = ("good", "mixed", "bad")
 DECIDED = ("APPROVE", "APPROVED", "CONDITIONAL_APPROVAL", "CAUTION", "DENY", "DENIED")
 

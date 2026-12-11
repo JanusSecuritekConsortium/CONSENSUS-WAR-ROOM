@@ -30,13 +30,9 @@ def shared_root(system_root: Optional[Path] = None) -> Path:
     could still run together (Codex review 2026-11-28, proposal 3). A program inside a `dist` folder whose parent
     has `_ARBITER` now locks the parent's file.
     """
-    if system_root is None:
-        from core.paths import SYSTEM_ROOT
-        system_root = SYSTEM_ROOT
-    root = Path(system_root)
-    if root.name.lower() == "dist" and (root.parent / "_ARBITER").is_dir():
-        return root.parent
-    return root
+    from core.paths import SYSTEM_ROOT, resolve_shared_root
+    # The vote records follow the same rule since 10.24.0 (proposal 58), so it lives in core.paths.
+    return resolve_shared_root(Path(SYSTEM_ROOT if system_root is None else system_root))
 
 
 def lock_path() -> Path:

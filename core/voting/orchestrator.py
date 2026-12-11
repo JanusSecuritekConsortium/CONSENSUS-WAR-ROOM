@@ -61,6 +61,40 @@ def new_passages(found: list, query: str, context: Dict[str, Any],
     return fresh[:MAX_LOOKUP_PASSAGES]
 
 
+def supplied_by_source(context: Dict[str, Any]) -> Dict[str, list]:
+    """The sources this prompt gave a voter, each with its passages (empty for a source without text)."""
+    records = [record for record in context.get("evidence_passages", []) or []
+               if isinstance(record, dict) and record.get("kind") == "reference"]
+    return {source: [deepcopy(record) for record in records if record.get("source") == source]
+            for source in context.get("evidence_source_ids") or evidence_source_ids(context) if source != "proposal"}
+
+
+def carry_earlier_sources(context: Dict[str, Any], earlier: Dict[str, list]) -> list[str]:
+    """Keep the sources a voter was given in an earlier round citable when this round's prompt had to leave them out
+    (proposal 56, owner: "The first six", 11 Dec 2026). In the night votes of 10 and 11 Dec RATIONALIS's round-2
+    prompt was trimmed to fit, dropping the earlier votes it had been given in round 1; it cited one again, was
+    refused twice and so was its backup, and the vote stopped after round 1. A quote is still checked against the
+    passage the voter was given; a passage shortened since then keeps the fuller text the voter saw too. Changes the
+    context in place; returns the sources no longer in the prompt that stay citable."""
+    current = set(context.get("evidence_source_ids") or evidence_source_ids(context))
+    passages = context.setdefault("evidence_passages", [])
+    kept, without_text, added = [], [], False
+    for source, records in earlier.items():
+        for record in records:
+            if record not in passages:
+                passages.append(deepcopy(record))
+                added = True
+        if source not in current:
+            kept.append(source)
+            if not records:
+                without_text.append({"source": source})
+    if without_text:
+        context["earlier_round_sources"] = without_text
+    if kept or added:
+        context["evidence_source_ids"] = evidence_source_ids(context)
+    return sorted(kept)
+
+
 def owner_questions(votes: Dict[str, Vote]) -> list[Dict[str, Any]]:
     """What each undecided voter says would settle its vote: its change condition and conditions.
 
@@ -153,6 +187,7 @@ class VotingOrchestrator:
         previous_rounds: list[Dict[str, Any]] = []
         self.owner_answers = []
         self.lookup_answers = []
+        given: Dict[str, Dict[str, list]] = {}  # each voter's sources from earlier rounds (proposal 56)
 
         def schedule():
             yield from phases
@@ -265,6 +300,14 @@ class VotingOrchestrator:
                     log_event("prompt_trimmed_to_fit", {"session_id": session_id, "agent_id": agent_id, "round": number,
                                                         "trimmed": len(trimmed), "parts": sorted(set(trimmed)),
                                                         "prompt_chars": len(prompt)})
+                supplied_now = supplied_by_source(runtime_context)
+                kept = carry_earlier_sources(runtime_context, given.get(agent_id, {}))
+                for source, records in supplied_now.items():
+                    seen = given.setdefault(agent_id, {}).setdefault(source, [])
+                    seen.extend(record for record in records if record not in seen)
+                if kept:
+                    log_event("earlier_sources_kept", {"session_id": session_id, "agent_id": agent_id, "round": number,
+                                                       "sources": kept})
                 self._emit(on_event, {"type": "agent_started", "round": number, "phase": phase, "agent_id": agent_id, "context": deepcopy(runtime_context)})
                 started = time.perf_counter()
                 raw = ""

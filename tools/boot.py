@@ -145,32 +145,36 @@ class BootProviderCheck:
 
         health = MstyRuntime(config).health_check()
         if config.backend != "mock":
-            memory = BootProviderCheck.memory_need(health, config.msty_base_url)
+            memory = BootProviderCheck.memory_need(health, config.msty_base_url, config)
             if memory:
                 health["boot_memory"] = memory
         return health
 
     @staticmethod
-    def memory_need(health: dict[str, Any], local_ai_url: str | None = None) -> dict[str, Any] | None:
+    def memory_need(health: dict[str, Any], local_ai_url: str | None = None, config: Any = None) -> dict[str, Any] | None:
         """What the biggest voter's model needs, by the vote's own rule (runtime._make_room_for: the model file
         plus MEMORY_HEADROOM_BYTES), and what the models Msty holds now would give back, in MB (10.22.0). The
         boot screen weighs it against the PC's free memory and warns before a vote that could not load.
 
+        The voters are measured as the phone's memory check measures them (proposal 54, owner: "The first six",
+        11 Dec 2026): the three voters only, not ARBITER, which a vote does not load; not a voter on an online
+        model; and each voter by its smallest allowed model, since a vote moves to a backup when the main one does
+        not fit. Before, the biggest "required" model counted, so the warning could show wrongly or miss.
+
         The vote unloads the voters' server's other models and, when memory is short, Msty Local AI's (AURELIUS's
         assistant), so both count as memory it gets back."""
+        from integrations.mcp import tribunal_job
         from integrations.msty import api
 
         provider = health.get("provider", health) if isinstance(health, dict) else {}
-        base_url = provider.get("base_url") if isinstance(provider, dict) else None
-        models = (provider.get("resolved_required_models") or {}) if isinstance(provider, dict) else {}
-        if not base_url or not isinstance(models, dict):
-            return None
+        if not isinstance(provider, dict) or not provider.get("base_url"):
+            return None  # Msty did not answer: nothing to measure
         try:
-            sizes = api.model_file_sizes(str(base_url))
-            need = [(sizes[model], agent) for agent, model in models.items() if model in sizes]
-            if not need:
+            voters, sizes, base_url = tribunal_job.voter_models(config=config)
+            largest = tribunal_job.smallest_need(voters)
+            if largest is None:
                 return None
-            size, agent = max(need)
+            agent, size = largest
             resident = sum(sizes.get(model, 0) for model in api.loaded_models(str(base_url)))
         except Exception:
             return None
