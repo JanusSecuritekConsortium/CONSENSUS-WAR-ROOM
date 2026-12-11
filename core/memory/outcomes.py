@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 import json
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+import uuid
 
 from core.history import is_real_decision
 from core.paths import DECISION_STORE_DIR, HISTORY_PATH
@@ -50,9 +52,17 @@ def record_outcome(session_id: str, *, followed: bool, result: str, note: str = 
     outcome = {"followed": bool(followed), "result": result, "note": " ".join(note.split())[:500], "recorded_at": now or _now()}
     outcomes[session_id] = outcome
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(outcomes, indent=2, ensure_ascii=False), encoding="utf-8")
-    temporary.replace(path)
+    # A unique temporary name: the desktop and the phone share this file since 10.24.0.
+    temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        temporary.write_text(json.dumps(outcomes, indent=2, ensure_ascii=False), encoding="utf-8")
+        os.replace(temporary, path)
+    finally:
+        if temporary.exists():
+            try:
+                temporary.unlink()
+            except OSError:
+                pass
     return outcome
 
 

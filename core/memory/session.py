@@ -32,7 +32,7 @@ def _backup_corrupt(path: Path) -> Path:
     return backup
 
 
-def _load_json_object(path: Path, empty: Dict[str, Any]) -> Dict[str, Any]:
+def _load_json_object(path: Path, empty: Dict[str, Any], *, strict: bool = False) -> Dict[str, Any]:
     if not path.exists():
         return dict(empty)
     try:
@@ -44,6 +44,9 @@ def _load_json_object(path: Path, empty: Dict[str, Any]) -> Dict[str, Any]:
     except (OSError, UnicodeDecodeError) as exc:
         # Unreadable (held by another program, or not UTF-8) is not known to be corrupt: leave the file in place.
         log_event("session_memory_unreadable", {"path": str(path), "error": type(exc).__name__}, level="WARN")
+        if strict:
+            # A save must not replace a file it could not read: every earlier session would be lost.
+            raise SessionMemoryError(f"Session memory could not be read ({type(exc).__name__}); not saved.") from None
         return dict(empty)
     if not isinstance(payload, dict):
         backup = _backup_corrupt(path)
@@ -70,8 +73,9 @@ def _atomic_write(path: Path, payload: Dict[str, Any]) -> None:
                 pass
 
 
-def load_session_memory(path: Path = SESSION_MEMORY_PATH) -> Dict[str, Any]:
-    payload = _load_json_object(path, _empty_sessions())
+def load_session_memory(path: Path = SESSION_MEMORY_PATH, *, strict: bool = False) -> Dict[str, Any]:
+    """Read session memory. With `strict`, a file that exists but cannot be read raises SessionMemoryError."""
+    payload = _load_json_object(path, _empty_sessions(), strict=strict)
     sessions = payload.get("sessions")
     if not isinstance(sessions, list):
         sessions = []
@@ -93,7 +97,7 @@ def save_session_memory(memory: Dict[str, Any], path: Path = SESSION_MEMORY_PATH
 def upsert_session_record(record: Dict[str, Any], path: Path = SESSION_MEMORY_PATH) -> Dict[str, Any]:
     if not record.get("session_id"):
         raise SessionMemoryError("Session record requires session_id.")
-    memory = load_session_memory(path)
+    memory = load_session_memory(path, strict=True)
     sessions: List[Dict[str, Any]] = [item for item in memory["sessions"] if isinstance(item, dict)]
     session_id = str(record["session_id"])
     record = {**record, "updated_at": _now()}

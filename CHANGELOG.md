@@ -1,5 +1,21 @@
 # Changelog
 
+## 10.24.1 - three small fixes from the 11 Dec review (2026-12-12)
+
+The three minor fixes of the 11 December review, released by the night run. None changes how votes are decided.
+The exe is rebuilt.
+
+### Fixed
+- **Saving a vote no longer wipes a session-memory file it could not read** (side effect of 10.23.6). Reading
+  stays tolerant, but the save now stops with `SessionMemoryError` (naming the error type only) instead of
+  replacing the file with only the new vote; the vote logs `session_memory_write_failed` and keeps its verdict
+  (`core/memory/session.py`).
+- **The start-up memory warning asks the server that answered** (side effect of 10.24.0). It now measures the
+  models on the address the health check reached, which may be a fallback, instead of the requested address
+  (`tools/boot.py`, `integrations/mcp/tribunal_job.py`).
+- **Recording an outcome uses a unique temporary file** and leaves none behind, so the desktop and the phone,
+  which share the file since 10.24.0, cannot collide on it (`core/memory/outcomes.py`).
+
 ## 10.24.0 - six approved improvements (2026-12-11)
 
 The owner approved the first six proposals of the 11 December list ("The first six"). Four change what the voters may

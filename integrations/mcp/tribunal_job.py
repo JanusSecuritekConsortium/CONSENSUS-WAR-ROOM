@@ -230,13 +230,15 @@ def _guest_local_only() -> bool:
     return online.setting("CONSENSUS_GUEST_ONLINE", "0") != "1"
 
 
-def voter_models(local_only: bool = False, settings: Optional[Dict[str, Any]] = None, config: Any = None):
+def voter_models(local_only: bool = False, settings: Optional[Dict[str, Any]] = None, config: Any = None,
+                 base_url: Optional[str] = None):
     """Each local voter's installed models in the order it tries them, as (name, bytes), with every model size on
     the voters' server and its address. Raises when it cannot tell. Shared by memory_note, memory_report (10.2.0)
-    and the start-up screen's memory warning (proposal 54, 10.24.0), so they all weigh the same models."""
+    and the start-up screen's memory warning (proposal 54, 10.24.0), so they all weigh the same models. `base_url`
+    names the server to ask, when the caller already knows which one answered (the start-up health check)."""
     from integrations.msty import api
     config = config if config is not None else settings_config(settings)
-    base_url = api.resolve_provider_base_url(config)
+    base_url = base_url or api.resolve_provider_base_url(config)
     sizes = api.model_file_sizes(base_url)
     from core.llm import online
     from config.names import TRIBUNAL_AGENT_IDS

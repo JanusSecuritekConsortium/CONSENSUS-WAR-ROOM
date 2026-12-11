@@ -170,7 +170,8 @@ class BootProviderCheck:
         if not isinstance(provider, dict) or not provider.get("base_url"):
             return None  # Msty did not answer: nothing to measure
         try:
-            voters, sizes, base_url = tribunal_job.voter_models(config=config)
+            # The address the health check reached, which may be a fallback (Codex review 2026-12-11).
+            voters, sizes, base_url = tribunal_job.voter_models(config=config, base_url=str(provider["base_url"]))
             largest = tribunal_job.smallest_need(voters)
             if largest is None:
                 return None
