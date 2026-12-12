@@ -50,3 +50,27 @@ def test_scenes_draw_from_example_data_without_a_window():
         cwd=ROOT, capture_output=True, text=True, timeout=240)
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout.count("OK ") == 4, result.stdout
+
+
+def test_the_magi_board_is_taken_while_its_core_is_lit():
+    # 10.27.2: the picture window has no fast tick, so the tool sets the moving parts as they are at a lit moment.
+    from ui.components.deliberation_board import flicker_lit
+    scene = shots.SCENE_BY_NAME["vote-3-deliberating-magi"]
+    assert scene.moment is not None
+    for start in (0.0, 1234.5, 98765.4):
+        t = shots.next_moment(scene.moment, start, within=10.0)
+        assert t is not None and t - start < 10.0
+        assert all(flicker_lit("AETERNUM", t + step / 100) for step in range(21))
+    script = (
+        "import sys; sys.path.insert(0, '.')\n"
+        "from tools import capture_doc_screenshots as s\n"
+        "from ui.flet_app import _render_page\n"
+        "from ui.components.deliberation_board import motion_parts\n"
+        "s.use_example_settings(); scene = s.SCENE_BY_NAME['vote-3-deliberating-magi']\n"
+        "state = scene.build(); s.start_clocks(state); _render_page(s.CheckPage(*s.WINDOW_SIZE), state)\n"
+        "assert s.show_moment(state, scene.moment)\n"
+        "parts = motion_parts(state.live_panels['deliberation_board'][0])\n"
+        "print(sorted((p.data['kind'], bool(p.visible)) for p in parts))\n")
+    result = subprocess.run([sys.executable, "-c", script], cwd=ROOT, capture_output=True, text=True, timeout=240)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "('flicker', True)" in result.stdout and "('flicker', False)" not in result.stdout, result.stdout

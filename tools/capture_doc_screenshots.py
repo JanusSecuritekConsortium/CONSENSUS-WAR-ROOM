@@ -399,6 +399,8 @@ class Scene:
     # A screen drawn over the main screen is cut out on its own (owner, 12 Dec 2026: "each screen separately,
     # not all mashed together"): its box in the window, from the window's inside width and height.
     crop: Callable[[int, int], tuple[int, int, int, int]] | None = None
+    # A screen that moves is taken at a moment when this holds (10.27.2: the MAGI board, lit amber).
+    moment: Callable[[float], bool] | None = None
 
 
 def _footer() -> int:
@@ -427,6 +429,40 @@ def command_palette_box(width: int, height: int) -> tuple[int, int, int, int]:
     return left, top, left + side, top + side
 
 
+def magi_lit(agent: str) -> Callable[[float], bool]:
+    """On a MAGI board the computing core flickers amber and 審議中 blinks (10.27.0). A still picture shows one
+    moment, so it is taken while the core is lit and 審議中 fully on, as the board is most of the time."""
+    from ui.components import deliberation_board as board
+
+    def lit(now: float) -> bool:
+        return board.flicker_lit(agent, now) and now % (2 * board.BEAT) < board.SYNC_ON * 2 * board.BEAT
+    return lit
+
+
+def next_moment(moment: Callable[[float], bool], start: float, hold: float = 0.2, within: float = 30.0) -> float | None:
+    """The first time from `start` at which `moment` holds for `hold` seconds, or None within `within` seconds."""
+    t = start
+    while t < start + within:
+        if all(moment(t + step / 100) for step in range(int(hold * 100) + 1)):
+            return t
+        t += 0.01
+    return None
+
+
+def show_moment(state, moment: Callable[[float], bool], at: float | None = None) -> float | None:
+    """Set the board's moving parts as the app's fast tick would show them at the next such moment (or at `at`),
+    and return that moment. The tick runs only in the full app, so in this window the board otherwise keeps
+    whatever moment it was last built at."""
+    from ui.components.deliberation_board import motion_parts, motion_state
+    registered = state.live_panels.get("deliberation_board")
+    at = next_moment(moment, time.monotonic()) if at is None else at
+    if not registered or at is None:
+        return None
+    for part in motion_parts(registered[0]):
+        part.visible, part.opacity = motion_state(part.data, at + 0.1)
+    return at
+
+
 THEME_ORDER = ("military", "eva", "nerv", "wh40k", "helldivers", "arasaka", "janus")
 SCENES: List[Scene] = [
     *[Scene(f"theme-{key}", scene_theme(key), f"Main screen, {key} theme") for key in THEME_ORDER],
@@ -434,7 +470,7 @@ SCENES: List[Scene] = [
     Scene("vote-2-deliberating", scene_deliberating, "LIVE DELIBERATION during the vote, with the countdown",
           overlay_box),
     Scene("vote-3-deliberating-magi", scene_deliberating_magi, "LIVE DELIBERATION in a MAGI theme (eva)",
-          overlay_box),
+          overlay_box, magi_lit("AETERNUM")),
     Scene("vote-4-board-verdict", scene_board_verdict, "LIVE DELIBERATION after the verdict", overlay_box),
     Scene("vote-5-verdict", scene_verdict, "The verdict on the main screen"),
     Scene("vote-6-report", scene_cable, "The verdict as a report (cable)"),
@@ -593,10 +629,21 @@ def serve_scene(name: str, marker: Path) -> None:
         time.sleep(1.5)  # let the window take its size, so the board and map fit the real page
         start_clocks(state)
         _render_page(page, state)
+        at = show_moment(state, scene.moment) if scene.moment is not None else None
+        if scene.moment is not None and at is None:
+            print(f"NOTE {name}: no moving board found; taken as it is", flush=True)
         page.title = f"{WINDOW_TITLE} [DOCS {name}]"
         page.update()
         time.sleep(1.5)
         marker.write_text("ready", encoding="utf-8")
+        # The window can still grow to its full size after this, and the app then redraws the board for the new
+        # size at a random moment: hold the chosen moment until the picture is taken and this window is closed.
+        stop = time.monotonic() + 60
+        while at is not None and time.monotonic() < stop:
+            with state.render_lock:
+                show_moment(state, scene.moment, at)
+            page.update()
+            time.sleep(0.2)
 
     ft.app(target=target, view=ft.AppView.FLET_APP)
 
@@ -668,8 +715,8 @@ def capture_scene(name: str, output_dir: Path, timeout: float = 40.0) -> Path:
             raise RuntimeError(f"{name}: window {title!r} not found")
         time.sleep(0.8)
         hwnd = [h for h, text, _r in _enum_windows() if title in text][0]
-        image = capture_inside(hwnd)
         scene = SCENE_BY_NAME[name]
+        image = capture_inside(hwnd)
         if scene.crop is not None:
             image = image.crop(scene.crop(*image.size))
         output_dir.mkdir(parents=True, exist_ok=True)

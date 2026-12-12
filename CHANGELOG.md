@@ -1,5 +1,17 @@
 # Changelog
 
+## 10.27.2 - all the War Room pictures, retaken (2026-12-12)
+
+The owner: "Try again with the screenshots". 10.27.1 was published in a hurry after 16 of the 20 pictures. Nothing
+changes in the program.
+
+### Changed
+- **All 20 pictures retaken at 10.27.2**, from a clean copy of the commit with example data only.
+- **The MAGI board picture shows the core lit.** A computing core on the eva and nerv boards flickers amber (10.27.0),
+  but the picture window has no animation timer and redraws the board at a random moment when it reaches full
+  size, so the picture caught it dark. `tools/capture_doc_screenshots.py` now holds the board's moving parts at a
+  moment when the core is lit and 審議中 fully on, as the app's timer would show them, until the picture is taken.
+
 ## 10.27.1 - the Arasaka verdict names its voters (2026-12-12)
 
 The owner, after the 10.26.2 pictures: "fix the invisible Arasaka voter name too", and "on the readme theres only text
