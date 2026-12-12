@@ -5,10 +5,23 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Optional
-from core.paths import SYSTEM_ROOT, on_portable_drive
+from core.paths import SYSTEM_ROOT, on_portable_drive, resolve_shared_root
 
 
 CONFIG_PATH = Path(__file__).with_name("voice_config.json")
+# The desktop program runs from <repository>\dist, but the voice models and voice tools stay in the repository.
+# Until 10.26.1 the program looked for them inside dist only, so ARBITER's spoken verdict fell back to Windows'
+# default voice (owner, 12 Dec 2026: "it's just a generic voice"). The program's own folder still comes first.
+VOICE_ROOTS = tuple(dict.fromkeys((SYSTEM_ROOT, resolve_shared_root(SYSTEM_ROOT))))
+
+
+def in_voice_root(value) -> Path:
+    """A relative voice path in the program's folder, or in the repository when only the repository has it."""
+    for root in VOICE_ROOTS:
+        candidate = Path(root) / value
+        if candidate.exists():
+            return candidate
+    return Path(VOICE_ROOTS[0]) / value
 
 
 @dataclass(frozen=True)
@@ -47,13 +60,14 @@ def resolve_voice_path(value: str) -> str:
     """Resolve a voice setting path so the SSD works under any drive letter.
 
     ``{drive}/...`` is on the portable drive CONSENSUS runs from, a relative path is inside this
-    checkout, and an explicit absolute path (``C:/...``) is kept as written.
+    checkout (for the desktop program in dist, the repository around it when dist does not have it), and an
+    explicit absolute path (``C:/...``) is kept as written.
     """
     if value.startswith(DRIVE_PREFIX):
         return str(on_portable_drive(*Path(value[len(DRIVE_PREFIX):].lstrip("/\\")).parts))
     if Path(value).is_absolute() or (len(value) > 1 and value[1] == ":"):
         return value
-    return str(SYSTEM_ROOT / value)
+    return str(in_voice_root(value))
 
 
 def get_voice_profile(name: str, path: Optional[Path] = None) -> VoiceProfile:

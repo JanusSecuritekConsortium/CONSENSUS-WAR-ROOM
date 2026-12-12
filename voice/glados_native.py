@@ -15,10 +15,15 @@ ASSET_MANIFEST_PATH = Path(__file__).with_name("native_glados_assets.json")
 
 
 def default_native_project_dir() -> Path:
-    preferred = SYSTEM_ROOT / "external" / "glados-tts" / "glados-tts-main"
+    """The GLaDOS voice project; for the desktop program in dist, found in the repository around it (10.26.1)."""
+    try:
+        from .voice_profiles import in_voice_root
+    except ImportError:
+        from voice.voice_profiles import in_voice_root
+    preferred = in_voice_root(Path("external") / "glados-tts" / "glados-tts-main")
     if preferred.exists():
         return preferred
-    return SYSTEM_ROOT / "_ARBITER" / "Bot" / "Voice" / "glados-tts-main"
+    return in_voice_root(Path("_ARBITER") / "Bot" / "Voice" / "glados-tts-main")
 
 
 def inspect_native_glados_assets(project_dir: Path | None = None, *, verify_hashes: bool = False) -> Dict[str, Any]:

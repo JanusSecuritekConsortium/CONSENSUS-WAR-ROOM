@@ -1,5 +1,16 @@
 # Changelog
 
+## 10.26.1 - ARBITER's verdict speaks in its own voice again from the desktop program (2026-12-12)
+
+The owner heard a test vote's verdict read by "just a generic voice". Since at least 4 December every verdict the
+desktop program spoke had fallen back to Windows' default voice.
+
+### Fixed
+- **Voice models found from the desktop program.** `dist\CONSENSUS.exe` looked for the voice models and voice tools
+  (GLaDOS's model and project, the voice-conversion tool and its Python) inside `dist`, but they stay in the
+  repository around it. A relative voice path now uses the program's own folder when it has it, and the repository's
+  otherwise; running from source is unchanged (`voice/voice_profiles.py`, `voice/glados_native.py`).
+
 ## 10.26.0 - the activity-limit countdown on the LIVE DELIBERATION board (2026-12-12)
 
 The owner saw the MAGI screen ideas (proposal 63) and asked for the timer first: "That's exactly how in Evangelion.
