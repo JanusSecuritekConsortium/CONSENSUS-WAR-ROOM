@@ -224,6 +224,19 @@ def publish(mode='morning', send=False, *, vault=None, db_path=None, edition=Non
                         report['telegram_text'] += '\nShared-source excerpts are available in the local vault.'
             else:
                 report = build(mode, vault=vault, target_hash=hashlib.sha256(str(route['chat_id']).encode()).hexdigest() if route else None)
+            lumo_text = None
+            if mode == 'morning':
+                # 10.25.0 (owner, 12 Dec 2026): Lumo's own morning brief goes first, unchanged, as its own message.
+                from .lumo_brief import latest, message, vault_line, units
+                lumo = latest(vault, now)
+                if lumo['status'] == 'found':
+                    lumo_text = message(lumo)
+                elif lumo['status'] == 'missing':
+                    note = '\n\nNo brief from Lumo saved today.'
+                    if 'telegram_text' in report and units(report['telegram_text']+note) <= 4096:
+                        report['telegram_text'] += note
+                if vault_line(lumo):
+                    report['body_text'] += '\n\n'+vault_line(lumo)
             consultation = uuid4().hex[:12]
             body = report['body_text']
             body += '\n\nConsulta: '+consultation
@@ -235,6 +248,8 @@ def publish(mode='morning', send=False, *, vault=None, db_path=None, edition=Non
                        'consultation_id': consultation, 'body_text': body, 'telegram_text': report['telegram_text'],
                        'coverage': report['coverage'], 'message_ids': []}
             receipt['interactive'] = True
+            if lumo_text:
+                receipt['lumo_text'] = lumo_text
             receipt.update({key: report[key] for key in ('calendar_snapshot', 'followups') if key in report})
             atomic(state_path, json.dumps(receipt, ensure_ascii=False, indent=2))
         index_path = vault/'index.json'
@@ -253,14 +268,29 @@ def publish(mode='morning', send=False, *, vault=None, db_path=None, edition=Non
             memory = 'linked'
         except Exception:
             memory = 'unavailable'
+        lumo_status = None
         if send:
             if 'telegram_text' not in receipt:
                 raise ValueError('Legacy prepared report requires regeneration as a plain-text digest')
+            if receipt.get('lumo_text'):
+                # Its own receipt, kept apart from AURELIUS's, so a retry never sends Lumo's text twice.
+                lumo_path = vault/'Deliveries'/'Lumo'/(key+'.json')
+                lumo_receipt = (json.loads(lumo_path.read_text(encoding='utf-8')) if lumo_path.exists()
+                                else {'status': 'prepared', 'message_ids': []})
+                try:
+                    deliver(receipt['lumo_text'], lumo_receipt, lumo_path, route)
+                    lumo_status = lumo_receipt['status']
+                except Exception:
+                    # AURELIUS's own brief still goes out; an uncertain Lumo send is never repeated automatically.
+                    lumo_status = 'uncertain' if lumo_receipt.get('status') in ('sending', 'uncertain') else 'failed'
             from . import store
             if store.load().get('telegram_briefing_format', 'text') == 'ask':
                 from .spoken_briefing import offer
                 offer(receipt, state_path, route, mode)
             else:
                 deliver(receipt['telegram_text'], receipt, state_path, route)
-        return {'status': receipt['status'], 'note': str(vault/receipt['note']), 'memory': memory,
-                'consultation_id': receipt['consultation_id'], 'message_ids': receipt['message_ids']}
+        result = {'status': receipt['status'], 'note': str(vault/receipt['note']), 'memory': memory,
+                  'consultation_id': receipt['consultation_id'], 'message_ids': receipt['message_ids']}
+        if lumo_status:
+            result['lumo'] = lumo_status
+        return result

@@ -1,5 +1,19 @@
 # Changelog
 
+## 10.25.0 - AURELIUS's morning brief starts with Lumo's brief (2026-12-12)
+
+The owner asked for AURELIUS's morning brief to read what Lumo (Proton's assistant) writes, because they trust Lumo's
+morning news brief more. Nothing changes in how votes run. The exe is rebuilt at the next night run (the brief itself
+runs from source).
+
+### Added
+- **Lumo's brief goes first, unchanged.** Lumo's scheduled task saves its brief as a file in the briefing vault's
+  `Lumo` folder. At the morning brief, AURELIUS sends today's newest file word for word as its own Telegram message,
+  then its own brief. A brief longer than one message is cut at a paragraph and names the file with the full text.
+  The send has its own receipt (no double send on a retry), and a failed send does not stop AURELIUS's brief. When the
+  folder exists but has nothing from today, AURELIUS's brief says so in one line. The text is only shown to the owner,
+  never given to a model or saved to memory (`integrations/msty/personal/lumo_brief.py`, `publication.py`).
+
 ## 10.24.1 - three small fixes from the 11 Dec review (2026-12-12)
 
 The three minor fixes of the 11 December review, released by the night run. None changes how votes are decided.

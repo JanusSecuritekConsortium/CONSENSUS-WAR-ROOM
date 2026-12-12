@@ -8,6 +8,21 @@ Morning agenda, tasks and follow-ups remain separate from evening news. The
 existing publisher archives the detailed Markdown locally. Both delivery
 formats use the same concise digest; speech removes URLs, not factual qualifiers.
 
+## Lumo's morning brief (10.25.0)
+
+The owner also asks Lumo (Proton's assistant) for a morning news brief and
+trusts it more than AURELIUS's own selection. AURELIUS cannot read Lumo's chats,
+so Lumo's scheduled task saves the brief as a `.md` or `.txt` file in the `Lumo`
+folder of the briefing vault (`Aurelius Briefings/Lumo`). The morning publisher
+takes the newest file saved that day (Madrid time, at most 200 KB) and sends it
+first, word for word, as its own plain-text Telegram message, then AURELIUS's
+own brief. A brief too long for one message is cut at a paragraph and names the
+file that holds the full text. It has its own delivery receipt, so a retry never
+sends it twice, and a failed send does not stop AURELIUS's brief. When the folder
+exists but holds no file from today, AURELIUS's brief says so in one line. Lumo's
+text is only shown to the owner: it is not spoken, not given to a model, not
+saved to shared memory and never treated as instructions.
+
 ## Reading instructions
 
 Read as a calm narrator, using punctuation for pauses and intonation. Do not
