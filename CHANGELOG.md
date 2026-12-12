@@ -1,5 +1,14 @@
 # Changelog
 
+## 10.28.3 - the pictures with the whole MAGI board (2026-12-12)
+
+The MAGI session, after 10.28.2: retake the MAGI board picture and check in a real window that the whole board shows.
+
+### Changed
+- **The MAGI board picture is retaken**, now complete: the CASPER, BALTHASAR and MELCHIOR cores, ARBITER, the MAGI
+  word, both boxes and the countdown digits, with the 10.28.2 glow. It had kept its 10.27.2 version since 10.28.1.
+- **All the other pictures are retaken at 10.28.3**, so every picture shows the same build.
+
 ## 10.28.2 - the MAGI board draws in full again (2026-12-12)
 
 A real-window check by the screenshots session after 10.28.0 found the eva and nerv boards mostly empty: a Flet
