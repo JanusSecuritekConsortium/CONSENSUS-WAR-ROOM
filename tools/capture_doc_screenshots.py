@@ -616,6 +616,7 @@ def check_scene(scene: Scene) -> List[str]:
 
 def serve_scene(name: str, marker: Path) -> None:
     import flet as ft
+    from ui.components import magi_look
     from ui.flet_app import _render_page
 
     use_example_settings()
@@ -645,7 +646,9 @@ def serve_scene(name: str, marker: Path) -> None:
             page.update()
             time.sleep(0.2)
 
-    ft.app(target=target, view=ft.AppView.FLET_APP)
+    # 10.28.1: the MAGI fonts (Shippori Mincho, Barlow Condensed, League Gothic) are read from static/fonts, the
+    # app's assets folder; without it the MAGI pictures fall back to the default font.
+    ft.app(target=target, view=ft.AppView.FLET_APP, assets_dir=str(magi_look.ASSETS_DIR))
 
 
 class _RECT(ctypes.Structure):

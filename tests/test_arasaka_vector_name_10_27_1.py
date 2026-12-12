@@ -7,7 +7,7 @@ themes keep their colour unchanged.
 from __future__ import annotations
 
 from core.models import FinalVerdict, TribunalResult, Vote, VoteValue
-from ui.components.verdict_panel import VERDICT_MIN_CONTRAST, _vote_breakdown, _vector_name_color
+from ui.components.verdict_panel import VERDICT_MIN_CONTRAST, _vote_breakdown, _readable_secondary
 from ui.directorate import contrast_ratio
 from ui.themes.catalog import THEMES
 
@@ -25,20 +25,20 @@ def _texts(control):
 
 def test_every_theme_draws_the_voter_name_readably():
     for key, theme in THEMES.items():
-        color = _vector_name_color(theme)
+        color = _readable_secondary(theme)
         assert contrast_ratio(color, theme.surface_color) >= VERDICT_MIN_CONTRAST, key
 
 
 def test_arasaka_uses_its_secondary_text_colour():
     theme = THEMES["arasaka"]
     assert contrast_ratio(theme.secondary_color, theme.surface_color) < VERDICT_MIN_CONTRAST  # the old, invisible name
-    assert _vector_name_color(theme) == theme.secondary_text
+    assert _readable_secondary(theme) == theme.secondary_text
 
 
 def test_the_other_themes_keep_their_colour():
     for key, theme in THEMES.items():
         if key != "arasaka":
-            assert _vector_name_color(theme) == theme.secondary_color, key
+            assert _readable_secondary(theme) == theme.secondary_color, key
 
 
 def test_the_row_shows_the_name_in_that_colour():

@@ -1,5 +1,25 @@
 # Changelog
 
+## 10.28.1 - Arasaka's verdict panel readable throughout; the pictures at 10.28.1 (2026-12-12)
+
+The owner: "Make the necessary amendments": make the two other invisible Arasaka texts readable "with the smallest
+colour change that follows the Arasaka theme's own colours", and retake the pictures with the 10.28.0 fonts.
+
+### Fixed
+- **"CONSENSUS LINK ACTIVE" and "No tribunal vote vector." show on Arasaka.** Like the voter names before 10.27.1,
+  both were drawn in Arasaka's secondary colour #1a1a1a on a #151515 panel. They now follow the same rule as the
+  names: the theme's secondary colour unless it nearly vanishes on the panel, then the theme's own secondary text
+  colour (Arasaka's #ff6b70). The other six themes keep their colour.
+
+### Changed
+- **The pictures are retaken at 10.28.1**, all but the MAGI board. The picture window now reads the fonts from
+  `static/fonts`, as the program does since 10.28.0.
+- **The MAGI board picture keeps its 10.27.2 version for now.** Retaken with 10.28.0, it showed the board mostly
+  empty: in a real window a drawing stops at its first shape painted with a blur (the new soft glow of the board's
+  edges and the clock digits), so the cores, the MAGI word, the boxes and the digits after it are missing. A small
+  test window confirmed it (a blurred shape and everything after it vanish; the glow on lettering is fine). Passed to
+  the MAGI work for a fix; the picture is retaken after it.
+
 ## 10.28.0 - MAGI lettering, glow and short tones (2026-12-12)
 
 The owner, after the 10.27.0 colours and movement: "Download then the fonts necessary and implement the possible

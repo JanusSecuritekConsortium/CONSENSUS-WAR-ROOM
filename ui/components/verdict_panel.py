@@ -56,9 +56,10 @@ def _verdict_color(theme: Theme, verdict: str, confidence: float) -> str:
     return _confidence_color(theme, confidence)
 
 
-def _vector_name_color(theme: Theme) -> str:
-    """The voter's name in TRIBUNAL VECTOR: the theme's secondary colour, unless it nearly vanishes on the panel
-    (Arasaka's #1a1a1a on #151515); then the theme's own secondary text colour (10.27.1)."""
+def _readable_secondary(theme: Theme) -> str:
+    """Text drawn in the theme's secondary colour (the voter names in TRIBUNAL VECTOR since 10.27.1, "CONSENSUS LINK
+    ACTIVE" and "No tribunal vote vector." since 10.28.1): that colour, unless it nearly vanishes on the panel
+    (Arasaka's #1a1a1a on #151515); then the theme's own secondary text colour."""
     if contrast_ratio(theme.secondary_color, theme.surface_color) >= VERDICT_MIN_CONTRAST:
         return theme.secondary_color
     return theme.secondary_text or theme.text_color
@@ -66,7 +67,7 @@ def _vector_name_color(theme: Theme) -> str:
 
 def _vote_breakdown(theme: Theme, result: TribunalResult) -> ft.Control:
     rows = []
-    name_color = _vector_name_color(theme)
+    name_color = _readable_secondary(theme)
     for key, vote in result.votes.items():
         labels = theme.monolith_labels.get(key, {"node": key})
         rows.append(
@@ -103,7 +104,7 @@ def build_verdict_panel(
         confidence_value = displayed_confidence or 0.0
         confidence = "--"
         reason = synthesis_text or "NO ACTIVE PROPOSAL\nTRIBUNAL READY FOR DELIBERATION\nALL MONOLITHS SYNCHRONIZED"
-        votes = ft.Text("No tribunal vote vector.", color=theme.secondary_color, font_family=theme.font_family, size=11)
+        votes = ft.Text("No tribunal vote vector.", color=_readable_secondary(theme), font_family=theme.font_family, size=11)
     else:
         verdict = f"{result.verdict.value}{'_' if cursor_visible and not consensus_locked else ''}"
         confidence_value = result.confidence if displayed_confidence is None else displayed_confidence
@@ -149,7 +150,7 @@ def build_verdict_panel(
                     overflow=ft.TextOverflow.ELLIPSIS,
                 ),
                 ft.Text(verdict, color=verdict_color, weight=ft.FontWeight.BOLD, size=VERDICT_HEADLINE_SIZE),
-                ft.Text(lock_text, color=theme.primary_color if consensus_locked else theme.secondary_color, size=11, font_family=theme.font_family),
+                ft.Text(lock_text, color=theme.primary_color if consensus_locked else _readable_secondary(theme), size=11, font_family=theme.font_family),
                 ft.Row(
                     [
                         ft.Text("CONVERGENCE", color=theme.primary_color, width=140, size=11, weight=ft.FontWeight.BOLD),
