@@ -1,4 +1,4 @@
-"""The MAGI themes' lettering, glow, vignette and film grain (10.28.0).
+"""The MAGI themes' lettering, glow and film grain (10.28.0; the vignette was taken out in 10.28.4).
 
 Owner, 12 Dec 2026: "Download then the fonts necessary and implement the possible changes". Only the two MAGI themes
 ("eva", "nerv") use any of this; every other theme looks as before.
@@ -7,10 +7,13 @@ Owner, 12 Dec 2026: "Download then the fonts necessary and implement the possibl
   English words in Barlow Condensed, the big MAGI word in League Gothic. All three are under the SIL Open Font
   License 1.1 (texts in THIRD_PARTY_NOTICES.md); the Mincho is cut down to the characters CONSENSUS uses by
   tools/build_magi_fonts.py.
-- Glow, vignette and grain follow EVA-UI (Evangelion UI) by Soham Waychal, https://www.ff.bio/ui/evangelion, MIT
-  License: an amber halation around lit words and edges (0 0 12px at about 42%), a red one on alarms (0 0 14px at
-  about 55%), a darkening towards the board's edges and a faint grain at 4%. The grain is still and is made here; the
-  colour fringe of EVA-UI is left out. None of these move, so they stay with reduced motion.
+- Glow and grain follow EVA-UI (Evangelion UI) by Soham Waychal, https://www.ff.bio/ui/evangelion, MIT License: an
+  amber halation around lit words and edges (0 0 12px at about 42%), a red one on alarms (0 0 14px at about 55%) and a
+  faint grain at 4%. The grain is still and is made here; the colour fringe of EVA-UI is left out. Neither moves, so
+  both stay with reduced motion.
+- No vignette (10.28.4). EVA-UI darkens the edges of the whole screen; 10.28.0 darkened only the board's rectangle,
+  which made the board a darker box on the window's own colour (owner, 12 Dec 2026: "why the color is different
+  between magi and the background?" ... "Remove the darkening").
 """
 from __future__ import annotations
 
@@ -43,7 +46,6 @@ FONTS: Dict[str, str] = {
 GLOW_STRENGTH, ALERT_STRENGTH = 0.42, 0.55
 AMBER_GLOW = ft.Colors.with_opacity(GLOW_STRENGTH, "#f08724")   # EVA-UI --glow: #f087246b
 ALERT_GLOW = ft.Colors.with_opacity(ALERT_STRENGTH, "#e31c18")  # EVA-UI alarm glow: #e31c188c
-VIGNETTE_STOPS = [(0.35, 0.0), (0.50, 0.027), (0.65, 0.09), (0.80, 0.173), (0.92, 0.224), (1.0, 0.24)]
 GRAIN_SIZE = 256
 GRAIN_OPACITY = 0.04
 
@@ -92,19 +94,6 @@ def glow_paints(color: str, stroke_width: float, *, alarm: bool = False) -> List
             for extra, share in HALO]
 
 
-def vignette(width: float, height: float) -> ft.Container:
-    """EVA-UI's vignette, an ellipse that darkens towards the edges, drawn as a circle and stretched to the board."""
-    side = min(width, height)
-    stretch = ft.Scale(scale_x=width / side if width >= height else 1, scale_y=height / side if height > width else 1)
-    circle = ft.Container(
-        width=side, height=side, left=(width - side) / 2, top=(height - side) / 2, scale=stretch,
-        gradient=ft.RadialGradient(colors=[ft.Colors.with_opacity(alpha, "#000000") for _, alpha in VIGNETTE_STOPS],
-                                   stops=[stop for stop, _ in VIGNETTE_STOPS], radius=0.7071),
-    )
-    return ft.Container(ft.Stack([circle], width=width, height=height), left=0, top=0, width=width, height=height,
-                        data={"role": "magi_vignette"})
-
-
 @lru_cache(maxsize=1)
 def grain_png() -> str:
     """A 256 px tileable grey noise picture as base64 PNG, the same every time (made here, nothing downloaded)."""
@@ -127,8 +116,9 @@ def grain(width: float, height: float) -> ft.Container:
 
 
 def screen_layers(theme, width: float, height: float) -> List[ft.Control]:
-    """The vignette and grain to lay over a MAGI board; nothing for other themes."""
-    return [vignette(width, height), grain(width, height)] if is_magi(theme) else []
+    """The grain to lay over a MAGI board; nothing for other themes. No darkening layer: the board keeps the window's
+    own colour right to its edges (10.28.4)."""
+    return [grain(width, height)] if is_magi(theme) else []
 
 
 def magi_family(theme, text: str, fallback: Optional[str], *, bold: bool = False) -> Optional[str]:

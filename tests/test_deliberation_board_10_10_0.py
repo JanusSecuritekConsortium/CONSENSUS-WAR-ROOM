@@ -19,7 +19,7 @@ SPLIT = {AETERNUM: "APPROVE", RATIONALIS: "APPROVE", BELLATOR: "DENY", ARBITER: 
 
 
 def shapes(board):
-    inner = board.content  # since 10.28.0 a MAGI board is a stack: canvas first, then vignette and grain
+    inner = board.content  # since 10.28.0 a MAGI board is a stack: canvas first, then the grain
     canvas = inner.controls[0] if isinstance(inner, ft.Stack) else inner.content
     assert isinstance(canvas, cv.Canvas) and (canvas.width, canvas.height) == (WIDTH, HEIGHT)
     return canvas.shapes

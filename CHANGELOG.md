@@ -1,5 +1,17 @@
 # Changelog
 
+## 10.28.4 - the MAGI board on the window's own colour (2026-12-12)
+
+The owner, looking at the EVA board in the program: "why the color is different between magi and the background?"
+Then: "Remove the darkening".
+
+### Fixed
+- **No darker box around the MAGI board.** 10.28.0 copied EVA-UI's vignette, which darkens the edges of the whole
+  screen, but laid it over the board's rectangle only: the board's corners came out about a quarter darker than the
+  window around them, so the board showed as a darker box with a visible edge. The vignette is gone; the board now
+  has exactly the window's colour right to its edges. The glow, the lettering and the faint still grain stay. A new
+  test fails if a darkening layer or backdrop is ever laid over the board again.
+
 ## 10.28.3 - the pictures with the whole MAGI board (2026-12-12)
 
 The MAGI session, after 10.28.2: retake the MAGI board picture and check in a real window that the whole board shows.

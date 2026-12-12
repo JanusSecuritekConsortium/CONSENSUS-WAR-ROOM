@@ -22,7 +22,7 @@ Credits (both MIT License, full texts in THIRD_PARTY_NOTICES.md):
 No flash runs faster than three a second (EVA-UI's own limit), and with reduced motion nothing moves.
 
 10.28.0 (owner, 12 Dec 2026: "Download then the fonts necessary and implement the possible changes"): on the MAGI
-themes the board's edges and lit words glow, a vignette darkens its edges, a faint still grain lies over it, Japanese
+themes the board's edges and lit words glow, a faint still grain lies over it (10.28.4: no darkened edges), Japanese
 words are set in the squeezed Mincho, English ones in Barlow Condensed and MAGI in League Gothic (all in
 ui/components/magi_look.py, with the credits).
 """
@@ -401,7 +401,7 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
     if blinking:
         layers.append(_layer(blinking, {"kind": "sync"}, now))  # 審議中 on the one-second beat
     canvas = cv.Canvas(shapes=shapes, width=WIDTH, height=HEIGHT, data={"role": "deliberation_board_canvas"})
-    layers += magi_look.screen_layers(theme, WIDTH, HEIGHT)  # 10.28.0: vignette and still grain, MAGI themes only
+    layers += magi_look.screen_layers(theme, WIDTH, HEIGHT)  # 10.28.0: still grain, MAGI themes only
     if clock is not None or layers:
         board = ft.Stack([canvas, *layers, *([clock] if clock is not None else [])], width=WIDTH, height=HEIGHT,
                          clip_behavior=ft.ClipBehavior.HARD_EDGE)
