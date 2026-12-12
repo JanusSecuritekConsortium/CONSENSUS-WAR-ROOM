@@ -19,7 +19,9 @@ from ui.themes.catalog import THEMES
 
 
 def board_texts(board, role):
-    return [s.text for s in board.content.content.shapes if isinstance(s.data, dict) and s.data.get("role") == role]
+    inner = board.content  # since 10.28.0 a MAGI board is a stack: canvas first
+    canvas = inner.controls[0] if hasattr(inner, "controls") else inner.content
+    return [s.text for s in canvas.shapes if isinstance(s.data, dict) and s.data.get("role") == role]
 
 
 def texts(control):

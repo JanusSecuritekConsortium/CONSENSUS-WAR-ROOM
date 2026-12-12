@@ -131,7 +131,7 @@ def test_desktop_mounts_before_scheduling_provider_checks(monkeypatch):
     monkeypatch.setattr(gui, "_render_page", lambda p, s: order.append("mounted"))
     monkeypatch.setattr(gui, "initialize_directorate", lambda *a: pytest.fail("Provider check before worker scheduling"))
     page = SimpleNamespace(run_thread=lambda callback: order.append("scheduled"))
-    monkeypatch.setattr(gui.ft, "app", lambda target: target(page))
+    monkeypatch.setattr(gui.ft, "app", lambda target, **_: target(page))  # 10.28.0 also passes assets_dir
     gui.run_flet_gui("military", state.config)
     assert order == ["mounted", "scheduled"]
     assert not state.directorate_boot_open

@@ -76,7 +76,7 @@ def test_startup_checks_do_not_include_janus_and_invalid_config_still_opens_reco
     assert not any(e.component == "JANUS" for e in state.directorate.events())
     monkeypatch.setattr(gui, "ensure_flet_desktop_runtime", lambda: None)
     monkeypatch.setattr(gui, "create_gui_state", lambda *args, **kwargs: state)
-    monkeypatch.setattr(gui.ft, "app", lambda target: target(Page()))
+    monkeypatch.setattr(gui.ft, "app", lambda target, **_: target(Page()))  # 10.28.0 also passes assets_dir
     gui.run_flet_gui("janus", state.config, startup_config_error=True)
     assert state.directorate_boot_open and state.directorate_config_failed
 

@@ -32,7 +32,7 @@ from ui.deliberation import assessment_record, build_assessments, build_delibera
 from ui.components.deliberation_style import stripe_gradient
 from ui.components.deliberation_board import (BOARD_SHARE, build_deliberation_board, motion_parts, motion_state,
                                               panel_state, voter_names)
-from ui.components import activity_clock
+from ui.components import activity_clock, magi_look, magi_tones
 from core.decision_trace import list_recent_traces, read_latest_trace, read_trace_by_proposal_id
 from core.identity import current_operator_name
 from core.health import run_health_check
@@ -276,6 +276,7 @@ class GuiState:
     directorate_config_loader: Callable[[], RuntimeConfig] | None = field(default=None, repr=False)
     directorate_animation: bool = True
     reduced_motion: bool = False
+    magi_tones: bool = True  # 10.28.0: short tones on the MAGI themes' board (diagnostics screen switch)
     directorate_collapsed: bool = True
     directorate_cable: bool = False
     directorate_session_id: str = ""
@@ -344,6 +345,7 @@ def create_gui_state(
     preferences = read_preferences()
     state.directorate_animation = preferences.get("animation", True)
     state.reduced_motion = preferences.get("reduced_motion", False)
+    state.magi_tones = preferences.get("magi_tones", True)
     # Start folded on every launch; unfold only when the operator requests it.
     state.directorate_collapsed = True
     state.directorate_cable = preferences.get("cable", False)
@@ -429,8 +431,15 @@ def initialize_directorate(state: GuiState, on_update: GuiUpdateCallback | None 
         _notify(on_update)
 
 
+def _magi_tone(state: GuiState, cue: str, *, wait: bool = False) -> bool:
+    """A short MAGI tone (ui/components/magi_tones.py), unless a monolith voice is preparing or speaking."""
+    speaking = any(status in {"preparing", "playing"} for status, _ in state.monolith_voice_status.values())
+    return magi_tones.play(cue, theme_key=state.theme.key, enabled=state.magi_tones, voice_busy=speaking, wait=wait)
+
+
 def save_directorate_preferences(state: GuiState) -> None:
     write_preferences({"animation": state.directorate_animation, "reduced_motion": state.reduced_motion,
+                       "magi_tones": state.magi_tones,
                        "cable": state.directorate_cable,
                        "watch_deliberation": state.watch_deliberation})
 
@@ -946,6 +955,7 @@ def _run_window_vote(
             state.deliberation_pending = {key: value for key, value in state.deliberation_pending.items() if key != agent_id}
             state.deliberation_clocks = {key: value for key, value in state.deliberation_clocks.items() if key != agent_id}
             state.deliberation_landed = {**state.deliberation_landed, agent_id: time.monotonic()}
+            _magi_tone(state, "alert" if vote.validation_errors else "lock")
             state.monolith_feedback = {**state.monolith_feedback, agent_id:
                 ("ERROR" if vote.validation_errors else vote.vote.value, time.monotonic() + VERDICT_FEEDBACK_SECONDS)}
             state.directorate.emit(agent_id, "ASSESSMENT_FAILED" if vote.validation_errors else "ASSESSMENT_RECEIVED",
@@ -1141,7 +1151,11 @@ def _run_window_vote(
                 "elapsed": round(time.perf_counter() - started, 6),
             },
         )
+        # 10.28.0: the MAGI verdict tone plays to the end before ARBITER's voice is sent off, never under it.
+        _magi_tone(state, "alert" if result.verdict.value in {"ESCALATE", "HUMAN_REVIEW_REQUIRED"} else "confirm",
+                   wait=True)
         if state.config.backend != "mock":
+            magi_tones.hold_for_voice()
             dispatch_arbiter_verdict_voice(result, async_dispatch=True, enabled=True)
             state.runtime_snapshot_cache["voice_status"] = voice_status_snapshot()
         _set_lifecycle(state, LIFECYCLE_VERDICT_ISSUED, on_update)
@@ -1400,6 +1414,7 @@ def _apply_page_theme(page: ft.Page, state: GuiState) -> None:
     apply_app_icon_to_page(page)
     page.bgcolor = theme.background_color
     page.theme = ft.Theme(font_family=theme.font_family)
+    magi_look.register_fonts(page)  # 10.28.0: the MAGI themes' Mincho, Barlow Condensed and League Gothic
     page.scroll = None
     page.padding = 0
     page.spacing = 0
@@ -3207,6 +3222,10 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
         state.cursor_visible = False
         preference_update()
 
+    def change_tones(event) -> None:
+        state.magi_tones = bool(event.control.value)
+        preference_update()
+
     def copy_cable(_=None) -> None:
         if state.current_result:
             page.set_clipboard(render_cable(state.current_result, state.directorate_sources))
@@ -3617,7 +3636,7 @@ def _render_overlays(page: ft.Page, state: GuiState, h: SimpleNamespace) -> None
                 _register_live_panel(state, "directorate_boot", lambda: build_boot(
                     state.theme, state.directorate, state.directorate_busy, h.retry_directorate,
                     h.continue_directorate, state.directorate_animation, state.reduced_motion,
-                    h.change_animation, h.change_motion)),
+                    h.change_animation, h.change_motion, tones=state.magi_tones, change_tones=h.change_tones)),
                 top=24, bottom=FOOTER_HEIGHT + 24, left=24, right=24,
                 bgcolor=state.theme.background_color, data="directorate_boot"))
         if state.directorate_open:
@@ -4062,7 +4081,7 @@ def run_flet_gui(
             _start_status_polling(page, state)
         page.run_thread(initialize)
 
-    ft.app(target=target)
+    ft.app(target=target, assets_dir=str(magi_look.ASSETS_DIR))  # static/: the MAGI fonts are read from there
     finish_after_window_closed(state)
 
 

@@ -16,6 +16,10 @@ bevelled seven segments (slanted 5 degrees, round colon dots, hundredths at 0.78
 MAGI themes as on its Active Time Remaining countdown, and in the last minute they blink on EVA-UI's alarm beat (full
 for half a second, then at 0.28). Credit: EVA-UI (Evangelion UI) by Soham Waychal, https://www.ff.bio/ui/evangelion,
 MIT License (seven-seg.tsx, the countdown colours and eu-bc-alarm); full text in THIRD_PARTY_NOTICES.md.
+
+10.28.0 (owner: "Download then the fonts necessary and implement the possible changes"): on the MAGI themes the lit
+digits glow (EVA-UI's halation, red at alarm strength), the Japanese headline is in the squeezed Mincho and the English
+lines in Barlow Condensed (ui/components/magi_look.py).
 """
 from __future__ import annotations
 
@@ -28,6 +32,7 @@ import flet as ft
 import flet.canvas as cv
 
 from core.models import Theme
+from ui.components import magi_look
 
 # Where the clock sits on the 760 x 310 board: over the right-hand hexagon grid, under the RESOLUTION box.
 LEFT, TOP, WIDTH, HEIGHT = 588, 124, 164, 158
@@ -173,11 +178,29 @@ def digit_layout(text: str, x: float, y: float) -> List[Tuple[str, float, float,
     return out
 
 
-def _text(x, y, value, color, size, theme, *, bold=False, data=None, max_width=None) -> cv.Text:
-    return cv.Text(x, y, value, style=ft.TextStyle(size=size, color=color, font_family=theme.font_family,
-                                                   weight=ft.FontWeight.BOLD if bold else ft.FontWeight.NORMAL),
+def _text(x, y, value, color, size, theme, *, bold=False, data=None, max_width=None, glow=False) -> cv.Text:
+    magi = magi_look.is_magi(theme)
+    return cv.Text(x, y, value, style=ft.TextStyle(
+                       size=size, color=color, font_family=magi_look.magi_family(theme, value, theme.font_family,
+                                                                                bold=bold),
+                       weight=ft.FontWeight.BOLD if bold and not magi else ft.FontWeight.NORMAL,
+                       shadow=magi_look.glow() if glow and magi else None),
                    max_width=max_width, max_lines=1 if max_width else None, ellipsis="…" if max_width else None,
                    data=data)
+
+
+def _glow(layout, color: str, *, alarm: bool) -> cv.Path:
+    """All lit segments as one soft shape, drawn under the digits (one blur per redraw keeps the 15 fps tick cheap)."""
+    elements = []
+    for character, x, top, scale in layout:
+        mask = DIGIT_MASKS.get(character, 0)
+        place = _place(x, top, scale, 52.0)
+        for index, polygon in enumerate(SEG_POLYS):
+            if mask & (1 << index):
+                points = [place(*point) for point in polygon]
+                elements += [cv.Path.MoveTo(*points[0]), *[cv.Path.LineTo(*p) for p in points[1:]], cv.Path.Close()]
+    return cv.Path(elements, paint=magi_look.glow_paint(color, 0, alarm=alarm, style=ft.PaintingStyle.FILL),
+                   data={"role": "clock_glow"})
 
 
 def alarm_lit(now: float) -> bool:
@@ -209,7 +232,8 @@ def build_activity_clock(theme: Theme, clock: Clock, who: str, now: float, *,
                  cv.Path.LineTo(WIDTH - 12, HEIGHT), cv.Path.LineTo(0, HEIGHT), cv.Path.Close()],
                 paint=ft.Paint(color=ink if red else theme.primary_color, stroke_width=1.5,
                                style=ft.PaintingStyle.STROKE)),
-        _text(8, 5, words.title, theme.primary_color, 12, theme, bold=True, data={"role": "clock_title"}),
+        _text(8, 5, words.title, theme.primary_color, 13 if magi else 12, theme, bold=True, glow=True,
+              data={"role": "clock_title"}),
     ]
     if words.title_english:
         shapes.append(_text(8, 22, words.title_english, theme.primary_color, 8, theme, bold=True,
@@ -218,9 +242,13 @@ def build_activity_clock(theme: Theme, clock: Clock, who: str, now: float, *,
                         data={"role": "clock_who"}))
     # MM:SS large, hundredths smaller on the same baseline, as on the original display.
     text = digits(left)
-    for character, x, top, scale in digit_layout(text, 11.0, 52.0):
+    layout = digit_layout(text, 11.0, 52.0)
+    if magi and not dimmed:
+        shapes.append(_glow(layout, ink, alarm=red))  # 10.28.0: the lit segments glow, one soft copy under them
+    for character, x, top, scale in layout:
         shapes += _digit_shapes(character, x, top, scale, 52.0, lit, off)
-    shapes.append(_text(8, 96, word, ink, 11, theme, bold=True, data={"role": "clock_state"}))
+    shapes.append(_text(8, 96, word, ink, 12 if magi else 11, theme, bold=True, glow=magi and not dimmed,
+                        data={"role": "clock_state"}))
     shapes.append(_text(8, 112, english, theme.text_color, 8, theme, max_width=WIDTH - 16,
                         data={"role": "clock_state_english"}))
     # What is left of the limit, as a row of 16 cells.

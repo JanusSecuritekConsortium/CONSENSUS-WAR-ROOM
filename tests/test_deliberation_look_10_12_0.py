@@ -45,7 +45,9 @@ def roles(control, role):
 
 
 def canvas_shapes(board, role, **match):
-    return [s for s in board.content.content.shapes if isinstance(s.data, dict) and s.data.get("role") == role
+    inner = board.content  # since 10.28.0 a MAGI board is a stack: canvas first
+    canvas = inner.controls[0] if hasattr(inner, "controls") else inner.content
+    return [s for s in canvas.shapes if isinstance(s.data, dict) and s.data.get("role") == role
             and all(s.data.get(k) == v for k, v in match.items())]
 
 

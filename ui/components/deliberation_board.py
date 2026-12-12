@@ -20,6 +20,11 @@ Credits (both MIT License, full texts in THIRD_PARTY_NOTICES.md):
 - magi by gonzalo, https://github.com/gonzalo-/magi, Copyright (c) 2026 gonzalo@x61.sh: the core flicker timing
   (lit 70 to 260 ms, dark 50 to 230 ms, measured from the video).
 No flash runs faster than three a second (EVA-UI's own limit), and with reduced motion nothing moves.
+
+10.28.0 (owner, 12 Dec 2026: "Download then the fonts necessary and implement the possible changes"): on the MAGI
+themes the board's edges and lit words glow, a vignette darkens its edges, a faint still grain lies over it, Japanese
+words are set in the squeezed Mincho, English ones in Barlow Condensed and MAGI in League Gothic (all in
+ui/components/magi_look.py, with the credits).
 """
 from __future__ import annotations
 
@@ -32,6 +37,7 @@ import flet.canvas as cv
 
 from config.names import AETERNUM, BELLATOR, RATIONALIS
 from core.models import Theme
+from ui.components import magi_look
 from ui.components.deliberation_style import style_for, vote_word, voter_color
 from ui.components.monolith_panel import feedback_color
 
@@ -189,9 +195,14 @@ def _path(points: List[Point], paint: ft.Paint, data=None) -> cv.Path:
 
 def _text(x: float, y: float, value: str, color: str, size: float, theme: Theme, *, bold: bool = False,
           center: bool = True, max_width: Optional[float] = None, max_lines: Optional[int] = None,
-          rotate: float = 0.0, data=None) -> cv.Text:
-    return cv.Text(x, y, value, style=ft.TextStyle(size=size, color=color, font_family=theme.font_family,
-                                                   weight=ft.FontWeight.BOLD if bold else ft.FontWeight.NORMAL),
+          rotate: float = 0.0, data=None, glow: bool = False, family: Optional[str] = None) -> cv.Text:
+    magi = theme.key in MAGI_THEMES
+    return cv.Text(x, y, value, style=ft.TextStyle(
+                       size=size, color=color,
+                       font_family=family if family and magi else magi_look.magi_family(theme, value,
+                                                                                         theme.font_family, bold=bold),
+                       weight=ft.FontWeight.BOLD if bold and not magi else ft.FontWeight.NORMAL,
+                       shadow=magi_look.glow() if glow and magi else None),
                    alignment=ft.alignment.center if center else ft.alignment.top_left,
                    text_align=ft.TextAlign.CENTER if center else ft.TextAlign.LEFT,
                    max_width=max_width, max_lines=max_lines, ellipsis="…" if max_lines else None,
@@ -298,14 +309,14 @@ def _info_box(theme: Theme, left: float, title: str, lines: List[Tuple[str, str]
     box = [(left, 10), (left + 240, 10), (left + 240, 104), (left + 226, 118), (left, 118)]
     shapes: List[cv.Shape] = [_path(box, outline, data={"role": "board_box", "box": role}),
                               _text(left + 8, 16, title, theme.primary_color, 11, theme, bold=True, center=False,
-                                    data={"role": "board_box_title", "box": role})]
+                                    glow=True, data={"role": "board_box_title", "box": role})]
     y = 34.0
     for value, kind in lines:
         size = 10 if kind != "large" else 12
         target = moving if kind == "accent" and moving is not None else shapes
         target.append(_text(left + 8, y, value, theme.text_color if kind != "accent" else accent(theme),
                             size, theme, center=False, max_width=224, max_lines=4 if kind == "body" else 1,
-                            data={"role": "board_line", "box": role}))
+                            glow=kind == "accent", data={"role": "board_line", "box": role}))
         y += 54 if kind == "body" else 18
     return shapes
 
@@ -353,14 +364,17 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
             layers.append(_layer([_path(points, veil), _path(points, ft.Paint(
                 color=border, stroke_width=border_width, style=ft.PaintingStyle.STROKE))],
                 {"kind": "lock", "agent": agent, "since": since}, now))
-    shapes.append(_text(380, 146, "MAGI" if magi else "CONSENSUS", theme.primary_color, 20 if magi else 15, theme,
-                        bold=True, data={"role": "board_centre"}))
+    shapes.append(_text(380, 146, "MAGI" if magi else "CONSENSUS", theme.primary_color, 34 if magi else 15, theme,
+                        bold=True, glow=True, family=magi_look.GOTHIC, data={"role": "board_centre"}))
 
     verdict_text = str(verdict or "").upper()
     verdict_kind = panel_state(verdict_text)[0] if verdict_text else ("working" if working else "idle")
     verdict_fill = fill_color(theme, verdict_kind)
     shapes.append(_path(ARBITER_BOX, ft.Paint(color=verdict_fill or theme.surface_color, style=ft.PaintingStyle.FILL),
                         data={"role": "board_arbiter", "kind": verdict_kind}))
+    if magi:
+        shapes.append(_path(ARBITER_BOX, magi_look.glow_paint(verdict_fill or accent(theme), 2,
+                                                              alarm=verdict_kind in {"deny", "error"})))
     shapes.append(_path(ARBITER_BOX, ft.Paint(color=verdict_fill or accent(theme), stroke_width=2,
                                               style=ft.PaintingStyle.STROKE)))
     arbiter_ink = (MAGI_BG if magi else theme.background_color) if verdict_fill else theme.text_color
@@ -374,7 +388,9 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
                         data={"role": "board_verdict", "kind": verdict_kind}))
 
     motion_title, resolution_title = style.motion, style.resolution
-    status = (verdict_word if verdict_text else style.busy if working else str(lifecycle or "STANDBY").upper())
+    # A themed verdict word keeps its English beside it (owner's rule: never Japanese alone; 10.28.0).
+    verdict_line = (f"{verdict_word}  {verdict_english}" if verdict_word != verdict_english else verdict_word)
+    status = (verdict_line if verdict_text else style.busy if working else str(lifecycle or "STANDBY").upper())
     shapes += _info_box(theme, 10, motion_title,
                         [(" ".join(str(proposal or "No proposal yet.").split()), "body")], "motion")
     blinking: Optional[List[cv.Shape]] = [] if moves and working and not verdict_text else None
@@ -385,6 +401,7 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
     if blinking:
         layers.append(_layer(blinking, {"kind": "sync"}, now))  # 審議中 on the one-second beat
     canvas = cv.Canvas(shapes=shapes, width=WIDTH, height=HEIGHT, data={"role": "deliberation_board_canvas"})
+    layers += magi_look.screen_layers(theme, WIDTH, HEIGHT)  # 10.28.0: vignette and still grain, MAGI themes only
     if clock is not None or layers:
         board = ft.Stack([canvas, *layers, *([clock] if clock is not None else [])], width=WIDTH, height=HEIGHT,
                          clip_behavior=ft.ClipBehavior.HARD_EDGE)
@@ -416,7 +433,10 @@ def _panel(theme: Theme, agent: str, kind: str, points: List[Point], fill: Optio
     else:
         paint = ft.Paint(color=theme.surface_color, style=ft.PaintingStyle.FILL)
     (name_x, name_y), name_size, name_width, name_lines = name_layout(agent, name)
+    halo = ([_path(points, magi_look.glow_paint(border, border_width, alarm=kind in {"deny", "error"}))]
+            if tagged and theme.key in MAGI_THEMES else [])  # 10.28.0: the edge glows, a soft copy under it
     return [
+        *halo,
         _path(points, paint, data=tag(role="board_panel", agent=agent, kind=kind)),
         _path(points, ft.Paint(color=border, stroke_width=border_width, style=ft.PaintingStyle.STROKE),
               data=tag(role="board_outline", agent=agent)),

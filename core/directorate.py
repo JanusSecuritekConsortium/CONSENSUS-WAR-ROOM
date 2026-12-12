@@ -183,7 +183,7 @@ def read_preferences(path: Path = PREFERENCES_PATH) -> dict[str, bool]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         return {key: value for key, value in data.items()
-                if key in {"reduced_motion", "animation", "collapsed", "cable", "watch_deliberation"}
+                if key in {"reduced_motion", "animation", "collapsed", "cable", "watch_deliberation", "magi_tones"}
                 and isinstance(value, bool)}
     except (OSError, ValueError, AttributeError):
         return {}

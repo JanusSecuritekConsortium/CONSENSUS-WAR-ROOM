@@ -1,5 +1,31 @@
 # Changelog
 
+## 10.28.0 - MAGI lettering, glow and short tones (2026-12-12)
+
+The owner, after the 10.27.0 colours and movement: "Download then the fonts necessary and implement the possible
+changes ... The short tones are acceptable." They approved the preview ("Make the necessary amendments"). Only the
+eva and nerv themes change; nothing changes in how votes run.
+
+### Added
+- **MAGI lettering.** Japanese words on the LIVE DELIBERATION board and the activity-limit clock are set in a heavy
+  Mincho squeezed to 76% of its width, as on the original screen's titles; English words in Barlow Condensed; the big
+  MAGI word in League Gothic. The fonts are in `static/fonts/` with their SIL Open Font License files; the Mincho is cut
+  down from 14 MB to 52 KB (the characters the interface uses) by `tools/build_magi_fonts.py` and renamed, as the
+  license asks of a changed font. The window now reads its assets from `static/` (`ui/components/magi_look.py`).
+- **Glow, vignette and grain.** Lit words, the cores' and ARBITER's edges and the lit countdown digits glow amber (red
+  on an alarm), the board darkens towards its edges and a faint still grain lies over it, after EVA-UI. None of it
+  moves, so it stays with reduced motion.
+- **Short tones.** A double beep when a vote lands (at the pitch of magi's selector), a rising two-step on a verdict
+  and a short falling buzz on ESCALATE or a failed answer; each under a fifth of a second and quiet. They never play
+  while a voice speaks: the verdict tone ends before ARBITER's voice is sent off. A "Short MAGI tones" box on the
+  diagnostics screen turns them off (on by default) (`ui/components/magi_tones.py`).
+- **Credits.** `THIRD_PARTY_NOTICES.md` names the three fonts and their authors with the Open Font License, and the
+  new uses of EVA-UI (Soham Waychal) and magi (gonzalo).
+
+### Fixed
+- After a verdict on a MAGI theme, the RESOLUTION box showed the Japanese word alone; it now has its English beside it
+  (承認  APPROVE), as the owner's rule asks.
+
 ## 10.27.3 - every War Room picture in the README (2026-12-12)
 
 The owner, after seeing the retaken pictures: "And post them to the readme". Nothing changes in the program.

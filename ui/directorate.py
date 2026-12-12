@@ -186,7 +186,7 @@ def build_dispatch_desk(theme: Theme, journal: Directorate, roll: ft.Column,
 
 def build_boot(theme: Theme, journal: Directorate, busy: bool, retry=None, proceed=None,
                animation: bool = True, reduced_motion: bool = False,
-               change_animation=None, change_motion=None) -> ft.Control:
+               change_animation=None, change_motion=None, *, tones: bool = True, change_tones=None) -> ft.Control:
     checks = journal.checks()
     config_ok = any(e.component == "CONFIG" and e.status == "AVAILABLE" for e in checks)
     interface_ok = any(e.component == "INTERFACE" and e.status == "AVAILABLE" for e in checks)
@@ -203,6 +203,10 @@ def build_boot(theme: Theme, journal: Directorate, busy: bool, retry=None, proce
                     label_style=ft.TextStyle(color=theme.text_color, font_family=theme.font_family, size=13)),
         ft.Checkbox(label="Reduced motion", value=reduced_motion, on_change=change_motion,
                     label_style=ft.TextStyle(color=theme.text_color, font_family=theme.font_family, size=13)),
+        # 10.28.0: the short tones of the MAGI themes' board (ui/components/magi_tones.py).
+        ft.Checkbox(label="Short MAGI tones (EVA and NERV themes)", value=tones, on_change=change_tones,
+                    label_style=ft.TextStyle(color=theme.text_color, font_family=theme.font_family, size=13),
+                    data={"role": "magi_tones_switch"}),
         ft.Text("Health checks observe availability; successful generation is checked during deliberation.\n"
                 "Prior failures remain in the diagnostics record. Close returns to the war room.",
                 color=theme.text_color, size=12, font_family=theme.font_family),
