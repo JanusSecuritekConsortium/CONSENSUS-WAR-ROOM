@@ -1,5 +1,14 @@
 # Changelog
 
+## 10.27.3 - every War Room picture in the README (2026-12-12)
+
+The owner, after seeing the retaken pictures: "And post them to the readme". Nothing changes in the program.
+
+### Changed
+- **The README shows all 20 pictures**, near the top under "The War Room in pictures": every theme, a decision step
+  by step, and the other screens, each with a short caption. They replace the six shown since 10.27.1; the picture
+  page in `docs/screenshots/` keeps the longer descriptions.
+
 ## 10.27.2 - all the War Room pictures, retaken (2026-12-12)
 
 The owner: "Try again with the screenshots". 10.27.1 was published in a hurry after 16 of the 20 pictures. Nothing

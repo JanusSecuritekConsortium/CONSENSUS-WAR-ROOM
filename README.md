@@ -13,17 +13,51 @@ CONSENSUS War Room is a Windows-first, local multi-agent tribunal for proposal
 review. RATIONALIS, AETERNUM, and BELLATOR assess a proposal from different
 perspectives; the ARBITER combines their votes into an auditable verdict.
 
+## The War Room in pictures
+
+All pictures use example data on the simulated (mock) model backend: no real vote, decision or person. The
+[picture page](docs/screenshots/README.md) explains each one in more detail.
+
+### Every theme
+
+The main screen: the voters on the left, the proposal box and the ARBITER's verdict in the middle, system
+status, the latest report and the log on the right.
+
 | | |
 |---|---|
-| ![Main screen, military theme](docs/screenshots/theme-military.png) | ![Main screen, EVA theme](docs/screenshots/theme-eva.png) |
-| The main screen, military theme | The same screen, EVA theme |
-| ![LIVE DELIBERATION during a vote](docs/screenshots/vote-2-deliberating.png) | ![LIVE DELIBERATION on the MAGI board](docs/screenshots/vote-3-deliberating-magi.png) |
-| A vote in progress, with the time the answering voter has left | The same vote on the MAGI board |
-| ![DIRECTORATE](docs/screenshots/screen-directorate.png) | ![World map](docs/screenshots/screen-world-map.png) |
-| DIRECTORATE, the roll of decision reports | BELLATOR's world map of feed and news events |
+| ![Military theme](docs/screenshots/theme-military.png) | ![EVA theme](docs/screenshots/theme-eva.png) |
+| Military | EVA |
+| ![NERV theme](docs/screenshots/theme-nerv.png) | ![WH40K theme](docs/screenshots/theme-wh40k.png) |
+| NERV | WH40K |
+| ![Helldivers theme](docs/screenshots/theme-helldivers.png) | ![Arasaka theme](docs/screenshots/theme-arasaka.png) |
+| Helldivers | Arasaka |
+| ![Janus theme](docs/screenshots/theme-janus.png) |  |
+| Janus |  |
 
-All pictures use example data. See [the War Room in pictures](docs/screenshots/README.md) for all 20:
-every theme, a decision from proposal to verdict, and the other screens.
+### A decision, step by step
+
+| | |
+|---|---|
+| ![Writing a proposal](docs/screenshots/vote-1-proposal.png) | ![LIVE DELIBERATION during the vote](docs/screenshots/vote-2-deliberating.png) |
+| 1. Writing a proposal | 2. LIVE DELIBERATION: each voter's state, and the time the answering voter has left |
+| ![The same moment on the MAGI board](docs/screenshots/vote-3-deliberating-magi.png) | ![The board after the verdict](docs/screenshots/vote-4-board-verdict.png) |
+| 3. The same moment on the MAGI board (EVA theme) | 4. After the verdict: all three have voted |
+| ![The verdict on the main screen](docs/screenshots/vote-5-verdict.png) | ![The verdict as a report](docs/screenshots/vote-6-report.png) |
+| 5. The verdict on the main screen | 6. The verdict as a report (cable) |
+
+### The other screens
+
+| | |
+|---|---|
+| ![DIRECTORATE](docs/screenshots/screen-directorate.png) | ![System checks](docs/screenshots/screen-system-checks.png) |
+| DIRECTORATE (Ctrl+P): the roll of decision reports | System checks: configuration, models, memory, AURELIUS, scheduled jobs |
+| ![World map](docs/screenshots/screen-world-map.png) | ![TALK TO A MONOLITH](docs/screenshots/screen-talk.png) |
+| World map (Ctrl+M): BELLATOR's feed and news events | TALK TO A MONOLITH: a conversation with one voter outside a vote |
+| ![Online voters](docs/screenshots/screen-online-voters.png) | <img src="docs/screenshots/screen-command-palette.png" alt="Command palette" height="360"> |
+| Online voters (Ctrl+O): which online model each voter uses | Command palette (Ctrl+K): every command in one place |
+| <img src="docs/screenshots/screen-diagnostics.png" alt="Diagnostics" height="420"> |  |
+| Diagnostics (Ctrl+D): models, last verdict, exports, voice |  |
+
 
 Each voter runs on a local model by default, or online on Claude, ChatGPT or Grok through
 your own subscription, or on a paid API such as DeepSeek. Giving the three voters models

@@ -74,3 +74,9 @@ def test_the_magi_board_is_taken_while_its_core_is_lit():
     result = subprocess.run([sys.executable, "-c", script], cwd=ROOT, capture_output=True, text=True, timeout=240)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "('flicker', True)" in result.stdout and "('flicker', False)" not in result.stdout, result.stdout
+
+
+def test_the_readme_shows_every_picture():
+    # 10.27.3, the owner: "post them to the readme". Every scene's picture, each once (laid out in pairs).
+    shown = re.findall(r"docs/screenshots/([\w-]+)\.png", (ROOT / "README.md").read_text(encoding="utf-8"))
+    assert sorted(shown) == sorted(scene.name for scene in shots.SCENES)
