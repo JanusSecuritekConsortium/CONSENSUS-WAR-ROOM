@@ -189,8 +189,9 @@ def _text(x, y, value, color, size, theme, *, bold=False, data=None, max_width=N
                    data=data)
 
 
-def _glow(layout, color: str, *, alarm: bool) -> cv.Path:
-    """All lit segments as one soft shape, drawn under the digits (one blur per redraw keeps the 15 fps tick cheap)."""
+def _glow(layout, color: str, *, alarm: bool) -> List[cv.Path]:
+    """All lit segments' outlines as one shape, drawn widened and faint under the digits so they glow (three strokes a
+    redraw keep the 15 fps tick cheap; no blur, which a real Flet window cannot draw, 10.28.2)."""
     elements = []
     for character, x, top, scale in layout:
         mask = DIGIT_MASKS.get(character, 0)
@@ -199,8 +200,8 @@ def _glow(layout, color: str, *, alarm: bool) -> cv.Path:
             if mask & (1 << index):
                 points = [place(*point) for point in polygon]
                 elements += [cv.Path.MoveTo(*points[0]), *[cv.Path.LineTo(*p) for p in points[1:]], cv.Path.Close()]
-    return cv.Path(elements, paint=magi_look.glow_paint(color, 0, alarm=alarm, style=ft.PaintingStyle.FILL),
-                   data={"role": "clock_glow"})
+    return [cv.Path(elements, paint=paint, data={"role": "clock_glow"})
+            for paint in magi_look.glow_paints(color, 0, alarm=alarm)]
 
 
 def alarm_lit(now: float) -> bool:
@@ -244,7 +245,7 @@ def build_activity_clock(theme: Theme, clock: Clock, who: str, now: float, *,
     text = digits(left)
     layout = digit_layout(text, 11.0, 52.0)
     if magi and not dimmed:
-        shapes.append(_glow(layout, ink, alarm=red))  # 10.28.0: the lit segments glow, one soft copy under them
+        shapes += _glow(layout, ink, alarm=red)  # the lit segments glow: faint wide outlines under them
     for character, x, top, scale in layout:
         shapes += _digit_shapes(character, x, top, scale, 52.0, lit, off)
     shapes.append(_text(8, 96, word, ink, 12 if magi else 11, theme, bold=True, glow=magi and not dimmed,

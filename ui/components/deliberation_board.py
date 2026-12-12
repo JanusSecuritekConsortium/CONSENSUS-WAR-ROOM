@@ -373,8 +373,8 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
     shapes.append(_path(ARBITER_BOX, ft.Paint(color=verdict_fill or theme.surface_color, style=ft.PaintingStyle.FILL),
                         data={"role": "board_arbiter", "kind": verdict_kind}))
     if magi:
-        shapes.append(_path(ARBITER_BOX, magi_look.glow_paint(verdict_fill or accent(theme), 2,
-                                                              alarm=verdict_kind in {"deny", "error"})))
+        shapes += [_path(ARBITER_BOX, paint) for paint in magi_look.glow_paints(
+            verdict_fill or accent(theme), 2, alarm=verdict_kind in {"deny", "error"})]
     shapes.append(_path(ARBITER_BOX, ft.Paint(color=verdict_fill or accent(theme), stroke_width=2,
                                               style=ft.PaintingStyle.STROKE)))
     arbiter_ink = (MAGI_BG if magi else theme.background_color) if verdict_fill else theme.text_color
@@ -433,7 +433,8 @@ def _panel(theme: Theme, agent: str, kind: str, points: List[Point], fill: Optio
     else:
         paint = ft.Paint(color=theme.surface_color, style=ft.PaintingStyle.FILL)
     (name_x, name_y), name_size, name_width, name_lines = name_layout(agent, name)
-    halo = ([_path(points, magi_look.glow_paint(border, border_width, alarm=kind in {"deny", "error"}))]
+    halo = ([_path(points, paint) for paint in magi_look.glow_paints(border, border_width,
+                                                                       alarm=kind in {"deny", "error"})]
             if tagged and theme.key in MAGI_THEMES else [])  # 10.28.0: the edge glows, a soft copy under it
     return [
         *halo,

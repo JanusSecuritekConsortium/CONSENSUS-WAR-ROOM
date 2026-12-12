@@ -76,11 +76,20 @@ def glow(alarm: bool = False) -> ft.BoxShadow:
     return ft.BoxShadow(blur_radius=14 if alarm else 12, color=ALERT_GLOW if alarm else AMBER_GLOW)
 
 
-def glow_paint(color: str, stroke_width: float, *, alarm: bool = False,
-               style: ft.PaintingStyle = ft.PaintingStyle.STROKE) -> ft.Paint:
-    """A soft copy of an edge or shape in its own colour at the glow's strength, drawn under it, so it glows."""
-    return ft.Paint(color=ft.Colors.with_opacity(ALERT_STRENGTH if alarm else GLOW_STRENGTH, color),
-                    stroke_width=stroke_width + 4, style=style, blur_image=ft.Blur(5, 5))
+# The halo around an edge: (extra width, share of the glow's strength), widest and faintest first.
+HALO = ((10, 0.22), (6, 0.4), (3, 0.6))
+
+
+def glow_paints(color: str, stroke_width: float, *, alarm: bool = False) -> List[ft.Paint]:
+    """Wider, fainter copies of an edge in its own colour, drawn under it, so it glows (10.28.2).
+
+    10.28.0 drew one blurred copy (Paint.blur_image), but a real Flet window stops drawing a canvas at its first
+    blurred shape, so most of the board and the clock's digits were missing (found by the screenshots session's
+    real-window check, 12 Dec 2026). Plain strokes draw everywhere."""
+    strength = ALERT_STRENGTH if alarm else GLOW_STRENGTH
+    return [ft.Paint(color=ft.Colors.with_opacity(round(strength * share, 3), color), stroke_width=stroke_width + extra,
+                     style=ft.PaintingStyle.STROKE, stroke_join=ft.StrokeJoin.ROUND)
+            for extra, share in HALO]
 
 
 def vignette(width: float, height: float) -> ft.Container:

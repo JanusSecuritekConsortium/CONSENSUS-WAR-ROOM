@@ -1,5 +1,17 @@
 # Changelog
 
+## 10.28.2 - the MAGI board draws in full again (2026-12-12)
+
+A real-window check by the screenshots session after 10.28.0 found the eva and nerv boards mostly empty: a Flet
+window stops drawing a canvas at its first blurred shape, and 10.28.0's glow was a blurred copy of each edge. The
+CASPER and MELCHIOR cores, ARBITER, the MAGI word, both boxes and the countdown digits were missing in the program
+(10.28.0 and 10.28.1 exes). Other themes were not affected.
+
+### Fixed
+- **The glow is drawn without blur.** Each glowing edge and the lit countdown digits get three wider, fainter plain
+  outlines underneath instead of one blurred copy (`magi_look.glow_paints`). A new test fails if any theme ever puts
+  a blurred shape on the board or the clock again.
+
 ## 10.28.1 - Arasaka's verdict panel readable throughout; the pictures at 10.28.1 (2026-12-12)
 
 The owner: "Make the necessary amendments": make the two other invisible Arasaka texts readable "with the smallest

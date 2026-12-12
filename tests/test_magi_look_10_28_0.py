@@ -95,13 +95,13 @@ def test_magi_board_glows_and_has_a_still_vignette_and_grain_and_other_themes_do
     roles = [getattr(c, "data", None) for c in walk(eva)]
     assert {"role": "magi_vignette"} in roles and {"role": "magi_grain"} in roles  # still: stay with reduced motion
     assert texts(eva, "board_box_title")[0].style.shadow is not None
-    halos = [s for s in canvas_of(eva).shapes if isinstance(s, cv.Path) and s.paint.blur_image is not None]
-    assert len(halos) >= 4  # three cores and ARBITER
+    halos = [s for s in canvas_of(eva).shapes if isinstance(s, cv.Path) and s.paint.stroke_join == ft.StrokeJoin.ROUND]
+    assert len(halos) == 4 * len(magi_look.HALO)  # three cores and ARBITER, each with its widened faint outlines
     plain = db.build_deliberation_board(THEMES["military"], VOTES)
     assert not [c for c in walk(plain) if getattr(c, "data", None) in ({"role": "magi_vignette"},
                                                                        {"role": "magi_grain"})]
     assert all(t.style.shadow is None for t in canvas_of(plain).shapes if isinstance(t, cv.Text))
-    assert not [s for s in canvas_of(plain).shapes if isinstance(s, cv.Path) and s.paint.blur_image is not None]
+    assert not [s for s in canvas_of(plain).shapes if isinstance(s, cv.Path) and s.paint.stroke_join == ft.StrokeJoin.ROUND]
 
 
 def test_vignette_follows_eva_ui_steps_and_grain_is_a_fixed_256_pixel_picture():
@@ -120,11 +120,11 @@ def test_clock_digits_glow_when_lit_and_not_while_dimmed_or_on_other_themes():
     def glows(clock):
         return [s for s in clock.content.shapes if isinstance(s.data, dict) and s.data.get("role") == "clock_glow"]
     late = ac.Clock(0.0, 100.0)
-    assert len(glows(ac.build_activity_clock(THEMES["eva"], late, "x", 50.2))) == 1     # lit half of the alarm beat
+    assert len(glows(ac.build_activity_clock(THEMES["eva"], late, "x", 50.2))) == len(magi_look.HALO)  # lit half
     assert glows(ac.build_activity_clock(THEMES["eva"], late, "x", 50.7)) == []         # dim half
     assert glows(ac.build_activity_clock(THEMES["wh40k"], late, "x", 50.2)) == []
     red = glows(ac.build_activity_clock(THEMES["nerv"], late, "x", 50.2))[0]
-    assert red.paint.color.endswith(",0.55") and red.paint.blur_image is not None   # alarm strength
+    assert red.paint.color.endswith(f",{round(0.55 * magi_look.HALO[0][1], 3)}")   # alarm strength
 
 
 def test_tones_are_short_quiet_and_valid_sound():
@@ -176,3 +176,22 @@ def test_the_app_window_reads_fonts_from_static_and_credits_name_the_fonts():
     for needed in ("Shippori Mincho", "Barlow Condensed", "League Gothic", "SIL OPEN FONT LICENSE",
                    "CONSENSUS MAGI Mincho", "1706.35 Hz", "Soham Waychal"):
         assert needed in notices
+
+
+def all_paints(control):
+    for item in walk(control):
+        for shape in getattr(item, "shapes", None) or []:
+            if getattr(shape, "paint", None) is not None:
+                yield shape.paint
+
+
+def test_10_28_2_no_board_or_clock_shape_is_blurred_in_any_theme():
+    """A real Flet window stops drawing a canvas at its first blurred shape (Paint.blur_image): in 10.28.0 the MAGI
+    board lost its cores, boxes and MAGI word, and the clock its digits. No theme may use a blurred paint there."""
+    for key, theme in THEMES.items():
+        name, small = db.voter_names(theme, BELLATOR)
+        clock = ac.build_activity_clock(theme, ac.Clock(0.0, 100.0), f"{name} · {small}", 50.2)
+        for verdict in (None, "APPROVE", "DENY", "ESCALATE"):
+            board = db.build_deliberation_board(theme, VOTES, verdict=verdict, now=5.0, clock=clock,
+                                                landed={RATIONALIS: 4.5})
+            assert all(paint.blur_image is None for paint in all_paints(board)), key
