@@ -175,8 +175,9 @@ def _hexagon(cx: float, cy: float, radius: float) -> List[Point]:
             for k in range(6)]
 
 
-def _decor(theme: Theme) -> List[cv.Shape]:
-    """Hexagon grids and a hazard stripe, as on the original screen; outline only, behind everything."""
+def _decor(theme: Theme, right_hexagons: bool = True) -> List[cv.Shape]:
+    """Hexagon grids and a hazard stripe, as on the original screen; outline only, behind everything. The right-hand
+    grid gives way to the activity-limit clock while a voter answers (10.26.0)."""
     faint = ft.Paint(color=ft.Colors.with_opacity(0.45, theme.secondary_color), stroke_width=1,
                      style=ft.PaintingStyle.STROKE)
     shapes: List[cv.Shape] = []
@@ -185,7 +186,8 @@ def _decor(theme: Theme) -> List[cv.Shape]:
             x = 30 + column * 34 + (17 if row % 2 else 0)
             y = 168 + row * 30
             shapes.append(_path(_hexagon(x, y, 17), faint))
-            shapes.append(_path(_hexagon(WIDTH - x, y, 17), faint))
+            if right_hexagons:
+                shapes.append(_path(_hexagon(WIDTH - x, y, 17), faint))
     stripe = ft.Paint(color=theme.warning_color, style=ft.PaintingStyle.FILL)
     for index in range(7):
         x = 600 + index * 20
@@ -212,11 +214,12 @@ def _info_box(theme: Theme, left: float, title: str, lines: List[Tuple[str, str]
 def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal: str = "", round_label: str = "",
                              lifecycle: str = "", verdict: Optional[str] = None, now: Optional[float] = None,
                              reduced_motion: bool = False, space_width: Optional[float] = None,
-                             space_height: Optional[float] = None) -> ft.Container:
-    """The board as a fixed-size canvas, centred above the assessments, shrunk when the space for it is smaller."""
+                             space_height: Optional[float] = None, clock: Optional[ft.Control] = None) -> ft.Container:
+    """The board as a fixed-size canvas, centred above the assessments, shrunk when the space for it is smaller.
+    `clock` is the activity-limit countdown (ui/components/activity_clock.py), placed over the right-hand hexagons."""
     magi = theme.key in MAGI_THEMES
     style = style_for(theme)
-    shapes: List[cv.Shape] = _decor(theme)
+    shapes: List[cv.Shape] = _decor(theme, right_hexagons=clock is None)
     tally = {"approve": 0, "deny": 0, "hold": 0}
     working = False
     connector = ft.Paint(color=theme.primary_color, stroke_width=3)
@@ -280,7 +283,10 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
                          (f"APPROVE {tally['approve']} · DENY {tally['deny']} · HOLD {tally['hold']}", "line")],
                         "resolution")
     canvas = cv.Canvas(shapes=shapes, width=WIDTH, height=HEIGHT, data={"role": "deliberation_board_canvas"})
-    board = ft.Container(canvas, width=WIDTH, height=HEIGHT, clip_behavior=ft.ClipBehavior.HARD_EDGE)
+    if clock is not None:
+        board = ft.Stack([canvas, clock], width=WIDTH, height=HEIGHT, clip_behavior=ft.ClipBehavior.HARD_EDGE)
+    else:
+        board = ft.Container(canvas, width=WIDTH, height=HEIGHT, clip_behavior=ft.ClipBehavior.HARD_EDGE)
     scale = board_scale(space_width, space_height)
     if scale < 1:
         # Drawn at full size, then shrunk from its top-left corner. In a Stack, a control placed by its left and top

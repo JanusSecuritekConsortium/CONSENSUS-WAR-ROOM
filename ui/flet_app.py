@@ -30,7 +30,8 @@ from core.export.cable import export_cable, export_dispatch, render_cable, retri
 from ui.directorate import add_cable_controls, build_activity, build_boot, build_dispatch_desk, build_dispatch_roll, build_dispatch_actions
 from ui.deliberation import assessment_record, build_assessments, build_deliberation_header, build_speaking_line
 from ui.components.deliberation_style import stripe_gradient
-from ui.components.deliberation_board import BOARD_SHARE, build_deliberation_board, panel_state
+from ui.components.deliberation_board import BOARD_SHARE, build_deliberation_board, panel_state, voter_names
+from ui.components import activity_clock
 from core.decision_trace import list_recent_traces, read_latest_trace, read_trace_by_proposal_id
 from core.identity import current_operator_name
 from core.health import run_health_check
@@ -296,6 +297,8 @@ class GuiState:
     deliberation_records: List[Dict[str, Any]] = field(default_factory=list)
     deliberation_pending: Dict[str, str] = field(default_factory=dict)
     deliberation_round: str = ""  # 10.10.0: the tribunal board's round line
+    # 10.26.0: when each answering voter's current model request started and how long it may take (activity clock).
+    deliberation_clocks: Dict[str, Any] = field(default_factory=dict)
     monolith_feedback: Dict[str, tuple[str, float]] = field(default_factory=dict)
     # 10.0.0: each monolith reads its answers aloud; TALK TO A MONOLITH holds a one-to-one conversation.
     monolith_voice_status: Dict[str, tuple[str, str]] = field(default_factory=dict)
@@ -881,6 +884,7 @@ def _run_window_vote(
                           "GENERATING": "Receiving model response"}[status]
                 state.deliberation_pending[agent_id] = f"{phase} | {detail}"
                 state.submission_message = f"{agent_id}: {detail}."
+                _clock_progress(state, agent_id, status)
         _notify(on_update)
 
     if control:
@@ -900,6 +904,8 @@ def _run_window_vote(
         elif event_type == "agent_started":
             agent_id = str(event["agent_id"])
             state.deliberation_pending = {**state.deliberation_pending, agent_id: f"round {event['round']} / {phase}"}
+            state.deliberation_clocks = {**state.deliberation_clocks, agent_id: activity_clock.Clock(
+                time.monotonic(), activity_clock.answer_limit(agent_id, state.config.generation_timeout_seconds))}
             state.directorate.emit(agent_id, "MODEL_STARTED", "RUNNING", f"{phase} role execution started", session_id)
             state.monolith_statuses[agent_id] = "THINKING"
             transition_state(state.monolith_activity_states, agent_id, "ANALYZING", state.timeline_events, f"{phase} round")
@@ -935,6 +941,7 @@ def _run_window_vote(
                                   simulation=state.config.backend == "mock" or vote.backend == "mock")
             ][-MAX_DELIBERATION_RECORDS:]
             state.deliberation_pending = {key: value for key, value in state.deliberation_pending.items() if key != agent_id}
+            state.deliberation_clocks = {key: value for key, value in state.deliberation_clocks.items() if key != agent_id}
             state.monolith_feedback = {**state.monolith_feedback, agent_id:
                 ("ERROR" if vote.validation_errors else vote.vote.value, time.monotonic() + VERDICT_FEEDBACK_SECONDS)}
             state.directorate.emit(agent_id, "ASSESSMENT_FAILED" if vote.validation_errors else "ASSESSMENT_RECEIVED",
@@ -3575,7 +3582,8 @@ def _render_overlays(page: ft.Page, state: GuiState, h: SimpleNamespace) -> None
                             state.theme, state.monolith_statuses, proposal=state.current_proposal,
                             round_label=state.deliberation_round, lifecycle=state.lifecycle_state,
                             verdict=state.current_result.verdict.value if state.current_result else None,
-                            now=time.monotonic(), reduced_motion=calm(), **deliberation_board_space(page))),
+                            now=time.monotonic(), reduced_motion=calm(), clock=_board_clock(state),
+                            **deliberation_board_space(page))),
                         _register_live_panel(state, "deliberation_speaking", lambda: build_speaking_line(
                             state.theme, dict(state.deliberation_pending), time.monotonic(), calm())),
                         _register_live_panel(state, "deliberation_assessments",
@@ -3864,6 +3872,7 @@ def _start_status_polling(page: ft.Page, state: GuiState, interval: float = GUI_
 
     page.run_thread(poll)
     page.run_thread(_poll_monolith_feedback, page, state)
+    page.run_thread(_tick_activity_clock, page, state)
     page.run_thread(_poll_directorate_roll, page, state)
 
 
@@ -3909,6 +3918,55 @@ def _pulse_deliberation(page: ft.Page, state: GuiState) -> None:
             refreshed.append(panel)
     if refreshed:
         page.update(*refreshed)
+
+
+def _clock_progress(state: GuiState, agent_id: str, status: str) -> None:
+    """10.26.0: a new model request (WAITING) starts the voter's activity clock again, with its own limit; the first
+    words of the answer (GENERATING) stop it."""
+    clock = state.deliberation_clocks.get(agent_id)
+    if clock is None:
+        return
+    now = time.monotonic()
+    if status == "WAITING":
+        clock = activity_clock.Clock(now, clock.limit)
+    elif status == "GENERATING" and clock.stopped is None:
+        clock = activity_clock.Clock(clock.started, clock.limit, now)
+    state.deliberation_clocks = {**state.deliberation_clocks, agent_id: clock}
+
+
+def _board_clock(state: GuiState) -> Optional[ft.Control]:
+    """The activity clock of the voter answering now, for the LIVE DELIBERATION board; None when nobody answers."""
+    found = activity_clock.current(state.deliberation_clocks, state.deliberation_pending)
+    if found is None:
+        return None
+    agent, clock = found
+    name, small = voter_names(state.theme, agent)
+    who = f"{name} · {small}" if small else name
+    return activity_clock.build_activity_clock(state.theme, clock, who, time.monotonic())
+
+
+def _tick_activity_clock(page: ft.Page, state: GuiState) -> None:
+    """10.26.0: redraw only the activity clock about 15 times a second while it counts, so the hundredths run (the
+    owner: "Same ticking with milliseconds"). With reduced motion it follows the board's usual refresh instead."""
+    while not state.ui_stopped.wait(activity_clock.TICK_SECONDS):
+        try:
+            if (not state.deliberation_viewer_open or state.reduced_motion or not state.directorate_animation
+                    or not state.deliberation_clocks):
+                continue
+            with state.render_lock:
+                registered = state.live_panels.get("deliberation_board")
+                found = activity_clock.current(state.deliberation_clocks, state.deliberation_pending)
+                if not registered or found is None or found[1].stopped is not None:
+                    continue
+                shown = activity_clock.find_clock(registered[0])
+                fresh = _board_clock(state)
+                if shown is None or fresh is None:
+                    continue
+                shown.content = fresh.content
+                shown.data = fresh.data
+                page.update(shown)
+        except Exception as exc:
+            log_error("gui_activity_clock_error", exc)
 
 
 def _poll_monolith_feedback(page: ft.Page, state: GuiState) -> None:

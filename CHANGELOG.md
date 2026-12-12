@@ -1,5 +1,22 @@
 # Changelog
 
+## 10.26.0 - the activity-limit countdown on the LIVE DELIBERATION board (2026-12-12)
+
+The owner saw the MAGI screen ideas (proposal 63) and asked for the timer first: "That's exactly how in Evangelion.
+Same ticking with milliseconds and everything else." Nothing changes in how votes run. The exe is rebuilt at the next
+night run.
+
+### Added
+- **Activity-limit countdown.** While a voter answers, the board's right-hand hexagons give way to a countdown of the
+  time its model request may still take: minutes, seconds and running hundredths on segment digits. It starts with each
+  request (a correction or a backup model gets its own limit), stops when the answer begins to arrive and turns red in
+  the last minute. The limit is the real one: 25 minutes for a local model, 15 through a command-line online voter,
+  3 over an online API. On the MAGI themes the Japanese headline always has its English underneath (活動限界まで /
+  UNTIL ACTIVITY LIMIT, 内部電源 / INTERNAL POWER); the other themes use their own words (REPLY WINDOW, COGITATION
+  LIMIT, MISSION TIMER, ICE TIMEOUT, TIME LIMIT). Only the clock is redrawn, about 15 times a second; with reduced
+  motion it follows the board's usual refresh (`ui/components/activity_clock.py`, `deliberation_board.py`,
+  `ui/flet_app.py`).
+
 ## 10.25.0 - AURELIUS's morning brief starts with Lumo's brief (2026-12-12)
 
 The owner asked for AURELIUS's morning brief to read what Lumo (Proton's assistant) writes, because they trust Lumo's
