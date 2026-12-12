@@ -1,0 +1,52 @@
+"""10.26.2: the War Room pictures in docs/screenshots and the tool that takes them (no window opens here)."""
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+from tools import capture_doc_screenshots as shots
+
+ROOT = Path(__file__).resolve().parents[1]
+PAGE = ROOT / "docs" / "screenshots" / "README.md"
+
+
+def test_every_scene_has_a_picture_and_a_place_on_the_page():
+    linked = re.findall(r"\]\(([\w.-]+\.png)\)", PAGE.read_text(encoding="utf-8"))
+    names = [scene.name for scene in shots.SCENES]
+    assert [Path(link).stem for link in linked] == names  # the page shows them in the tool's order
+    for name in names:
+        assert (PAGE.parent / f"{name}.png").is_file(), name
+
+
+def test_the_readme_links_the_page():
+    assert "](docs/screenshots/README.md)" in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def test_the_guard_finds_private_words_and_emails():
+    word = shots.private_words()[0]
+    assert shots.find_private_text([f"saved under {word} today"])
+    assert shots.find_private_text(["write to someone@example.org"])
+    assert not shots.find_private_text(["Run a 90-day pilot", "example-0003 APPROVE"])
+
+
+def test_overlay_screens_are_cut_out_on_their_own():
+    overlays = {"vote-2-deliberating", "vote-3-deliberating-magi", "vote-4-board-verdict", "screen-directorate",
+                "screen-system-checks", "screen-world-map", "screen-talk", "screen-online-voters",
+                "screen-diagnostics", "screen-command-palette"}
+    for scene in shots.SCENES:
+        assert (scene.crop is not None) == (scene.name in overlays), scene.name
+        if scene.crop is not None:
+            left, top, right, bottom = scene.crop(1884, 991)
+            assert 0 <= left < right <= 1884 and 0 <= top < bottom <= 991, scene.name
+
+
+def test_scenes_draw_from_example_data_without_a_window():
+    # In a separate process: the tool swaps in example online-voter settings, which must not leak into other tests.
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "tools" / "capture_doc_screenshots.py"), "--check",
+         "theme-military", "vote-2-deliberating", "screen-online-voters", "screen-talk"],
+        cwd=ROOT, capture_output=True, text=True, timeout=240)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.count("OK ") == 4, result.stdout

@@ -13,6 +13,9 @@ CONSENSUS War Room is a Windows-first, local multi-agent tribunal for proposal
 review. RATIONALIS, AETERNUM, and BELLATOR assess a proposal from different
 perspectives; the ARBITER combines their votes into an auditable verdict.
 
+See [the War Room in pictures](docs/screenshots/README.md): every theme, a decision from proposal to
+verdict, and the other screens.
+
 Each voter runs on a local model by default, or online on Claude, ChatGPT or Grok through
 your own subscription, or on a paid API such as DeepSeek. Giving the three voters models
 from different companies gives the tribunal different reasoning styles. A failed online call

@@ -1,5 +1,22 @@
 # Changelog
 
+## 10.26.2 - the War Room in pictures (2026-12-12)
+
+The owner asked for "some screenshots for the description of the process, each theme, the decision process, voting,
+directorate, world map and so on", each screen on its own. Nothing changes in the program.
+
+### Added
+- **Pictures for the project's description.** `docs/screenshots/` holds 20 pictures with a page that explains each in
+  plain words: the main screen in all seven themes, a decision from proposal to verdict (LIVE DELIBERATION with the
+  activity-limit countdown, the board after the verdict, the verdict and its report), and DIRECTORATE, system checks,
+  world map, TALK TO A MONOLITH, online voters, diagnostics and the command palette. Screens that open over the main
+  screen are cut out on their own. The README links the page.
+- **`tools/capture_doc_screenshots.py`** takes them again. Every screen is staged in memory from example data (a
+  made-up library pilot, example models, map events and chat) on the mock backend: no real vote, history, archive or
+  settings. Before saving, it checks that no screen shows this PC's user name, computer name, home folder or an email
+  address; `--check` does the same without opening a window. The board pictures are retaken when the MAGI colours
+  land (`tests/test_doc_screenshots_10_26_2.py`).
+
 ## 10.26.1 - ARBITER's verdict speaks in its own voice again from the desktop program (2026-12-12)
 
 The owner heard a test vote's verdict read by "just a generic voice". Since at least 4 December every verdict the
