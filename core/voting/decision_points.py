@@ -51,6 +51,11 @@ NUMBER_WORDS = {
     "treinta": "30", "cincuenta": "50", "cien": "100",
 }
 _NUMBER_WORD = re.compile(r"\b(" + "|".join(NUMBER_WORDS) + r")\b", re.I)
+# "Twenty-five" and "twenty five" are one number, 25 (Codex review 2026-12-12): before, "\b" matched before the
+# hyphen and "twenty-five days" was read as 20, the same as "twenty days", so the two could be listed as settled.
+_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50}
+_UNITS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9}
+_COMPOUND_NUMBER = re.compile(r"\b(" + "|".join(_TENS) + r")[- ](" + "|".join(_UNITS) + r")\b", re.I)
 # The comparison a condition sets (10.20.4). Words map to the sign they mean; the list is kept short, English and
 # Spanish like NEGATIONS. A stray "over" or "under" can only make voters differ, the cautious side.
 # "At least" and "at most" include the limit (10.23.3): "at least 5%" and "above 5%" differ at exactly 5%.
@@ -72,6 +77,8 @@ def _numbers(text: str) -> tuple:
     In order (proposal 47): "refunds below 5% and complaints below 10%" and "refunds below 10% and complaints below
     5%" set different terms. Every number is kept, repeats too (10.20.2): "pause 5 seconds, cool down 2 seconds"
     and "pause 2 seconds, cool down 5 seconds" after "retry 2 times" set different terms."""
+    text = _COMPOUND_NUMBER.sub(
+        lambda match: str(_TENS[match.group(1).lower()] + _UNITS[match.group(2).lower()]), text)
     text = _NUMBER_WORD.sub(lambda match: NUMBER_WORDS[match.group(1).lower()], text)
     text = _PERCENT_WORD.sub(lambda match: match.group(1) + "%", text)
     return tuple(value.replace(",", ".").replace(" ", "") for value in NUMBER.findall(text))

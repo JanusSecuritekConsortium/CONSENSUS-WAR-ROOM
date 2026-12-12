@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
+import time
 from typing import Any, Dict, List, Optional
 import uuid
 
@@ -56,7 +57,16 @@ def record_outcome(session_id: str, *, followed: bool, result: str, note: str = 
     temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     try:
         temporary.write_text(json.dumps(outcomes, indent=2, ensure_ascii=False), encoding="utf-8")
-        os.replace(temporary, path)
+        # Windows refuses the replace while another program (the phone or the desktop) has the file open: a short
+        # retry, as for the decision history (Codex review 2026-12-12).
+        for attempt in range(6):
+            try:
+                os.replace(temporary, path)
+                break
+            except PermissionError:
+                if attempt == 5:
+                    raise
+                time.sleep(0.05)
     finally:
         if temporary.exists():
             try:

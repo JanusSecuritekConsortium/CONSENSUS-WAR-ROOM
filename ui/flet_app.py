@@ -1140,17 +1140,22 @@ def _run_window_vote(
         except Exception as exc:
             log_event("gui_session_memory_write_failed", {"session_id": result.session_id, "error": str(exc)}, level="WARN")
             state.directorate.emit("MEMORY", "SESSION_SAVE_FAILED", "FAILED", "Local session write failed; decision history remains separate", session_id)
-        log_event(
-            "verdict",
-            {
-                "session_id": session_id,
-                "verdict": result.verdict.value,
-                "confidence": result.confidence,
-                "review_triggers": result.review_triggers,
-                "terminal_branch": result.terminal_branch,
-                "elapsed": round(time.perf_counter() - started, 6),
-            },
-        )
+        # Best effort (Codex review 2026-12-12): the verdict is final and saved; a full disk or a locked log file
+        # must not turn it into "SUBMISSION FAILED".
+        try:
+            log_event(
+                "verdict",
+                {
+                    "session_id": session_id,
+                    "verdict": result.verdict.value,
+                    "confidence": result.confidence,
+                    "review_triggers": result.review_triggers,
+                    "terminal_branch": result.terminal_branch,
+                    "elapsed": round(time.perf_counter() - started, 6),
+                },
+            )
+        except OSError:
+            pass
         # 10.28.0: the MAGI verdict tone plays to the end before ARBITER's voice is sent off, never under it.
         _magi_tone(state, "alert" if result.verdict.value in {"ESCALATE", "HUMAN_REVIEW_REQUIRED"} else "confirm",
                    wait=True)
@@ -1161,7 +1166,10 @@ def _run_window_vote(
         _set_lifecycle(state, LIFECYCLE_VERDICT_ISSUED, on_update)
         state.logs = read_recent_log_events()
         state.recent_decisions = read_recent_decisions()
-        log_event("gui_verdict_update", {"session_id": result.session_id, "verdict": result.verdict.value})
+        try:
+            log_event("gui_verdict_update", {"session_id": result.session_id, "verdict": result.verdict.value})
+        except OSError:
+            pass
         return result
     except SubmissionCancelled:
         raise

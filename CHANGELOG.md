@@ -1,5 +1,23 @@
 # Changelog
 
+## 10.28.5 - five small safety fixes from the 12 Dec review (2026-12-13)
+
+The 00:15 night run: the five minor fixes of the daily review of 12 Dec. None changes how votes are decided.
+
+### Fixed
+- **A decision history of the wrong shape is no longer overwritten.** If the history file held valid JSON that is
+  not a list, the next vote rewrote it with only itself, losing up to 1,000 earlier votes without a word. It is now
+  refused like a corrupt file: the verdict is kept and marked "not saved to history", and the file is left alone.
+- **A failed log write no longer turns a finished desktop vote into "SUBMISSION FAILED".** The two log lines written
+  after the verdict is final and saved are now best effort, so a full disk or a locked log file cannot hide it.
+- **The desktop exe carries the native GLaDOS voice manifest.** It was missing from the package, so reaching that
+  voice path in the exe raised an error instead of giving a normal failed voice result. The exe is rebuilt.
+- **"Twenty-five" is read as 25.** The Settled / For you to decide lists read "twenty-five days" as 20, the same as
+  "twenty days", so the two could be listed as settled. Compound number words (twenty to fifty, with a hyphen or a
+  space) are now read as one number.
+- **Recording an outcome retries when the file is briefly in use.** On Windows, saving an outcome failed when the
+  phone or the desktop had the file open at that moment; it now tries six times, as the decision history does.
+
 ## 10.28.4 - the MAGI board on the window's own colour (2026-12-12)
 
 The owner, looking at the EVA board in the program: "why the color is different between magi and the background?"

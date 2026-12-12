@@ -86,11 +86,16 @@ def record_result(result: TribunalResult, history_path: Path = HISTORY_PATH) -> 
         if history_path.exists():
             try:
                 loaded = json.loads(history_path.read_text(encoding="utf-8"))
-                if isinstance(loaded, list):
-                    history = loaded
             except json.JSONDecodeError as exc:
                 log_error("history_load_error", exc, {"path": str(history_path)})
                 raise RuntimeError(f"Decision history is corrupt: {history_path}") from exc
+            # Valid JSON of the wrong shape is refused like corrupt JSON (Codex review 2026-12-12): before, the
+            # file was rewritten with only the new vote and up to 1,000 earlier votes were lost without a word.
+            if not isinstance(loaded, list):
+                error = ValueError(f"expected a list, found {type(loaded).__name__}")
+                log_error("history_load_error", error, {"path": str(history_path)})
+                raise RuntimeError(f"Decision history has an unexpected format: {history_path}") from error
+            history = loaded
 
         history.append(result_to_dict(result))
         _atomic_write_json(history_path, keep_latest(history, 1000))
