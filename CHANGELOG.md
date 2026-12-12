@@ -1,5 +1,21 @@
 # Changelog
 
+## 10.27.1 - the Arasaka verdict names its voters (2026-12-12)
+
+The owner, after the 10.26.2 pictures: "fix the invisible Arasaka voter name too", and "on the readme theres only text
+so far".
+
+### Fixed
+- **Arasaka's TRIBUNAL VECTOR shows who voted.** The verdict panel drew each voter's name in the theme's secondary
+  colour, which on Arasaka is #1a1a1a on a #151515 panel, so only "APPROVE 84%" showed. A name colour that nearly
+  vanishes on the panel (contrast below 2) now gives way to the theme's own secondary text colour, Arasaka's red
+  #ff6b70. The other six themes keep their colour.
+
+### Changed
+- **The README shows the War Room.** Six pictures near the top: the main screen in two themes, LIVE DELIBERATION
+  during a vote and on the MAGI board, DIRECTORATE and the world map, with the link to all 20.
+- **The pictures show 10.27.1**, with the MAGI colours of 10.27.0 on the board and the Arasaka fix.
+
 ## 10.27.0 - EVA-UI colours and moving MAGI cores, credited (2026-12-12)
 
 The owner saw the 10.26.0 timer and asked: "add the new animations and colours crediting the original author". They

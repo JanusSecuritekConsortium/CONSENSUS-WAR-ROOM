@@ -5,6 +5,7 @@ import flet as ft
 from core.models import Theme, TribunalResult
 from core.voting.decision_points import decision_points
 from ui.components.reasoning_stream import build_phase_timeline, build_reasoning_stream, convergence_bar_text
+from ui.directorate import contrast_ratio
 from ui.war_room_runtime import lifecycle_banner_label
 
 VERDICT_PANEL_PADDING = 10
@@ -15,6 +16,7 @@ VERDICT_SYNTHESIS_MAX_LINES = 2
 VERDICT_REASONING_HEIGHT = 26
 VERDICT_HEADLINE_SIZE = 30
 VERDICT_DECISION_LINES = 3  # of each kind; the saved report and the cable list them all
+VERDICT_MIN_CONTRAST = 2.0  # below this a colour nearly vanishes on the panel (Arasaka's secondary: 1.05)
 
 
 def _decision_rows(theme: Theme, result: TribunalResult | None) -> list[ft.Control]:
@@ -54,14 +56,23 @@ def _verdict_color(theme: Theme, verdict: str, confidence: float) -> str:
     return _confidence_color(theme, confidence)
 
 
+def _vector_name_color(theme: Theme) -> str:
+    """The voter's name in TRIBUNAL VECTOR: the theme's secondary colour, unless it nearly vanishes on the panel
+    (Arasaka's #1a1a1a on #151515); then the theme's own secondary text colour (10.27.1)."""
+    if contrast_ratio(theme.secondary_color, theme.surface_color) >= VERDICT_MIN_CONTRAST:
+        return theme.secondary_color
+    return theme.secondary_text or theme.text_color
+
+
 def _vote_breakdown(theme: Theme, result: TribunalResult) -> ft.Control:
     rows = []
+    name_color = _vector_name_color(theme)
     for key, vote in result.votes.items():
         labels = theme.monolith_labels.get(key, {"node": key})
         rows.append(
             ft.Row(
                 [
-                    ft.Text(labels["node"], color=theme.secondary_color, width=190, size=11),
+                    ft.Text(labels["node"], color=name_color, width=190, size=11),
                     ft.Text(vote.vote.value, color=theme.accent_color, width=90, weight=ft.FontWeight.BOLD, size=11),
                     ft.Text(f"{vote.confidence:.0%}", color=theme.text_color, size=11),
                 ],

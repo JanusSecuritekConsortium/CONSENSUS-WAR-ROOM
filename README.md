@@ -13,8 +13,17 @@ CONSENSUS War Room is a Windows-first, local multi-agent tribunal for proposal
 review. RATIONALIS, AETERNUM, and BELLATOR assess a proposal from different
 perspectives; the ARBITER combines their votes into an auditable verdict.
 
-See [the War Room in pictures](docs/screenshots/README.md): every theme, a decision from proposal to
-verdict, and the other screens.
+| | |
+|---|---|
+| ![Main screen, military theme](docs/screenshots/theme-military.png) | ![Main screen, EVA theme](docs/screenshots/theme-eva.png) |
+| The main screen, military theme | The same screen, EVA theme |
+| ![LIVE DELIBERATION during a vote](docs/screenshots/vote-2-deliberating.png) | ![LIVE DELIBERATION on the MAGI board](docs/screenshots/vote-3-deliberating-magi.png) |
+| A vote in progress, with the time the answering voter has left | The same vote on the MAGI board |
+| ![DIRECTORATE](docs/screenshots/screen-directorate.png) | ![World map](docs/screenshots/screen-world-map.png) |
+| DIRECTORATE, the roll of decision reports | BELLATOR's world map of feed and news events |
+
+All pictures use example data. See [the War Room in pictures](docs/screenshots/README.md) for all 20:
+every theme, a decision from proposal to verdict, and the other screens.
 
 Each voter runs on a local model by default, or online on Claude, ChatGPT or Grok through
 your own subscription, or on a paid API such as DeepSeek. Giving the three voters models
