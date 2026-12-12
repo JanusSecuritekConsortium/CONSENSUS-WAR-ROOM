@@ -1,5 +1,24 @@
 # Changelog
 
+## 10.27.0 - EVA-UI colours and moving MAGI cores, credited (2026-12-12)
+
+The owner saw the 10.26.0 timer and asked: "add the new animations and colours crediting the original author". They
+approved the preview the same day ("Yes, release it"). Nothing changes in how votes run.
+
+### Added
+- **MAGI colours and movement.** On the eva and nerv themes the LIVE DELIBERATION board takes EVA-UI's Original
+  colours: mint for approve, alert red for deny, blue for the board's accent words. A core still computing flickers
+  amber at random with the timing measured from the original video, a vote that lands locks on with two hard blinks in
+  its first second, and 審議中 blinks on the one-second beat. No flash runs faster than three a second, and with
+  reduced motion nothing moves. Only the moving parts are redrawn, about 15 times a second (`deliberation_board.py`,
+  `ui/flet_app.py`).
+- **EVA-UI countdown digits.** The activity-limit countdown uses EVA-UI's bevelled seven-segment digits (slanted, round
+  colon dots, hundredths smaller on the same baseline), red on the MAGI themes and mint once the answer arrives; in
+  every theme it blinks in its last minute (`activity_clock.py`).
+- **Credits.** `THIRD_PARTY_NOTICES.md` carries the MIT notices of EVA-UI (Evangelion UI) by Soham Waychal
+  (https://www.ff.bio/ui/evangelion) and magi by gonzalo (https://github.com/gonzalo-/magi); the README has a Credits
+  section, and the notices are packed into the exe.
+
 ## 10.26.2 - the War Room in pictures (2026-12-12)
 
 The owner asked for "some screenshots for the description of the process, each theme, the decision process, voting,

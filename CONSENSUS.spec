@@ -14,6 +14,7 @@ datas = [
     (str(ROOT / "voice" / "voice_config.json"), "voice"),
     (str(ROOT / "voice" / "voice_config.linux.json"), "voice"),
     (str(ROOT / "config" / "data_sources.json"), "config"),
+    (str(ROOT / "THIRD_PARTY_NOTICES.md"), "."),  # 10.27.0: the MIT notices of EVA-UI and magi travel with the exe
 ]
 
 a = Analysis(

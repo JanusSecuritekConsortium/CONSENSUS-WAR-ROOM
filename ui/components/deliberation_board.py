@@ -10,10 +10,21 @@ its voter's colour (the same colour marks that voter's answers below), the outli
 and the vote words, box titles and status follow the theme (ui/components/deliberation_style.py): the MAGI themes keep
 the Japanese words of the original screen, and a themed word always has the English meaning on the small line. The
 board only shows what the deliberation already reports; it changes no vote.
+
+10.27.0 (owner, 12 Dec 2026: "add the new animations and colours crediting the original author"): on the MAGI themes
+the board takes its colours from EVA-UI's Original theme, and the cores move as on the original screen. A core still
+computing flickers amber at random, a vote locks on with two hard blinks, and 審議中 blinks on the one-second beat.
+Credits (both MIT License, full texts in THIRD_PARTY_NOTICES.md):
+- EVA-UI (Evangelion UI) by Soham Waychal, https://www.ff.bio/ui/evangelion: the palette (amber #f08724, mint
+  #5ee39b, alert #e31c18, blue #4c96ff), the 500 ms beat and the blink shapes (eu-bc-alarm, eu-sync-blink).
+- magi by gonzalo, https://github.com/gonzalo-/magi, Copyright (c) 2026 gonzalo@x61.sh: the core flicker timing
+  (lit 70 to 260 ms, dark 50 to 230 ms, measured from the video).
+No flash runs faster than three a second (EVA-UI's own limit), and with reduced motion nothing moves.
 """
 from __future__ import annotations
 
 import math
+import random
 from typing import Dict, List, Optional, Tuple
 
 import flet as ft
@@ -29,6 +40,20 @@ MIN_SCALE = 0.45     # smaller than this the board's words cannot be read; it is
 BOARD_SHARE = 0.4    # at most this share of LIVE DELIBERATION's height goes to the board
 MAGI_THEMES = frozenset({"eva", "nerv"})
 PULSE_SECONDS = 1.2  # the outline of a voter still answering dims and brightens at this pace
+
+# 10.27.0: EVA-UI's Original palette on the MAGI themes' board (EVA-UI by Soham Waychal, MIT; see the module notes).
+MAGI_AMBER = "#f08724"   # a core lit while it computes
+MAGI_MINT = "#5ee39b"    # approve
+MAGI_ALERT = "#e31c18"   # deny
+MAGI_BLUE = "#4c96ff"    # the board's accent: a dark core's words, ARBITER waiting, the status line
+MAGI_INK = "#f4e8dc"
+MAGI_BG = "#060405"      # words on a lit or decided core
+BEAT = 0.5               # EVA-UI's beat: every blink runs on 500 ms or on two beats
+LOCK_SECONDS = 1.0       # a vote that lands blinks hard twice in this time (2 flashes a second)
+SYNC_ON = 0.62           # 審議中 is fully lit for this share of each second, then dim (EVA-UI eu-sync-blink)
+SYNC_DIM = 0.22
+MIN_FLASH = 1 / 3        # one lit-and-dark cycle never takes less: at most 3 flashes a second
+MOTION = "board_motion"
 
 APPROVE_STATUSES = {"APPROVE", "APPROVED", "CONDITIONAL", "CONDITIONAL_APPROVAL"}
 DENY_STATUSES = {"DENY", "DENIED"}
@@ -112,7 +137,10 @@ def _shade(color: str, amount: float) -> str:
 
 
 def fill_color(theme: Theme, kind: str) -> Optional[str]:
-    """The fill of a decided panel; None for one that has not answered."""
+    """The fill of a decided panel; None for one that has not answered. The MAGI themes use EVA-UI's mint and alert
+    red (10.27.0)."""
+    if theme.key in MAGI_THEMES and kind in {"approve", "deny"}:
+        return MAGI_MINT if kind == "approve" else MAGI_ALERT
     if kind == "approve":
         return feedback_color(theme, "APPROVE")
     if kind == "deny":
@@ -170,6 +198,74 @@ def _text(x: float, y: float, value: str, color: str, size: float, theme: Theme,
                    rotate=rotate or None, data=data)
 
 
+def accent(theme: Theme) -> str:
+    return MAGI_BLUE if theme.key in MAGI_THEMES else theme.accent_color
+
+
+_FLICKER: Dict[str, Tuple[float, List[float]]] = {}
+
+
+def _flicker_plan(agent: str) -> Tuple[float, List[float]]:
+    """A fixed random run of lit and dark spells for one core (magi's measured timing), repeated: lit 70 to 260 ms,
+    dark 50 to 230 ms, a dark spell lengthened where needed so no lit-and-dark cycle is shorter than a third of a
+    second. Fixed per voter, so the same moment always looks the same (and tests can check it)."""
+    if agent not in _FLICKER:
+        rng = random.Random(f"magi-flicker-{agent}")
+        spells: List[float] = []
+        for _ in range(24):
+            lit = (70 + rng.randrange(191)) / 1000
+            dark = max((50 + rng.randrange(181)) / 1000, MIN_FLASH - lit)
+            spells += [lit, dark]
+        _FLICKER[agent] = (sum(spells), spells)
+    return _FLICKER[agent]
+
+
+def flicker_lit(agent: str, now: float) -> bool:
+    """Whether a computing core is lit at this moment."""
+    period, spells = _flicker_plan(agent)
+    position = now % period
+    for index, spell in enumerate(spells):
+        if position < spell:
+            return index % 2 == 0
+        position -= spell
+    return True
+
+
+def motion_state(data: dict, now: float) -> Tuple[bool, float]:
+    """(visible, opacity) of one moving part of the board at this moment."""
+    kind = data.get("kind")
+    if kind == "flicker":
+        return flicker_lit(str(data.get("agent")), now), 1.0
+    if kind == "lock":
+        since = now - float(data.get("since", 0.0))
+        return 0 <= since < LOCK_SECONDS and since % BEAT >= BEAT / 2, 1.0
+    if kind == "sync":
+        return True, 1.0 if now % (2 * BEAT) < SYNC_ON * 2 * BEAT else SYNC_DIM
+    return True, 1.0
+
+
+def motion_parts(control) -> List[ft.Control]:
+    """The moving parts inside a built board, for the fast tick in ui/flet_app.py."""
+    found, stack, seen = [], [control], 0
+    while stack and seen < 300:
+        item = stack.pop()
+        seen += 1
+        if isinstance(getattr(item, "data", None), dict) and item.data.get("role") == MOTION:
+            found.append(item)
+            continue
+        content = getattr(item, "content", None)
+        if content is not None:
+            stack.append(content)
+        stack.extend(getattr(item, "controls", None) or [])
+    return found
+
+
+def _layer(shapes: List[cv.Shape], data: dict, now: float) -> ft.Container:
+    visible, opacity = motion_state(data, now)
+    return ft.Container(cv.Canvas(shapes=shapes, width=WIDTH, height=HEIGHT), left=0, top=0, width=WIDTH,
+                        height=HEIGHT, visible=visible, opacity=opacity, data={"role": MOTION, **data})
+
+
 def _hexagon(cx: float, cy: float, radius: float) -> List[Point]:
     return [(cx + radius * math.cos(math.radians(30 + 60 * k)), cy + radius * math.sin(math.radians(30 + 60 * k)))
             for k in range(6)]
@@ -195,7 +291,9 @@ def _decor(theme: Theme, right_hexagons: bool = True) -> List[cv.Shape]:
     return shapes
 
 
-def _info_box(theme: Theme, left: float, title: str, lines: List[Tuple[str, str]], role: str) -> List[cv.Shape]:
+def _info_box(theme: Theme, left: float, title: str, lines: List[Tuple[str, str]], role: str,
+              moving: Optional[List[cv.Shape]] = None) -> List[cv.Shape]:
+    """A box of lines; an "accent" line goes to `moving` instead when it is given (it blinks on its own layer)."""
     outline = ft.Paint(color=theme.primary_color, stroke_width=1.5, style=ft.PaintingStyle.STROKE)
     box = [(left, 10), (left + 240, 10), (left + 240, 104), (left + 226, 118), (left, 118)]
     shapes: List[cv.Shape] = [_path(box, outline, data={"role": "board_box", "box": role}),
@@ -204,7 +302,8 @@ def _info_box(theme: Theme, left: float, title: str, lines: List[Tuple[str, str]
     y = 34.0
     for value, kind in lines:
         size = 10 if kind != "large" else 12
-        shapes.append(_text(left + 8, y, value, theme.text_color if kind != "accent" else theme.accent_color,
+        target = moving if kind == "accent" and moving is not None else shapes
+        target.append(_text(left + 8, y, value, theme.text_color if kind != "accent" else accent(theme),
                             size, theme, center=False, max_width=224, max_lines=4 if kind == "body" else 1,
                             data={"role": "board_line", "box": role}))
         y += 54 if kind == "body" else 18
@@ -214,10 +313,14 @@ def _info_box(theme: Theme, left: float, title: str, lines: List[Tuple[str, str]
 def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal: str = "", round_label: str = "",
                              lifecycle: str = "", verdict: Optional[str] = None, now: Optional[float] = None,
                              reduced_motion: bool = False, space_width: Optional[float] = None,
-                             space_height: Optional[float] = None, clock: Optional[ft.Control] = None) -> ft.Container:
+                             space_height: Optional[float] = None, clock: Optional[ft.Control] = None,
+                             landed: Optional[Dict[str, float]] = None) -> ft.Container:
     """The board as a fixed-size canvas, centred above the assessments, shrunk when the space for it is smaller.
-    `clock` is the activity-limit countdown (ui/components/activity_clock.py), placed over the right-hand hexagons."""
+    `clock` is the activity-limit countdown (ui/components/activity_clock.py), placed over the right-hand hexagons.
+    `landed` holds when each voter's latest vote arrived (time.monotonic()), for the MAGI lock-on blink."""
     magi = theme.key in MAGI_THEMES
+    moves = magi and now is not None and not reduced_motion  # 10.27.0: the MAGI cores flicker, lock on and blink
+    layers: List[ft.Control] = []
     style = style_for(theme)
     shapes: List[cv.Shape] = _decor(theme, right_hexagons=clock is None)
     tally = {"approve": 0, "deny": 0, "hold": 0}
@@ -231,29 +334,25 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
             tally[kind] += 1
         fill = fill_color(theme, kind)
         name, small = voter_names(theme, agent)
-        (name_x, name_y), rotation, (word_x, word_y), (small_x, small_y), small_width = PANEL_TEXT[agent]
-        if fill:
-            top = min(y for _, y in points)
-            bottom = max(y for _, y in points)
-            paint = ft.Paint(style=ft.PaintingStyle.FILL, gradient=ft.PaintLinearGradient(
-                (0, top), (0, bottom), [_shade(fill, 0.2), _shade(fill, -0.15)]))
-            ink = theme.background_color
-        else:
-            paint = ft.Paint(color=theme.surface_color, style=ft.PaintingStyle.FILL)
-            ink = theme.accent_color if kind == "working" else theme.error_color if kind == "error" else theme.text_color
+        dark_ink = MAGI_BG if magi else theme.background_color
+        ink = dark_ink if fill else (accent(theme) if kind == "working" else theme.error_color if kind == "error"
+                                     else theme.text_color)
         border, border_width = outline(theme, agent, kind, now, reduced_motion)
-        shapes.append(_path(points, paint, data={"role": "board_panel", "agent": agent, "kind": kind}))
-        shapes.append(_path(points, ft.Paint(color=border, stroke_width=border_width, style=ft.PaintingStyle.STROKE),
-                            data={"role": "board_outline", "agent": agent}))
-        (name_x, name_y), name_size, name_width, name_lines = name_layout(agent, name)
-        shapes.append(_text(name_x, name_y, name, ink, name_size, theme, bold=True, rotate=rotation,
-                            max_width=name_width, max_lines=name_lines, data={"role": "board_name", "agent": agent}))
-        shapes.append(_text(word_x, word_y, word, ink, 24 if fill and magi else 18 if fill else 13, theme,
-                            bold=True, max_width=150, data={"role": "board_word", "agent": agent, "kind": kind}))
         if word != english:
             small = f"{small} · {english}" if small else english  # the theme's word above, its meaning here
-        shapes.append(_text(small_x, small_y, small, ink, 9, theme, max_width=small_width, max_lines=1,
-                            data={"role": "board_small", "agent": agent}))
+        texts = (name, word, small)
+        shapes += _panel(theme, agent, kind, points, fill, ink, border, border_width, texts, big=bool(fill))
+        if moves and kind == "working":
+            # A computing core: lit amber with dark words while the flicker says so, dark otherwise.
+            layers.append(_layer(_panel(theme, agent, kind, points, MAGI_AMBER, dark_ink, border, border_width,
+                                        texts, big=False, tagged=False), {"kind": "flicker", "agent": agent}, now))
+        since = (landed or {}).get(agent)
+        if moves and fill and since is not None and 0 <= now - since < LOCK_SECONDS:
+            # Lock-on: the decided core goes dark twice in its first second.
+            veil = ft.Paint(color=theme.surface_color, style=ft.PaintingStyle.FILL)
+            layers.append(_layer([_path(points, veil), _path(points, ft.Paint(
+                color=border, stroke_width=border_width, style=ft.PaintingStyle.STROKE))],
+                {"kind": "lock", "agent": agent, "since": since}, now))
     shapes.append(_text(380, 146, "MAGI" if magi else "CONSENSUS", theme.primary_color, 20 if magi else 15, theme,
                         bold=True, data={"role": "board_centre"}))
 
@@ -262,9 +361,9 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
     verdict_fill = fill_color(theme, verdict_kind)
     shapes.append(_path(ARBITER_BOX, ft.Paint(color=verdict_fill or theme.surface_color, style=ft.PaintingStyle.FILL),
                         data={"role": "board_arbiter", "kind": verdict_kind}))
-    shapes.append(_path(ARBITER_BOX, ft.Paint(color=verdict_fill or theme.accent_color, stroke_width=2,
+    shapes.append(_path(ARBITER_BOX, ft.Paint(color=verdict_fill or accent(theme), stroke_width=2,
                                               style=ft.PaintingStyle.STROKE)))
-    arbiter_ink = theme.background_color if verdict_fill else theme.text_color
+    arbiter_ink = (MAGI_BG if magi else theme.background_color) if verdict_fill else theme.text_color
     # The theme's word for a plain approve or deny verdict, its exact English above; any other verdict in English.
     _, verdict_word, verdict_english = status_words(theme, verdict_text, verdict=True)
     arbiter_title = f"ARBITER · {verdict_english}" if verdict_text and verdict_word != verdict_english else "ARBITER"
@@ -278,13 +377,17 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
     status = (verdict_word if verdict_text else style.busy if working else str(lifecycle or "STANDBY").upper())
     shapes += _info_box(theme, 10, motion_title,
                         [(" ".join(str(proposal or "No proposal yet.").split()), "body")], "motion")
+    blinking: Optional[List[cv.Shape]] = [] if moves and working and not verdict_text else None
     shapes += _info_box(theme, WIDTH - 250, resolution_title,
                         [(round_label or "Waiting for the first round", "line"), (status, "accent"),
                          (f"APPROVE {tally['approve']} · DENY {tally['deny']} · HOLD {tally['hold']}", "line")],
-                        "resolution")
+                        "resolution", moving=blinking)
+    if blinking:
+        layers.append(_layer(blinking, {"kind": "sync"}, now))  # 審議中 on the one-second beat
     canvas = cv.Canvas(shapes=shapes, width=WIDTH, height=HEIGHT, data={"role": "deliberation_board_canvas"})
-    if clock is not None:
-        board = ft.Stack([canvas, clock], width=WIDTH, height=HEIGHT, clip_behavior=ft.ClipBehavior.HARD_EDGE)
+    if clock is not None or layers:
+        board = ft.Stack([canvas, *layers, *([clock] if clock is not None else [])], width=WIDTH, height=HEIGHT,
+                         clip_behavior=ft.ClipBehavior.HARD_EDGE)
     else:
         board = ft.Container(canvas, width=WIDTH, height=HEIGHT, clip_behavior=ft.ClipBehavior.HARD_EDGE)
     scale = board_scale(space_width, space_height)
@@ -297,6 +400,33 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
                          data={"role": "deliberation_board_scaled", "scale": scale})
     return ft.Container(board, alignment=ft.alignment.center, clip_behavior=ft.ClipBehavior.HARD_EDGE,
                         data={"role": "deliberation_board"})
+
+
+def _panel(theme: Theme, agent: str, kind: str, points: List[Point], fill: Optional[str], ink: str, border: str,
+           border_width: float, texts: Tuple[str, str, str], *, big: bool, tagged: bool = True) -> List[cv.Shape]:
+    """One voter's core: its fill, outline, theme name, vote word and small line."""
+    name, word, small = texts
+    (_, _), rotation, (word_x, word_y), (small_x, small_y), small_width = PANEL_TEXT[agent]
+    tag = (lambda **data: data) if tagged else (lambda **data: None)
+    if fill:
+        top = min(y for _, y in points)
+        bottom = max(y for _, y in points)
+        paint = ft.Paint(style=ft.PaintingStyle.FILL, gradient=ft.PaintLinearGradient(
+            (0, top), (0, bottom), [_shade(fill, 0.2), _shade(fill, -0.15)]))
+    else:
+        paint = ft.Paint(color=theme.surface_color, style=ft.PaintingStyle.FILL)
+    (name_x, name_y), name_size, name_width, name_lines = name_layout(agent, name)
+    return [
+        _path(points, paint, data=tag(role="board_panel", agent=agent, kind=kind)),
+        _path(points, ft.Paint(color=border, stroke_width=border_width, style=ft.PaintingStyle.STROKE),
+              data=tag(role="board_outline", agent=agent)),
+        _text(name_x, name_y, name, ink, name_size, theme, bold=True, rotate=rotation, max_width=name_width,
+              max_lines=name_lines, data=tag(role="board_name", agent=agent)),
+        _text(word_x, word_y, word, ink, 24 if big and theme.key in MAGI_THEMES else 18 if big else 13, theme,
+              bold=True, max_width=150, data=tag(role="board_word", agent=agent, kind=kind)),
+        _text(small_x, small_y, small, ink, 9, theme, max_width=small_width, max_lines=1,
+              data=tag(role="board_small", agent=agent)),
+    ]
 
 
 def board_scale(space_width: Optional[float] = None, space_height: Optional[float] = None) -> float:

@@ -10,11 +10,19 @@ The limit is the real one: `generation_timeout_seconds` (25 minutes) for a local
 time `core.llm.online.complete` allows (3 minutes over an API, 15 through a command-line tool). The clock only shows
 what the deliberation reports; it changes nothing. On the MAGI themes a Japanese headline always has its English
 underneath (owner, same day: "Capitals in Japanese, but always subtitles in English").
+
+10.27.0 (owner: "add the new animations and colours crediting the original author"): the digits are EVA-UI's
+bevelled seven segments (slanted 5 degrees, round colon dots, hundredths at 0.78 size on the same baseline), red on the
+MAGI themes as on its Active Time Remaining countdown, and in the last minute they blink on EVA-UI's alarm beat (full
+for half a second, then at 0.28). Credit: EVA-UI (Evangelion UI) by Soham Waychal, https://www.ff.bio/ui/evangelion,
+MIT License (seven-seg.tsx, the countdown colours and eu-bc-alarm); full text in THIRD_PARTY_NOTICES.md.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
+
+import math
 
 import flet as ft
 import flet.canvas as cv
@@ -24,7 +32,14 @@ from core.models import Theme
 # Where the clock sits on the 760 x 310 board: over the right-hand hexagon grid, under the RESOLUTION box.
 LEFT, TOP, WIDTH, HEIGHT = 588, 124, 164, 158
 TICK_SECONDS = 0.066     # about 15 redraws a second: the hundredths run, as on the original screen
-LAST_MINUTE = 60.0       # the digits turn red when less than this is left
+LAST_MINUTE = 60.0       # the digits turn red (and blink) when less than this is left
+ALARM_PERIOD = 1.0       # EVA-UI eu-bc-alarm: two beats of 500 ms, lit then dim
+ALARM_DIM = 0.28
+MAGI_THEMES = frozenset({"eva", "nerv"})
+# EVA-UI's countdown red and its unlit segments; mint once the answer arrives (EVA-UI Original palette).
+MAGI_DIGITS = {"counting": ("#ff2218", "#4c1412"), "reached": ("#ff2218", "#4c1412"),
+               "stopped": ("#5ee39b", "#163b27")}
+MAGI_BG = "#060405"
 ROLE = "activity_clock"
 
 
@@ -106,23 +121,22 @@ def current(clocks: Dict[str, Clock], pending) -> Optional[Tuple[str, Clock]]:
     return max(live, key=lambda item: item[1].started) if live else None
 
 
-# Seven segments: a top, b upper right, c lower right, d bottom, e lower left, f upper left, g middle.
-SEGMENTS = {"0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc",
-            "7": "abc", "8": "abcdefg", "9": "abcdfg"}
-
-
-def _segment(name: str, x: float, y: float, w: float, h: float, t: float) -> List[Tuple[float, float]]:
-    """One bevelled segment of a digit whose box is (x, y, w, h), stroke thickness t."""
-    half, mid, gap = t / 2, y + h / 2, 1.3
-    if name in "adg":
-        cy = {"a": y + half, "d": y + h - half, "g": mid}[name]
-        x0, x1 = x + half + gap, x + w - half - gap
-        return [(x0, cy), (x0 + half, cy - half), (x1 - half, cy - half), (x1, cy), (x1 - half, cy + half),
-                (x0 + half, cy + half)]
-    cx = x + half if name in "ef" else x + w - half
-    y0, y1 = (y + half + gap, mid - gap) if name in "bf" else (mid + gap, y + h - half - gap)
-    return [(cx, y0), (cx + half, y0 + half), (cx + half, y1 - half), (cx, y1), (cx - half, y1 - half),
-            (cx - half, y0 + half)]
+# EVA-UI's seven segments (seven-seg.tsx, MIT, by Soham Waychal) in a 56 x 100 box: a top, b upper right, c lower
+# right, d bottom, e lower left, f upper left, g middle. Bit i of a digit's mask lights segment i.
+SEG_POLYS = (
+    ((8, 2), (48, 2), (40, 14), (16, 14)),
+    ((51, 5), (54, 10), (54, 46), (47, 49), (41, 42), (42, 16)),
+    ((47, 51), (54, 54), (54, 90), (51, 95), (42, 84), (41, 58)),
+    ((16, 86), (40, 86), (48, 98), (8, 98)),
+    ((9, 51), (15, 58), (14, 84), (5, 95), (2, 90), (2, 54)),
+    ((5, 5), (14, 16), (15, 42), (9, 49), (2, 46), (2, 10)),
+    ((11, 50), (18, 43), (38, 43), (45, 50), (38, 57), (18, 57)),
+)
+DIGIT_MASKS = {"0": 0b0111111, "1": 0b0000110, "2": 0b1011011, "3": 0b1001111, "4": 0b1100110, "5": 0b1101101,
+               "6": 0b1111101, "7": 0b0000111, "8": 0b1111111, "9": 0b1101111}
+SKEW = math.tan(math.radians(-5))  # skewX(-5): the digits lean forward
+DIGIT_SCALE = 0.355                # big digits are 100 units tall in the box: about 35 px
+SMALL = 0.78                       # hundredths, sharing the big digits' baseline
 
 
 def _path(points, color: str, data=None) -> cv.Path:
@@ -130,9 +144,33 @@ def _path(points, color: str, data=None) -> cv.Path:
                    paint=ft.Paint(color=color, style=ft.PaintingStyle.FILL), data=data)
 
 
-def _digit_shapes(value: str, x: float, y: float, w: float, h: float, t: float, on: str, off: str) -> List[cv.Shape]:
-    lit = SEGMENTS.get(value, "")
-    return [_path(_segment(name, x, y, w, h, t), on if name in lit else off) for name in "abcdefg"]
+def _place(x0: float, y0: float, scale: float, top: float):
+    """Box units to board pixels: scaled, moved, then slanted around the digits' top line."""
+    def point(px: float, py: float) -> Tuple[float, float]:
+        x, y = x0 + px * scale, y0 + py * scale
+        return x + (y - top) * SKEW, y
+    return point
+
+
+def _digit_shapes(value: str, x: float, y: float, scale: float, top: float, on: str, off: str) -> List[cv.Shape]:
+    place = _place(x, y, scale, top)
+    if value == ":":
+        return [cv.Circle(*place(9, cy), 5.2 * scale, ft.Paint(color=on, style=ft.PaintingStyle.FILL))
+                for cy in (31, 69)]
+    mask = DIGIT_MASKS.get(value, 0)
+    return [_path([place(*point) for point in polygon], on if mask & (1 << index) else off)
+            for index, polygon in enumerate(SEG_POLYS)]
+
+
+def digit_layout(text: str, x: float, y: float) -> List[Tuple[str, float, float, float]]:
+    """(character, left, top, scale) for MM:SS:hh, spaced as EVA-UI's countdown (64 units a digit, 20 a colon)."""
+    out, cursor = [], x
+    for index, character in enumerate(text):
+        scale = DIGIT_SCALE * (SMALL if index >= 5 else 1)
+        top = y + 100 * DIGIT_SCALE * (1 - SMALL) if index >= 5 else y
+        out.append((character, cursor, top, scale))
+        cursor += (20 if character == ":" else 64) * scale
+    return out
 
 
 def _text(x, y, value, color, size, theme, *, bold=False, data=None, max_width=None) -> cv.Text:
@@ -142,17 +180,31 @@ def _text(x, y, value, color, size, theme, *, bold=False, data=None, max_width=N
                    data=data)
 
 
-def build_activity_clock(theme: Theme, clock: Clock, who: str, now: float) -> ft.Container:
+def alarm_lit(now: float) -> bool:
+    """EVA-UI's alarm: lit for the first half of each second, dim for the second."""
+    return now % ALARM_PERIOD < ALARM_PERIOD / 2
+
+
+def build_activity_clock(theme: Theme, clock: Clock, who: str, now: float, *,
+                         reduced_motion: bool = False) -> ft.Container:
     """The clock as a small canvas in board coordinates (placed at LEFT, TOP by the board)."""
     words = words_for(theme)
     left = remaining(clock, now)
     state = phase(clock, now)
     word, english = getattr(words, state)
     red = state == "reached" or (state == "counting" and left < LAST_MINUTE)
-    ink = theme.error_color if red else theme.accent_color if state == "stopped" else theme.warning_color
-    off = ft.Colors.with_opacity(0.06, ink)
+    magi = theme.key in MAGI_THEMES
+    if magi:
+        ink, off = MAGI_DIGITS[state]
+    else:
+        ink = theme.error_color if red else theme.accent_color if state == "stopped" else theme.warning_color
+        off = ft.Colors.with_opacity(0.06, ink)
+    # In the last minute the digits blink on the alarm beat (not with reduced motion).
+    dimmed = red and not reduced_motion and not alarm_lit(now)
+    lit = ft.Colors.with_opacity(ALARM_DIM, ink) if dimmed else ink
     shapes: List[cv.Shape] = [
-        _path([(0, 0), (WIDTH, 0), (WIDTH, HEIGHT - 12), (WIDTH - 12, HEIGHT), (0, HEIGHT)], theme.background_color),
+        _path([(0, 0), (WIDTH, 0), (WIDTH, HEIGHT - 12), (WIDTH - 12, HEIGHT), (0, HEIGHT)],
+              MAGI_BG if magi else theme.background_color),
         cv.Path([cv.Path.MoveTo(0, 0), cv.Path.LineTo(WIDTH, 0), cv.Path.LineTo(WIDTH, HEIGHT - 12),
                  cv.Path.LineTo(WIDTH - 12, HEIGHT), cv.Path.LineTo(0, HEIGHT), cv.Path.Close()],
                 paint=ft.Paint(color=ink if red else theme.primary_color, stroke_width=1.5,
@@ -164,20 +216,10 @@ def build_activity_clock(theme: Theme, clock: Clock, who: str, now: float) -> ft
                             data={"role": "clock_title_english"}))
     shapes.append(_text(8, 35 if words.title_english else 27, who, theme.text_color, 9, theme, max_width=WIDTH - 16,
                         data={"role": "clock_who"}))
-    # MM:SS large, hundredths smaller and bottom-aligned, as on the original display.
+    # MM:SS large, hundredths smaller on the same baseline, as on the original display.
     text = digits(left)
-    x, y = 8.0, 54.0
-    for index, character in enumerate(text):
-        small = index >= 6
-        w, h, t = (13.0, 23.0, 2.8) if small else (19.0, 33.0, 3.4)
-        top = y + (33.0 - h)
-        if character == ":":
-            for dot in (top + h * 0.3, top + h * 0.72):
-                shapes.append(_path([(x + 1, dot - 2), (x + 5, dot - 2), (x + 5, dot + 2), (x + 1, dot + 2)], ink))
-            x += 8
-            continue
-        shapes += _digit_shapes(character, x, top, w, h, t, ink, off)
-        x += w + 4
+    for character, x, top, scale in digit_layout(text, 11.0, 52.0):
+        shapes += _digit_shapes(character, x, top, scale, 52.0, lit, off)
     shapes.append(_text(8, 96, word, ink, 11, theme, bold=True, data={"role": "clock_state"}))
     shapes.append(_text(8, 112, english, theme.text_color, 8, theme, max_width=WIDTH - 16,
                         data={"role": "clock_state_english"}))
@@ -186,7 +228,7 @@ def build_activity_clock(theme: Theme, clock: Clock, who: str, now: float) -> ft
     for cell in range(16):
         cx = 8 + cell * 9.2
         shapes.append(_path([(cx, 132), (cx + 6.5, 132), (cx + 6.5, 142), (cx, 142)],
-                            ink if cell < round(16 * share) else off))
+                            lit if cell < round(16 * share) else off))
     canvas = cv.Canvas(shapes=shapes, width=WIDTH, height=HEIGHT, data={"role": "activity_clock_canvas"})
     return ft.Container(canvas, left=LEFT, top=TOP, width=WIDTH, height=HEIGHT,
                         data={"role": ROLE, "digits": text, "state": state})

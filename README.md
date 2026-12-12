@@ -454,3 +454,15 @@ research, hobby use, and charities, schools and public bodies. Anyone may use,
 copy and change it for those purposes, as long as they pass on the license and
 its "Required Notice" line. Commercial use needs a separate license from the
 author; open an issue on GitHub to ask.
+
+## Credits
+
+The MAGI themes' deliberation board borrows, with thanks:
+
+- colours, segment digits and blink timing from **EVA-UI (Evangelion UI)** by
+  Soham Waychal (<https://www.ff.bio/ui/evangelion>)
+- the cores' flicker timing from **magi** by gonzalo
+  (<https://github.com/gonzalo-/magi>)
+
+Both are under the MIT License. Their notices are in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
