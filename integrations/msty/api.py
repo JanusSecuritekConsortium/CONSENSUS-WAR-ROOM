@@ -476,7 +476,8 @@ def required_model_map(
     overrides = (config.agent_model_overrides if config else {}) or {}
     required = {ARBITER: overrides.get(ARBITER, AGENT_PROFILES[ARBITER].model_preference)}
     if nodes:
-        required.update({agent_id: overrides.get(agent_id, node.model) for agent_id, node in nodes.items()})
+        from config.nodes import voter_model  # the vote's own rule (proposal 55)
+        required.update({agent_id: voter_model(config, agent_id, node.model) for agent_id, node in nodes.items()})
     return required
 
 

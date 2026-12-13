@@ -11,7 +11,7 @@ import time
 import uuid
 
 from config.names import RATIONALIS, TRIBUNAL_AGENT_IDS
-from config.nodes import DEFAULT_NODES, apply_node_overrides
+from config.nodes import DEFAULT_NODES, apply_node_overrides, configured_nodes
 from config.runtime import RuntimeConfig
 from core.voting.engine import ConsensusEngine
 from core.voting.follow_up import unresolved_next_steps
@@ -86,8 +86,7 @@ def revision_metrics(turns: list[dict], expected_votes: list[str]) -> dict:
 def evaluate_case(case: dict, strategy: str, runtime, config: RuntimeConfig) -> dict:
     if strategy not in STRATEGIES:
         raise ValueError("Unknown evaluation strategy")
-    nodes = apply_node_overrides(DEFAULT_NODES, config.node_overrides)
-    nodes = {key: replace(node, model=config.agent_model_overrides.get(key, node.model)) for key, node in nodes.items()}
+    nodes = configured_nodes(config)
     agents = (RATIONALIS,) if strategy == "single" else None
     orchestrator = VotingOrchestrator(nodes, runtime)
     session_id = "eval-" + uuid.uuid4().hex[:12]

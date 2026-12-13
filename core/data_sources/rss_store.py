@@ -169,7 +169,7 @@ class RssIntelligenceStore:
                 normalized = normalize_rss_item(source_id, {**entry, "fetched_at": fetched_at or entry.get("fetched_at")}, taxonomy_tags)
                 existing = connection.execute(
                     """
-                    SELECT id FROM rss_items
+                    SELECT id, guid, canonical_url FROM rss_items
                     WHERE (? <> '' AND guid=?)
                        OR (? <> '' AND canonical_url=?)
                        OR content_hash=?
@@ -182,10 +182,30 @@ class RssIntelligenceStore:
                     ),
                 ).fetchone()
                 if existing:
-                    connection.execute(
-                        "UPDATE rss_items SET fetched_at=?, taxonomy_tags=? WHERE id=?",
-                        (normalized["fetched_at"], normalized["taxonomy_tags"], existing["id"]),
-                    )
+                    same_item = ((normalized["guid"] and existing["guid"] == normalized["guid"])
+                                 or (normalized["canonical_url"] and existing["canonical_url"] == normalized["canonical_url"]))
+                    if same_item:
+                        # A feed that republishes an item under the same id or address has corrected it: keep the new
+                        # title, text and date (proposal 57, owner 13 Dec 2026: "Don't ask me unless it's very
+                        # major"). Only the fetch time and tags were refreshed, so BELLATOR could cite the old, wrong
+                        # version. A missing new date keeps the old one.
+                        connection.execute(
+                            """
+                            UPDATE rss_items SET fetched_at=?, taxonomy_tags=?, title=?, excerpt=?,
+                                published_at=COALESCE(?, published_at), content_hash=?,
+                                sentiment_label=COALESCE(?, sentiment_label),
+                                sentiment_confidence=COALESCE(?, sentiment_confidence)
+                            WHERE id=?
+                            """,
+                            (normalized["fetched_at"], normalized["taxonomy_tags"], normalized["title"],
+                             normalized["excerpt"], normalized["published_at"], normalized["content_hash"],
+                             normalized["sentiment_label"], normalized["sentiment_confidence"], existing["id"]),
+                        )
+                    else:
+                        connection.execute(
+                            "UPDATE rss_items SET fetched_at=?, taxonomy_tags=? WHERE id=?",
+                            (normalized["fetched_at"], normalized["taxonomy_tags"], existing["id"]),
+                        )
                     deduplicated += 1
                     continue
                 connection.execute(

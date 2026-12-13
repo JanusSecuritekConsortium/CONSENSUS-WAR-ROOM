@@ -194,6 +194,19 @@ def _shorten_latest_lookup(context: Dict[str, Any]) -> bool:
     return changed
 
 
+def _resummarize_memory(context: Dict[str, Any]) -> None:
+    """Rebuild the earlier votes' summary from the votes still in the prompt (proposal 65, owner 13 Dec 2026: "Don't
+    ask me unless it's very major"). The summary ("RELEVANT MEMORY CONTEXT") kept naming votes whose passages had been
+    trimmed out, so a voter cited one and was refused "source not supplied" (night votes 076b23d9c4d2, 745bca848105)."""
+    memory = context.get("memory_context")
+    if not isinstance(memory, dict) or not isinstance(memory.get("items"), list) or "summary" not in memory:
+        return
+    from core.memory.retrieval import summarize_context  # imported here to keep core.prompting free of import cycles
+    record = memory.get("track_record") if isinstance(memory.get("track_record"), dict) else None
+    memory["summary"] = summarize_context(memory["items"], record)
+    memory["prior_decisions_used"] = len(memory["items"])
+
+
 def fit_prompt(render: Callable[[Dict[str, Any]], str], context: Dict[str, Any], max_output_tokens: int,
                system_prompt_chars: int = 0) -> Tuple[str, List[str]]:
     """Render the prompt, trimming `context` in place until it fits. Returns the prompt and what was trimmed."""
@@ -206,6 +219,8 @@ def fit_prompt(render: Callable[[Dict[str, Any]], str], context: Dict[str, Any],
             if isinstance(items, list) and len(items) > keep:
                 items.pop(end)
                 trimmed.append(".".join(path))
+                if path == ("memory_context", "items"):
+                    _resummarize_memory(context)
                 break
         else:
             dropped = _drop_diagnostics(context)

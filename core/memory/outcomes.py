@@ -14,7 +14,7 @@ import time
 from typing import Any, Dict, List, Optional
 import uuid
 
-from core.history import is_real_decision
+from core.history import _acquire_lock, _release_lock, is_real_decision
 from core.paths import DECISION_STORE_DIR, HISTORY_PATH
 
 # Beside the shared decision history (proposal 58, 10.24.0), so the desktop and phone votes share their outcomes.
@@ -49,10 +49,23 @@ def record_outcome(session_id: str, *, followed: bool, result: str, note: str = 
         raise ValueError(f"Result must be one of: {', '.join(RESULTS)}")
     if not any(str(item.get("session_id")) == session_id for item in _decisions(history_path)):
         raise ValueError(f"No real decision with session id {session_id}")
-    outcomes = load_outcomes(path)
     outcome = {"followed": bool(followed), "result": result, "note": " ".join(note.split())[:500], "recorded_at": now or _now()}
-    outcomes[session_id] = outcome
     path.parent.mkdir(parents=True, exist_ok=True)
+    # Read, change and write under one lock shared between programs (proposal 61, owner 13 Dec 2026: "Don't ask me
+    # unless it's very major"): two outcomes recorded at the same moment, one on the desktop and one on the phone,
+    # could each rewrite the file without the other's. The decision history's lock, with its stale-lock cleanup.
+    lock_path = path.with_name(f"{path.name}.lock")
+    lock = _acquire_lock(lock_path)
+    try:
+        outcomes = load_outcomes(path)
+        outcomes[session_id] = outcome
+        _write(path, outcomes)
+    finally:
+        _release_lock(lock, lock_path)
+    return outcome
+
+
+def _write(path: Path, outcomes: Dict[str, Dict[str, Any]]) -> None:
     # A unique temporary name: the desktop and the phone share this file since 10.24.0.
     temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
     try:
@@ -73,7 +86,6 @@ def record_outcome(session_id: str, *, followed: bool, result: str, note: str = 
                 temporary.unlink()
             except OSError:
                 pass
-    return outcome
 
 
 def describe(outcome: Optional[Dict[str, Any]]) -> str:

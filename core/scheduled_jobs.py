@@ -24,8 +24,13 @@ SKIPPED_WHILE_RUNNING = 0x800710E0
 # Each job is read on its own (10.20.0, proposal 45 of the 5 Dec review): one job whose details cannot be read is
 # reported as such, and the others are still checked. Before, it failed the whole command and the check said only
 # "could not be read", which could hide a real failure of another job.
+# Only "not found" means no jobs (proposal 50 of the 7 Dec review, owner 13 Dec 2026: "Don't ask me unless it's very
+# major"): with -ErrorAction SilentlyContinue any error gave an empty list, shown as AVAILABLE "No scheduled jobs".
+# Another error ends PowerShell with exit 3, which the check reports as DEGRADED "could not be read".
 _SCRIPT = (
-    "Get-ScheduledTask -TaskPath '" + TASK_PATH + "' -ErrorAction SilentlyContinue | ForEach-Object { $task = $_; "
+    "try { $tasks = @(Get-ScheduledTask -TaskPath '" + TASK_PATH + "' -ErrorAction Stop) } "
+    "catch { if ($_.CategoryInfo.Category -eq 'ObjectNotFound') { $tasks = @() } else { exit 3 } }; "
+    "$tasks | ForEach-Object { $task = $_; "
     "try { $info = $task | Get-ScheduledTaskInfo -ErrorAction Stop; [pscustomobject]@{ name = $task.TaskName; "
     "state = [string]$task.State; result = [int64]$info.LastTaskResult; last = $(if ($info.LastRunTime) "
     "{ $info.LastRunTime.ToString('s') } else { '' }) } } "

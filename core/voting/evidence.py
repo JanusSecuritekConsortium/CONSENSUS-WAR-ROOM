@@ -53,7 +53,9 @@ def _identity(value: dict) -> Any:
 
 def _own_text(value: dict) -> str:
     text = value.get("excerpt") or value.get("text") or value.get("body")
-    return text if isinstance(text, str) and text.strip() else ""
+    if isinstance(text, str) and text.strip():
+        return text
+    return _news_item_passage(value)[0]  # a cached news item's title and summary (proposal 51)
 
 
 def collection_members(label: Any, context: dict) -> set[str]:
@@ -133,6 +135,29 @@ def passage_start(source: Any, context: dict, chars: int = 60) -> str:
     return ""
 
 
+# Data-source items that are news (proposal 51, owner 13 Dec 2026: "Don't ask me unless it's very major"). Cached
+# GDELT articles reached BELLATOR as citable sources whose words sit in `title` and `summary`, which the quote check
+# never read, and with no age limit, so a months-old cached article could back an approval unquoted.
+NEWS_DATA_SOURCES = {"gdelt"}
+_GDELT_DATE = re.compile(r"^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$")
+
+
+def _news_item_passage(value: dict) -> tuple[str, dict]:
+    """A normalized news item's citable text (its title and summary) and its age fields; ("", {}) otherwise."""
+    if value.get("source") not in NEWS_DATA_SOURCES or "item_id" not in value or "source_type" not in value:
+        return "", {}
+    text = " ".join(part.strip() for part in (value.get("title"), value.get("summary"))
+                    if isinstance(part, str) and part.strip() and not _GDELT_DATE.match(part.strip()))
+    if not text:
+        return "", {}
+    from core.data_sources.source_config import news_max_age_days  # imported here: keeps this module light
+    published = str(value.get("published_at") or "").strip()
+    stamp = _GDELT_DATE.match(published)
+    if stamp:
+        published = "{}-{}-{}T{}:{}:{}+00:00".format(*stamp.groups())
+    return text, {"published_at": published, "max_age_days": value.get("max_age_days", news_max_age_days())}
+
+
 def supplied_passages(query: str, context: dict) -> list[dict]:
     records = [{"source": "proposal", "text": query, "kind": "assertion"}]
 
@@ -140,11 +165,15 @@ def supplied_passages(query: str, context: dict) -> list[dict]:
         if isinstance(value, dict):
             source = value.get("source_url") or value.get("url") or value.get("source_id") or value.get("source")
             text = value.get("excerpt") or value.get("text") or value.get("body")
+            ages: dict = {}
+            if not (isinstance(text, str) and text.strip()):
+                text, ages = _news_item_passage(value)
             if isinstance(source, str) and isinstance(text, str) and text.strip():
                 record = {"source": source, "text": text, "kind": "reference"}
                 for key in ("published_at", "page", "max_age_days"):
                     if key in value:
                         record[key] = value[key]
+                record.update(ages)
                 if record not in records:
                     records.append(record)
             for key, item in value.items():

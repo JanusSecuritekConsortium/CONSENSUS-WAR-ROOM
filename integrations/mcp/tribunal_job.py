@@ -242,13 +242,11 @@ def voter_models(local_only: bool = False, settings: Optional[Dict[str, Any]] = 
     sizes = api.model_file_sizes(base_url)
     from core.llm import online
     from config.names import TRIBUNAL_AGENT_IDS
-    from config.nodes import DEFAULT_NODES, apply_node_overrides
-    overrides = dict(config.agent_model_overrides or {})
-    node_overrides = config.node_overrides if isinstance(getattr(config, "node_overrides", None), dict) else {}
-    nodes = apply_node_overrides(DEFAULT_NODES, node_overrides)
+    from config.nodes import configured_nodes
+    nodes = configured_nodes(config)
     # A voter without its own model setting uses its node's model, so it is measured too (DeepSeek, 2026-11-24).
     # Only the three voters: ARBITER's model setting is not loaded during the deliberation (proposal 54, 10.24.0).
-    names = {agent: overrides.get(agent) or getattr(nodes.get(agent), "model", "") for agent in TRIBUNAL_AGENT_IDS}
+    names = {agent: getattr(nodes.get(agent), "model", "") for agent in TRIBUNAL_AGENT_IDS}
     voters: Dict[str, List[Tuple[str, int]]] = {}
     for agent, name in names.items():
         # Voters on an online model load nothing locally unless every online attempt fails.
@@ -774,13 +772,13 @@ def _deliberate(query: str, guest: bool = False, *, guest_local_only: Optional[b
     """
     if guest and (guest_local_only is True or _guest_local_only()):
         os.environ["CONSENSUS_ONLINE_MODELS"] = "0"  # this process runs only this one deliberation
-    from config.nodes import DEFAULT_NODES, apply_node_overrides
+    from config.nodes import DEFAULT_NODES, apply_node_overrides, configured_nodes
     from core.tribunal import Tribunal
     from core.voting.rules import ConsensusRules
     from integrations.msty.runtime import MstyRuntime
     options = options or {}  # what a web API caller chose for this vote (theme, sequential, minimum confidence)
     config = settings_config(options.get("settings"))
-    nodes = apply_node_overrides(DEFAULT_NODES, config.node_overrides)
+    nodes = configured_nodes(config)
     minimum_confidence = options.get("minimum_confidence")
     rules = ConsensusRules(
         minimum_confidence=config.minimum_confidence if minimum_confidence is None else float(minimum_confidence),

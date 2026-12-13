@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from config.nodes import DEFAULT_NODES, apply_node_overrides
+from config.nodes import DEFAULT_NODES, apply_node_overrides, configured_nodes
 from config.runtime import RuntimeConfig, load_runtime_config
 from core.health import print_health_report, run_health_check
 from core.paths import CONFIG_PATH
@@ -229,7 +229,7 @@ def run_boot(
     try:
         config = load_runtime_config(config_path)
         theme_key = resolve_startup_theme(config.startup_theme, seed=seed)
-        nodes = apply_node_overrides(DEFAULT_NODES, config.node_overrides)
+        nodes = configured_nodes(config)
     except (OSError, ValueError, TypeError, AttributeError, KeyError):
         if safe:
             print("CONFIGURATION: FAILED; correct the local configuration and retry")

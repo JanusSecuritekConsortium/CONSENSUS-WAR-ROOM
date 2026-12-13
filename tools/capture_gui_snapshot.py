@@ -16,7 +16,7 @@ if str(ROOT) not in sys.path:
 import flet as ft
 from PIL import Image, ImageDraw, ImageGrab
 
-from config.nodes import DEFAULT_NODES, apply_node_overrides
+from config.nodes import DEFAULT_NODES, apply_node_overrides, configured_nodes
 from config.runtime import RuntimeConfig, load_runtime_config
 from config.version import SYSTEM_VERSION
 from core.paths import CONFIG_PATH
@@ -29,7 +29,7 @@ WINDOW_TITLE = "CONSENSUS War Room"
 
 def serve_desktop(marker: Optional[Path], diagnostics: bool = False, hidden: bool = False) -> None:
     config = load_runtime_config(CONFIG_PATH)
-    nodes = apply_node_overrides(DEFAULT_NODES, config.node_overrides)
+    nodes = configured_nodes(config)
     state = create_gui_state(config.theme, config, nodes)
     state.diagnostics_drawer_open = diagnostics
 

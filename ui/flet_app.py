@@ -20,7 +20,7 @@ import flet as ft
 
 from assistant.aurelius_runtime import AureliusRuntime, get_aurelius_runtime
 from config.names import ARBITER, BELLATOR, TRIBUNAL_AGENT_IDS
-from config.nodes import DEFAULT_NODES, apply_node_overrides
+from config.nodes import DEFAULT_NODES, apply_node_overrides, configured_nodes
 from config.runtime import RuntimeConfig
 from config.version import SYSTEM_VERSION
 from core.history import record_result
@@ -333,7 +333,7 @@ def create_gui_state(
     resolved = resolve_theme_key(theme_key)
     if resolved not in THEMES:
         raise RuntimeError(f"Unknown GUI theme: {theme_key}")
-    active_nodes = nodes or apply_node_overrides(DEFAULT_NODES, config.node_overrides)
+    active_nodes = nodes or configured_nodes(config)
     config.theme = resolved
     state = GuiState(
         theme_key=resolved,
@@ -383,7 +383,7 @@ def initialize_directorate(state: GuiState, on_update: GuiUpdateCallback | None 
                 if str(config.startup_theme).upper() != "RANDOM" and resolve_theme_key(config.startup_theme) not in THEMES:
                     raise ValueError("Unknown startup theme")
                 config.theme = state.theme_key
-                state.nodes = apply_node_overrides(DEFAULT_NODES, config.node_overrides)
+                state.nodes = configured_nodes(config)
                 state.config = config
                 state.directorate_config_failed = False
                 check("CONFIG", "AVAILABLE", "Runtime configuration loaded")
@@ -896,7 +896,7 @@ def _run_window_vote(
                           "GENERATING": "Receiving model response"}[status]
                 state.deliberation_pending[agent_id] = f"{phase} | {detail}"
                 state.submission_message = f"{agent_id}: {detail}."
-                _clock_progress(state, agent_id, status)
+                _clock_progress(state, agent_id, status, getattr(control, "request_limit", None))
         _notify(on_update)
 
     if control:
@@ -3951,15 +3951,16 @@ def _pulse_deliberation(page: ft.Page, state: GuiState) -> None:
         page.update(*refreshed)
 
 
-def _clock_progress(state: GuiState, agent_id: str, status: str) -> None:
+def _clock_progress(state: GuiState, agent_id: str, status: str, limit: Optional[float] = None) -> None:
     """10.26.0: a new model request (WAITING) starts the voter's activity clock again, with its own limit; the first
-    words of the answer (GENERATING) stop it."""
+    words of the answer (GENERATING) stop it. 10.29.0 (proposal 66): the limit is the one the request now waiting
+    reports, so a local backup after an online route shows its own 25 minutes, not the route's 3."""
     clock = state.deliberation_clocks.get(agent_id)
     if clock is None:
         return
     now = time.monotonic()
     if status == "WAITING":
-        clock = activity_clock.Clock(now, clock.limit)
+        clock = activity_clock.Clock(now, float(limit) if limit else clock.limit)
     elif status == "GENERATING" and clock.stopped is None:
         clock = activity_clock.Clock(clock.started, clock.limit, now)
     state.deliberation_clocks = {**state.deliberation_clocks, agent_id: clock}

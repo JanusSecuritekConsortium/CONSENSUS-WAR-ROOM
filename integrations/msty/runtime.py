@@ -10,7 +10,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional
 
 from config.agents import AgentProfile, get_agent_profile
 from config.names import AURELIUS
-from config.nodes import DEFAULT_NODES, apply_node_overrides
+from config.nodes import DEFAULT_NODES, apply_node_overrides, configured_nodes
 from config.runtime import RuntimeConfig
 from core.llm.backends import MockBackend
 from core.llm.generation import GenerationControl, SubmissionCancelled
@@ -216,7 +216,7 @@ class MstyRuntime:
             else:
                 from integrations.msty import api as api_module
 
-                health = self._provider_health(api_module, apply_node_overrides(DEFAULT_NODES, self.config.node_overrides))
+                health = self._provider_health(api_module, configured_nodes(self.config))
                 if (context or {}).get("require_real_model"):
                     health = self._await_own_server(api_module, health)
                 self._check_stop()
@@ -290,7 +290,7 @@ class MstyRuntime:
 
         deliberation_id = str(context.get("session_id") or "")
         budget = online.token_budget()
-        configured_node = apply_node_overrides(DEFAULT_NODES, self.config.node_overrides).get(session.agent_id)
+        configured_node = configured_nodes(self.config).get(session.agent_id)
         system_prompt = str(context.get("system_prompt") or (configured_node.prompt if configured_node else session.profile.system_prompt))
         execution_line = f"\n\nExecution model: {route.label}. Preserve your assigned monolith instructions and parameters."
         max_tokens = int(context.get("max_output_tokens", configured_node.max_output_tokens if configured_node else 900))
@@ -400,7 +400,7 @@ class MstyRuntime:
             candidates.remove(pinned[0])
             candidates.insert(0, pinned[0])
         attempts: list[Dict[str, Any]] = []
-        configured_node = apply_node_overrides(DEFAULT_NODES, self.config.node_overrides).get(session.agent_id)
+        configured_node = configured_nodes(self.config).get(session.agent_id)
         system_prompt = str(context.get("system_prompt") or (configured_node.prompt if configured_node else session.profile.system_prompt))
         last_error: Optional[Exception] = None
         queue: list[tuple[str, str]] = [(model, "") for model in candidates]
@@ -623,7 +623,7 @@ class MstyRuntime:
 
         from config.nodes import DEFAULT_NODES
 
-        status = self._provider_health(api_module, apply_node_overrides(DEFAULT_NODES, self.config.node_overrides))
+        status = self._provider_health(api_module, configured_nodes(self.config))
         runtime_status = "ready" if status.get("status") == "ready" else "degraded"
         payload = {
             "status": runtime_status,
@@ -702,7 +702,7 @@ class MstyRuntime:
             self._check_stop()
             if hasattr(api_module, "clear_model_cache"):
                 api_module.clear_model_cache()
-            health = self._provider_health(api_module, apply_node_overrides(DEFAULT_NODES, self.config.node_overrides))
+            health = self._provider_health(api_module, configured_nodes(self.config))
         return health
 
     def _provider_health(self, api_module, nodes: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:

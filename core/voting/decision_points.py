@@ -70,6 +70,27 @@ _COMPARISON = re.compile(
     + r"|\b(?:" + "|".join(re.escape(word) for word in sorted(COMPARISON_WORDS, key=len, reverse=True)) + r")\b",
     re.I)
 _PERCENT_WORD = re.compile(r"(\d+(?:[.,]\d+)?)\s*(?:percent|per cent|por ciento)\b", re.I)
+# Units compared after a number (proposal 64), English and Spanish like NEGATIONS.
+UNIT_WORDS = {
+    "second": {"s", "sec", "secs", "second", "seconds", "segundo", "segundos"},
+    "minute": {"min", "mins", "minute", "minutes", "minuto", "minutos"},
+    "hour": {"h", "hr", "hrs", "hour", "hours", "hora", "horas"},
+    "day": {"d", "day", "days", "dia", "dias", "día", "días"},
+    "week": {"wk", "wks", "week", "weeks", "semana", "semanas"},
+    "month": {"mo", "month", "months", "mes", "meses"},
+    "year": {"y", "yr", "yrs", "year", "years", "ano", "anos", "año", "años"},
+    "kb": {"kb"}, "mb": {"mb"}, "gb": {"gb"}, "tb": {"tb"},
+    "euro": {"eur", "euro", "euros", "€"}, "dollar": {"usd", "dollar", "dollars", "$"},
+}
+_NUMBER_AND_UNIT = re.compile(r"\d+(?:[.,]\d+)?\s*%?(?:[\s-]*([^\W\d_]+|[€$]))?")
+
+
+def _with_digits(text: str) -> str:
+    """Number words as digits and "percent" as %, so "thirty days" and "30 days" read alike."""
+    text = _COMPOUND_NUMBER.sub(
+        lambda match: str(_TENS[match.group(1).lower()] + _UNITS[match.group(2).lower()]), text)
+    text = _NUMBER_WORD.sub(lambda match: NUMBER_WORDS[match.group(1).lower()], text)
+    return _PERCENT_WORD.sub(lambda match: match.group(1) + "%", text)
 
 
 def _numbers(text: str) -> tuple:
@@ -77,11 +98,19 @@ def _numbers(text: str) -> tuple:
     In order (proposal 47): "refunds below 5% and complaints below 10%" and "refunds below 10% and complaints below
     5%" set different terms. Every number is kept, repeats too (10.20.2): "pause 5 seconds, cool down 2 seconds"
     and "pause 2 seconds, cool down 5 seconds" after "retry 2 times" set different terms."""
-    text = _COMPOUND_NUMBER.sub(
-        lambda match: str(_TENS[match.group(1).lower()] + _UNITS[match.group(2).lower()]), text)
-    text = _NUMBER_WORD.sub(lambda match: NUMBER_WORDS[match.group(1).lower()], text)
-    text = _PERCENT_WORD.sub(lambda match: match.group(1) + "%", text)
-    return tuple(value.replace(",", ".").replace(" ", "") for value in NUMBER.findall(text))
+    return tuple(value.replace(",", ".").replace(" ", "") for value in NUMBER.findall(_with_digits(text)))
+
+
+def _units(text: str) -> tuple:
+    """The unit after each number, in order, when it is a known unit of time, size or money (proposal 64, owner
+    13 Dec 2026: "Don't ask me unless it's very major"): "keep logs 30 days" and "keep logs 30 years" have the same
+    key words and numbers and were listed as settled. Other words after a number are not compared, so "3 times" and
+    "3 retries" still agree; an unknown unit can only miss a difference, as before."""
+    units = []
+    for match in _NUMBER_AND_UNIT.finditer(_with_digits(text)):
+        word = (match.group(1) or "").lower()
+        units.append(next((unit for unit, words in UNIT_WORDS.items() if word in words), ""))
+    return tuple(units)
 
 
 def _comparisons(text: str) -> tuple:
@@ -150,11 +179,11 @@ def decision_points(result: TribunalResult) -> Dict[str, List[str]]:
     for key, vote in approving:
         for full in dict.fromkeys(_full(item) for item in vote.conditions if _full(item) and not _empty(item)):
             conditions.append((key, _short(full), key_words(full), _numbers(full), _negations(full), _wording(full),
-                               _comparisons(full)))
+                               _comparisons(full), _units(full)))
     voters = {key for key, _ in approving}
     for group in _groups(conditions):
         named = {member[0] for member in group}
-        same_terms = all(len({member[field] for member in group}) == 1 for field in (3, 4, 6))
+        same_terms = all(len({member[field] for member in group}) == 1 for field in (3, 4, 6, 7))
         if named == voters and same_terms:
             if len({member[5] for member in group}) == 1:
                 points["settled"].append(group[0][1] + ("" if len(voters) == 1 else " (every approving voter)"))

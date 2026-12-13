@@ -8,7 +8,7 @@ from pathlib import Path
 
 from config.agents import AGENT_PROFILES
 from config.names import ARBITER, TRIBUNAL_AGENT_IDS
-from config.nodes import DEFAULT_NODES, apply_node_overrides
+from config.nodes import DEFAULT_NODES, apply_node_overrides, configured_nodes
 from config.runtime import RuntimeConfig, apply_cli_overrides, load_runtime_config, runtime_config_to_dict, write_default_config
 from core.active_compile import compile_active_sources, print_compile_report
 from core.health import print_health_report, run_health_check
@@ -67,11 +67,11 @@ def _normalize_model_agent(agent_id: str) -> str:
 
 
 def _effective_model_config(config) -> dict[str, str]:
-    nodes = apply_node_overrides(DEFAULT_NODES, config.node_overrides)
+    nodes = configured_nodes(config)
     overrides = config.agent_model_overrides or {}
     models = {ARBITER: overrides.get(ARBITER, AGENT_PROFILES[ARBITER].model_preference)}
     for agent_id in TRIBUNAL_AGENT_IDS:
-        models[agent_id] = overrides.get(agent_id, nodes[agent_id].model)
+        models[agent_id] = nodes[agent_id].model
     return models
 
 
@@ -421,7 +421,7 @@ def main() -> None:
     if config.quorum < 1 or config.majority < 1:
         raise SystemExit("quorum and majority must be positive integers")
 
-    nodes = apply_node_overrides(DEFAULT_NODES, config.node_overrides)
+    nodes = configured_nodes(config)
 
     if args.provider_status or args.provider_diagnose or args.list_models or args.check_models:
         from integrations.msty.api import health_check, list_models, provider_diagnostics

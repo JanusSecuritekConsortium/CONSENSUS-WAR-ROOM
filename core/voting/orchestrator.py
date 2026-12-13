@@ -16,7 +16,7 @@ from core.logging import log_error, log_event
 from core.models import NOT_ASKED, NodeIdentity, Vote, VoteValue
 from core.voting.parser import KEEP_WITHOUT_BAD_PEER_RESPONSES, parse_vote
 from core.voting.arguments import evidence_source_ids
-from core.voting.evidence import supplied_passages
+from core.voting.evidence import collection_members, supplied_passages
 from core.voting.relevance import LEFT_OUT_LOGGED, about_the_proposal, left_out_record
 
 
@@ -65,8 +65,19 @@ def supplied_by_source(context: Dict[str, Any]) -> Dict[str, list]:
     """The sources this prompt gave a voter, each with its passages (empty for a source without text)."""
     records = [record for record in context.get("evidence_passages", []) or []
                if isinstance(record, dict) and record.get("kind") == "reference"]
-    return {source: [deepcopy(record) for record in records if record.get("source") == source]
-            for source in context.get("evidence_source_ids") or evidence_source_ids(context) if source != "proposal"}
+    supplied: Dict[str, list] = {}
+    for source in context.get("evidence_source_ids") or evidence_source_ids(context):
+        if source == "proposal":
+            continue
+        own = [deepcopy(record) for record in records if record.get("source") == source]
+        if not own:
+            # A publisher's or collection's name ("Reuters", the GhostNotes label) stands for its articles' passages
+            # (proposal 59, owner 13 Dec 2026: "Don't ask me unless it's very major"): kept for a trimmed round
+            # without them, citing the name needed no quote and no age check, the hole proposal 34 closed.
+            members = collection_members(source, context)
+            own = [deepcopy(record) for record in records if record.get("source") in members]
+        supplied[source] = own
+    return supplied
 
 
 def carry_earlier_sources(context: Dict[str, Any], earlier: Dict[str, list]) -> list[str]:
@@ -88,11 +99,36 @@ def carry_earlier_sources(context: Dict[str, Any], earlier: Dict[str, list]) -> 
             kept.append(source)
             if not records:
                 without_text.append({"source": source})
+            elif all(record.get("source") != source for record in records):
+                # A name kept with its members' passages (proposal 59): listed with them, so a citation of the name
+                # is checked against them (core.voting.evidence.collection_members).
+                without_text.append({"source": source, "passages": [
+                    {key: record[key] for key in ("source", "text", "published_at", "max_age_days", "page")
+                     if key in record} for record in records]})
     if without_text:
-        context["earlier_round_sources"] = without_text
+        known = context.setdefault("earlier_round_sources", [])
+        known.extend(item for item in without_text if item not in known)
     if kept or added:
         context["evidence_source_ids"] = evidence_source_ids(context)
     return sorted(kept)
+
+
+def peer_cited_sources(transcript: list, agent_id: str, given: Dict[str, Dict[str, list]]) -> Dict[str, list]:
+    """The sources the other voters cited in completed turns, with the passages they were given (proposal 62, owner
+    13 Dec 2026: "Don't ask me unless it's very major"). In night vote 745bca848105 BELLATOR's prompt never held the
+    earlier votes, but the peer claims it had to answer cited `decision:ad6a6b90961b`; it cited that vote too, was
+    refused "argument evidence source not supplied" on its model, its correction and its backup, and the vote stopped.
+    A source a peer cited counts as supplied to this voter, and its quote is checked against the peer's passage."""
+    cited: Dict[str, list] = {}
+    for entry in transcript:
+        if not isinstance(entry, dict) or entry.get("agent_id") == agent_id or entry.get("validation_errors"):
+            continue
+        peer_given = given.get(str(entry.get("agent_id")), {})
+        for item in ((entry.get("argument") or {}).get("evidence") or []):
+            source = item.get("source") if isinstance(item, dict) else None
+            if isinstance(source, str) and source in peer_given and source not in cited:
+                cited[source] = deepcopy(peer_given[source])
+    return cited
 
 
 def owner_questions(votes: Dict[str, Vote]) -> list[Dict[str, Any]]:
@@ -302,12 +338,16 @@ class VotingOrchestrator:
                                                         "prompt_chars": len(prompt)})
                 supplied_now = supplied_by_source(runtime_context)
                 kept = carry_earlier_sources(runtime_context, given.get(agent_id, {}))
+                from_peers = carry_earlier_sources(runtime_context, peer_cited_sources(self.transcript, agent_id, given))
                 for source, records in supplied_now.items():
                     seen = given.setdefault(agent_id, {}).setdefault(source, [])
                     seen.extend(record for record in records if record not in seen)
                 if kept:
                     log_event("earlier_sources_kept", {"session_id": session_id, "agent_id": agent_id, "round": number,
                                                        "sources": kept})
+                if from_peers:
+                    log_event("peer_sources_kept", {"session_id": session_id, "agent_id": agent_id, "round": number,
+                                                    "sources": from_peers})
                 self._emit(on_event, {"type": "agent_started", "round": number, "phase": phase, "agent_id": agent_id, "context": deepcopy(runtime_context)})
                 started = time.perf_counter()
                 raw = ""

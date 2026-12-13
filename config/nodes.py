@@ -97,3 +97,29 @@ def apply_node_overrides(
         }
         configured[normalized_key] = replace(configured[normalized_key], **clean_patch)
     return configured
+
+
+def _has_model(patch: Any) -> bool:
+    return isinstance(patch, dict) and isinstance(patch.get("model"), str) and bool(patch["model"].strip())
+
+
+def voter_model(config: Any, agent_id: str, default: str = "") -> str:
+    """A voter's effective model, one rule for the vote and every check (proposal 55 of the 9 Dec review, owner
+    13 Dec 2026: "Don't ask me unless it's very major"): its node setting's model, else its `agent_model_overrides`
+    entry, else `default`. Before, the vote read the first and the model, memory and phone voter checks the second,
+    so after a hand edit the checks could measure a model that never voted. The settings commands keep both equal."""
+    node_overrides = getattr(config, "node_overrides", None) or {}
+    for key, patch in node_overrides.items() if isinstance(node_overrides, dict) else []:
+        if LEGACY_ROLE_TO_AGENT_ID.get(str(key).upper(), str(key).upper()) == agent_id and _has_model(patch):
+            return patch["model"]
+    overrides = getattr(config, "agent_model_overrides", None) or {}
+    model = overrides.get(agent_id) if isinstance(overrides, dict) else None
+    return model if isinstance(model, str) and model.strip() else default
+
+
+def configured_nodes(config: Any, nodes: Dict[str, NodeIdentity] | None = None) -> Dict[str, NodeIdentity]:
+    """The nodes with the config's node settings applied and each voter's model chosen by voter_model."""
+    node_overrides = getattr(config, "node_overrides", None)
+    configured = apply_node_overrides(DEFAULT_NODES if nodes is None else nodes,
+                                      node_overrides if isinstance(node_overrides, dict) else {})
+    return {key: replace(node, model=voter_model(config, key, node.model)) for key, node in configured.items()}

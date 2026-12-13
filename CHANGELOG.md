@@ -1,5 +1,42 @@
 # Changelog
 
+## 10.29.0 - eleven waiting proposals built (2026-12-13)
+
+Owner, 13 Dec: review the scheduled tasks and build what they still need, without asking "unless it's a very, very
+major change". Eleven proposals from the daily reviews of 7 to 12 Dec are built here. Several change which answers
+are accepted or what the voters read, so they go on the list for the next night test vote.
+
+### Fixed in votes
+- **A voter no longer sees earlier votes that were trimmed out of its prompt (65).** The memory summary kept naming
+  them, so a voter cited one and was refused "source not supplied". The summary now lists only the votes still in
+  the prompt. This was the likely cause behind the night votes that stopped after round 1.
+- **A voter may cite an earlier vote it saw in another voter's answer (62).** A source a peer cited counts as
+  supplied to the voter who had to answer that peer, and its quote is checked against the peer's passage. In
+  vote 745bca848105 BELLATOR was refused for exactly this, and the vote stopped although all three approved.
+- **A publisher's name kept from an earlier round still needs a quote and an age check (59).** It keeps its
+  articles' passages, so "Reuters" without a quote, or with months-old news, is caught as in 10.13.0.
+- **Cached GDELT news needs a quote and has the 14-day age limit (51).** Its title is its passage; before, it could
+  be cited unquoted and was never checked for age.
+- **A corrected news article replaces the old one (57).** When a feed republishes an item under the same id or
+  address, the new title, text and date are kept, so BELLATOR cannot cite the wrong first version.
+- **A long earlier proposal no longer hides its verdict and summary (60).** Inside an earlier vote's passage the
+  proposal is shortened to about 300 characters.
+- **One rule for a voter's model (55).** The node setting's model, else the model setting, else the default, for the
+  vote and for the model, memory and phone voter checks. The settings commands keep both equal, so nothing changes
+  unless one was edited by hand.
+
+### Fixed elsewhere
+- **"Settled" conditions compare units (64).** "Keep logs 30 days" and "keep logs 30 years" now show under "Voters
+  differ". Units of time, data size and money are compared; other words after a number are not.
+- **Two outcomes saved at the same moment no longer overwrite each other (61).** The desktop and the phone share the
+  file; saving now holds a lock shared between programs.
+- **The scheduled-jobs check no longer calls a failed listing "no jobs" (50).** Only "not found" counts as none.
+- **The LIVE DELIBERATION countdown uses the limit of the request now waiting (66).** After an online route fails,
+  the local backup's 25 minutes are shown, not the route's 3, so "limit reached" no longer appears too early.
+
+Not built, for the owner: the MAGI repair state and the TRIBUNAL VECTOR box (63, 67) are visual changes that need a
+real-window check, and the 4 Dec choice of how many shared words make a reference "about" a short question.
+
 ## 10.28.6 - nothing laid over the MAGI board (2026-12-13)
 
 When the pictures were retaken on the night of 12 to 13 Dec, the MAGI board was still 4 to 5 points per colour lighter

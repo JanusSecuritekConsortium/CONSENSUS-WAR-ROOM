@@ -15,6 +15,7 @@ DECISION_SOURCE = "decision:"  # an earlier vote's source id, as in a rerun's lo
 # (600 to 700 characters in the desktop's history), while the prompt also printed the whole summary, so a voter
 # quoting its later words was refused. The passage now holds a whole summary and is the only copy the voter reads.
 DECISION_PASSAGE_CHARS = 1000
+DECISION_PROPOSAL_CHARS = 300  # of an earlier proposal inside its passage, so the verdict and summary fit (proposal 60)
 
 
 def decision_passage(item: Dict[str, Any]) -> str:
@@ -23,7 +24,12 @@ def decision_passage(item: Dict[str, Any]) -> str:
     session id, which is not a citable source, so a voter citing one was refused and spent its correction (24.8 of
     113 minutes in the night vote of 5 Dec)."""
     outcome = f"Recorded outcome: {describe(item['outcome'])}. " if item.get("outcome") else ""
-    text = " ".join(f"{outcome}Earlier vote: {item.get('proposal', '')} Verdict: {item.get('verdict', '')}. "
+    # A long earlier proposal pushed its verdict and summary past the cut (proposal 60, owner 13 Dec 2026: "Don't ask
+    # me unless it's very major"); since 10.24.0 the summary is not printed elsewhere, so its conditions were lost.
+    proposal = " ".join(str(item.get("proposal", "")).split())
+    if len(proposal) > DECISION_PROPOSAL_CHARS:
+        proposal = proposal[:DECISION_PROPOSAL_CHARS].rsplit(" ", 1)[0] + " [...]"
+    text = " ".join(f"{outcome}Earlier vote: {proposal} Verdict: {item.get('verdict', '')}. "
                     f"{item.get('summary', '')}".split())
     if len(text) <= DECISION_PASSAGE_CHARS:
         return text

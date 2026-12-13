@@ -58,8 +58,9 @@ def test_a_cancel_during_the_last_answer_stops_before_the_verdict(tmp_path, requ
 def test_a_scheduled_job_that_cannot_be_read_is_not_shown_as_fine():
     from core import scheduled_jobs
     assert "Get-ScheduledTaskInfo -ErrorAction Stop" in scheduled_jobs._SCRIPT
-    # A missing job set still gives no error: Get-ScheduledTask keeps its quiet setting.
-    assert "Get-ScheduledTask -TaskPath '\\CONSENSUS\\' -ErrorAction SilentlyContinue" in scheduled_jobs._SCRIPT
+    # A missing job set still gives no error; since 10.29.0 (proposal 50) only "not found" is quiet.
+    assert "Get-ScheduledTask -TaskPath '\\CONSENSUS\\' -ErrorAction Stop" in scheduled_jobs._SCRIPT
+    assert "ObjectNotFound" in scheduled_jobs._SCRIPT
 
 
 def test_a_failed_online_route_records_the_time_it_lost(monkeypatch):

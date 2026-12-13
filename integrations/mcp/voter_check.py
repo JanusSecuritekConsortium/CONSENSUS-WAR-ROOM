@@ -46,7 +46,8 @@ def check_model(base_url: str, model: str, *, timeout: int = 900, post: Optional
 def voter_models(config, available: List[str]) -> Dict[str, Optional[str]]:
     """Each voter's configured model as the server names it (None when the server has no such model)."""
     from integrations.msty import api
-    wanted = {agent: config.agent_model_overrides.get(agent) for agent in VOTERS}
+    from config.nodes import voter_model
+    wanted = {agent: voter_model(config, agent) or None for agent in VOTERS}
     wanted["BASE"] = config.base_model
     return {agent: (api.match_model_alias(name, available)[0] if name else None) for agent, name in wanted.items()}
 

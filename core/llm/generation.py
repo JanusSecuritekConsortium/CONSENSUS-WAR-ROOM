@@ -23,6 +23,10 @@ class GenerationControl:
         self._lock = threading.Lock()
         self.committed = False
         self.status = ""
+        # Seconds the request now waiting may take (proposal 66, owner 13 Dec 2026: "Don't ask me unless it's very
+        # major"): the LIVE DELIBERATION countdown kept the first route's limit after a fallback, so it showed
+        # "limit reached" at 3 minutes while the 25-minute local backup was still working.
+        self.request_limit: float | None = None
 
     def cancel(self) -> bool:
         with self._lock:
@@ -40,9 +44,11 @@ class GenerationControl:
             self.check()
             self.committed = True
 
-    def progress(self, status: str) -> None:
+    def progress(self, status: str, limit: float | None = None) -> None:
         self.check()
         self.status = status
+        if limit is not None:
+            self.request_limit = float(limit)
         if self.on_progress:
             self.on_progress(status)
 
@@ -137,7 +143,7 @@ async def _generate(base_url, payload, control):
 
 
 async def _monitor(base_url, payload, control):
-    control.progress("WAITING")
+    control.progress("WAITING", limit=control.timeout)
     task = asyncio.create_task(_generate(base_url, payload, control))
     async def observe_loading():
         # Inventory is not evidence of loading. Msty reports an explicit state;

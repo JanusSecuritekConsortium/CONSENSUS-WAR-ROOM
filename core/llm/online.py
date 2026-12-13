@@ -694,10 +694,11 @@ def complete(route: OnlineRoute, system: str, prompt: str, *, temperature: Optio
     if not small:
         max_tokens = max(int(max_tokens), MIN_OUTPUT_TOKENS)
     if route.provider.subscription:
+        limit = timeout if small else max(timeout, CLI_TIMEOUT_SECONDS)
         if control is not None:
             control.check()
-            control.progress("WAITING")
-        result = _call_cli(route, system, prompt, timeout if small else max(timeout, CLI_TIMEOUT_SECONDS), control)
+            control.progress("WAITING", limit=limit)  # the countdown's limit for this route (proposal 66)
+        result = _call_cli(route, system, prompt, limit, control)
         if control is not None:
             control.check()
             control.progress("GENERATING")
@@ -705,7 +706,7 @@ def complete(route: OnlineRoute, system: str, prompt: str, *, temperature: Optio
         result = _call(route, system, prompt, temperature, max_tokens, timeout, post)
     else:
         control.check()
-        control.progress("WAITING")
+        control.progress("WAITING", limit=timeout)
         pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="online-model")
         try:
             future = pool.submit(_call, route, system, prompt, temperature, max_tokens, timeout, post)
