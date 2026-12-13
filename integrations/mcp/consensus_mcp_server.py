@@ -246,7 +246,7 @@ def consensus_status(arguments: dict[str, Any] | None = None) -> dict[str, Any]:
         "msty_reachable": bool(health.get("reachable")),
         "scheduled_jobs": {"status": jobs_status, "summary": jobs_summary},
         "key_files": {
-            "main.py": (PROJECT_ROOT / "main.py").exists(),
+            "consensus_war_room_genesis.py": (PROJECT_ROOT / "consensus_war_room_genesis.py").exists(),
             "pyproject.toml": (PROJECT_ROOT / "pyproject.toml").exists(),
             "aurelius_bot.py": (AURELIUS_ROOT / "aurelius_bot.py").exists(),
             "aurelius_launcher.bat": (AURELIUS_ROOT / "aurelius_launcher.bat").exists(),

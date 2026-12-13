@@ -1,5 +1,11 @@
 # Changelog
 
+## 10.29.1 - the status check names the real entry file (2026-12-13)
+
+The MCP `consensus_status` tool still reported whether `main.py` exists. That old entry point is being moved to
+`archive/legacy/`, so the check now looks for `consensus_war_room_genesis.py`, which runs the same command-line
+entry. A new test checks the key files list.
+
 ## 10.29.0 - eleven waiting proposals built (2026-12-13)
 
 Owner, 13 Dec: review the scheduled tasks and build what they still need, without asking "unless it's a very, very

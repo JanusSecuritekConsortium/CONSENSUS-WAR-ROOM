@@ -9,6 +9,8 @@ def main() -> None:
     status = call_tool("consensus_status", {})
     assert status["provider"] == "msty"
     assert status["aurelius_model"] == "qwen3:latest"
+    assert status["key_files"]["consensus_war_room_genesis.py"] is True
+    assert "main.py" not in status["key_files"]
 
     health = call_tool("msty_health", {})
     assert "reachable" in health
@@ -55,6 +57,18 @@ def main() -> None:
     json.loads(call_response["result"]["content"][0]["text"])
 
     print("test_consensus_mcp_server PASS")
+
+
+def test_status_checks_the_real_entry_file(monkeypatch) -> None:
+    """main.py moved to archive/legacy; the status check names the entry that runs core.cli.main."""
+    import integrations.mcp.consensus_mcp_server as server
+    import core.scheduled_jobs as jobs
+
+    monkeypatch.setattr(server, "msty_health", lambda _args: {"reachable": False})
+    monkeypatch.setattr(jobs, "scheduled_jobs_check", lambda: ("PASS", "ok"))
+    key_files = server.consensus_status({})["key_files"]
+    assert key_files["consensus_war_room_genesis.py"] is True
+    assert "main.py" not in key_files
 
 
 if __name__ == "__main__":
