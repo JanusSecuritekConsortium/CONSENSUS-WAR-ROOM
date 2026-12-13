@@ -1,4 +1,4 @@
-"""The MAGI themes' lettering, glow and film grain (10.28.0; the vignette was taken out in 10.28.4).
+"""The MAGI themes' lettering and glow (10.28.0; the vignette was taken out in 10.28.4, the grain in 10.28.6).
 
 Owner, 12 Dec 2026: "Download then the fonts necessary and implement the possible changes". Only the two MAGI themes
 ("eva", "nerv") use any of this; every other theme looks as before.
@@ -7,22 +7,18 @@ Owner, 12 Dec 2026: "Download then the fonts necessary and implement the possibl
   English words in Barlow Condensed, the big MAGI word in League Gothic. All three are under the SIL Open Font
   License 1.1 (texts in THIRD_PARTY_NOTICES.md); the Mincho is cut down to the characters CONSENSUS uses by
   tools/build_magi_fonts.py.
-- Glow and grain follow EVA-UI (Evangelion UI) by Soham Waychal, https://www.ff.bio/ui/evangelion, MIT License: an
-  amber halation around lit words and edges (0 0 12px at about 42%), a red one on alarms (0 0 14px at about 55%) and a
-  faint grain at 4%. The grain is still and is made here; the colour fringe of EVA-UI is left out. Neither moves, so
-  both stay with reduced motion.
-- No vignette (10.28.4). EVA-UI darkens the edges of the whole screen; 10.28.0 darkened only the board's rectangle,
-  which made the board a darker box on the window's own colour (owner, 12 Dec 2026: "why the color is different
-  between magi and the background?" ... "Remove the darkening").
+- The glow follows EVA-UI (Evangelion UI) by Soham Waychal, https://www.ff.bio/ui/evangelion, MIT License: an amber
+  halation around lit words and edges (0 0 12px at about 42%) and a red one on alarms (0 0 14px at about 55%). It does
+  not move, so it stays with reduced motion. EVA-UI's colour fringe is left out.
+- Nothing is laid over the board, so it keeps the window's own colour right to its edges. 10.28.0 laid EVA-UI's
+  vignette and a 4% film grain over the board's rectangle only: the vignette made the board a darker box (owner, 12 Dec
+  2026: "why the color is different between magi and the background?" ... "Remove the darkening", gone in 10.28.4),
+  and the grain, a mid-grey noise, still left it 4 to 5 points lighter than the window (found when the pictures were
+  retaken on 13 Dec; owner: "Remove the grain", gone in 10.28.6).
 """
 from __future__ import annotations
 
-import base64
-import random
 import re
-import struct
-import zlib
-from functools import lru_cache
 from typing import Dict, List, Optional
 
 import flet as ft
@@ -46,8 +42,6 @@ FONTS: Dict[str, str] = {
 GLOW_STRENGTH, ALERT_STRENGTH = 0.42, 0.55
 AMBER_GLOW = ft.Colors.with_opacity(GLOW_STRENGTH, "#f08724")   # EVA-UI --glow: #f087246b
 ALERT_GLOW = ft.Colors.with_opacity(ALERT_STRENGTH, "#e31c18")  # EVA-UI alarm glow: #e31c188c
-GRAIN_SIZE = 256
-GRAIN_OPACITY = 0.04
 
 _JAPANESE = re.compile("[\u3000-\u9fff\uff00-\uffef]")
 
@@ -92,33 +86,6 @@ def glow_paints(color: str, stroke_width: float, *, alarm: bool = False) -> List
     return [ft.Paint(color=ft.Colors.with_opacity(round(strength * share, 3), color), stroke_width=stroke_width + extra,
                      style=ft.PaintingStyle.STROKE, stroke_join=ft.StrokeJoin.ROUND)
             for extra, share in HALO]
-
-
-@lru_cache(maxsize=1)
-def grain_png() -> str:
-    """A 256 px tileable grey noise picture as base64 PNG, the same every time (made here, nothing downloaded)."""
-    rng = random.Random("magi-grain")
-    rows = b"".join(b"\x00" + bytes(rng.randrange(256) for _ in range(GRAIN_SIZE)) for _ in range(GRAIN_SIZE))
-
-    def chunk(kind: bytes, data: bytes) -> bytes:
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
-
-    header = struct.pack(">IIBBBBB", GRAIN_SIZE, GRAIN_SIZE, 8, 0, 0, 0, 0)  # 8-bit greyscale
-    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b"")
-    return base64.b64encode(png).decode("ascii")
-
-
-def grain(width: float, height: float) -> ft.Container:
-    """The still film grain over the board, at 4%."""
-    return ft.Container(left=0, top=0, width=width, height=height, data={"role": "magi_grain"},
-                        image=ft.DecorationImage(src_base64=grain_png(), repeat=ft.ImageRepeat.REPEAT,
-                                                 alignment=ft.alignment.top_left, opacity=GRAIN_OPACITY))
-
-
-def screen_layers(theme, width: float, height: float) -> List[ft.Control]:
-    """The grain to lay over a MAGI board; nothing for other themes. No darkening layer: the board keeps the window's
-    own colour right to its edges (10.28.4)."""
-    return [grain(width, height)] if is_magi(theme) else []
 
 
 def magi_family(theme, text: str, fallback: Optional[str], *, bold: bool = False) -> Optional[str]:

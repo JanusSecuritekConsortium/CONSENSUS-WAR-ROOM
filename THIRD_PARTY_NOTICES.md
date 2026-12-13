@@ -17,8 +17,8 @@ licenses ask.
     `#4c1412`, amber `#f08724`, mint `#5ee39b`, alert `#e31c18`, blue
     `#4c96ff`)
   - the 500 ms beat and the alarm and sync blinks, with at most three flashes a second
-  - the glow (amber `0 0 12px` at 42%, red `0 0 14px` at 55%), the vignette's
-    steps and the 4% grain (10.28.0; the grain is made locally and kept still)
+  - the glow (amber `0 0 12px` at 42%, red `0 0 14px` at 55%) (10.28.0; the
+    vignette and grain used from 10.28.0 were removed in 10.28.4 and 10.28.6)
   - the shape of the short sound cues: quiet, under 200 ms, rising to confirm
     and falling to warn (10.28.0; the sounds are made locally)
 - EVA-UI's site states: "Evangelion UI is released under the MIT License." It

@@ -1,5 +1,16 @@
 # Changelog
 
+## 10.28.6 - nothing laid over the MAGI board (2026-12-13)
+
+When the pictures were retaken on the night of 12 to 13 Dec, the MAGI board was still 4 to 5 points per colour lighter
+than the window: the faint film grain kept in 10.28.4 is a mid-grey noise, so over the dark background it averaged
+lighter, and the board showed as a faintly lighter box. Owner: "Remove the grain".
+
+### Fixed
+- **The MAGI board's grain is removed.** Nothing is laid over the EVA and NERV boards any more, so they have exactly
+  the window's colour right to their edges. The glow and the lettering stay. The 10.28.4 test now also fails if a
+  picture or texture is laid over the board again.
+
 ## 10.28.5 - five small safety fixes from the 12 Dec review (2026-12-13)
 
 The 00:15 night run: the five minor fixes of the daily review of 12 Dec. None changes how votes are decided.

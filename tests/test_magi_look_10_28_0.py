@@ -1,11 +1,9 @@
-"""10.28.0: the MAGI themes' fonts, glow, still grain and short tones (owner, 12 Dec 2026: "Download then
+"""10.28.0: the MAGI themes' fonts, glow and short tones (owner, 12 Dec 2026: "Download then
 the fonts necessary and implement the possible changes ... The short tones are acceptable."). Example data only; no
 window opens and no sound plays."""
 from __future__ import annotations
 
-import base64
 import io
-import struct
 import wave
 from pathlib import Path
 
@@ -90,24 +88,14 @@ def test_magi_lettering_japanese_in_mincho_english_in_barlow_magi_in_league_goth
         THEMES["wh40k"].font_family}
 
 
-def test_magi_board_glows_and_has_a_still_grain_and_other_themes_do_not():
+def test_magi_board_glows_and_other_themes_do_not():
     eva = db.build_deliberation_board(THEMES["eva"], VOTES, now=5.0, reduced_motion=True)
-    roles = [getattr(c, "data", None) for c in walk(eva)]
-    assert {"role": "magi_grain"} in roles  # still: stays with reduced motion
     assert texts(eva, "board_box_title")[0].style.shadow is not None
     halos = [s for s in canvas_of(eva).shapes if isinstance(s, cv.Path) and s.paint.stroke_join == ft.StrokeJoin.ROUND]
     assert len(halos) == 4 * len(magi_look.HALO)  # three cores and ARBITER, each with its widened faint outlines
     plain = db.build_deliberation_board(THEMES["military"], VOTES)
-    assert not [c for c in walk(plain) if getattr(c, "data", None) == {"role": "magi_grain"}]
     assert all(t.style.shadow is None for t in canvas_of(plain).shapes if isinstance(t, cv.Text))
     assert not [s for s in canvas_of(plain).shapes if isinstance(s, cv.Path) and s.paint.stroke_join == ft.StrokeJoin.ROUND]
-
-
-def test_grain_is_a_fixed_256_pixel_picture():
-    png = base64.b64decode(magi_look.grain_png())
-    assert png.startswith(b"\x89PNG") and struct.unpack(">II", png[16:24]) == (256, 256)
-    assert magi_look.grain_png() == magi_look.grain_png()
-    assert magi_look.grain(760, 310).image.opacity == magi_look.GRAIN_OPACITY == 0.04
 
 
 def test_clock_digits_glow_when_lit_and_not_while_dimmed_or_on_other_themes():

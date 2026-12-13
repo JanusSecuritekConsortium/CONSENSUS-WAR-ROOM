@@ -1,6 +1,7 @@
-"""10.28.4: the MAGI board keeps the window's own colour right to its edges (owner, 12 Dec 2026: "why the color is
-different between magi and the background?" ... "Remove the darkening"). 10.28.0 laid a darkening gradient over the
-board's rectangle only, so the board showed as a darker box. Example data only; no window opens."""
+"""10.28.4 and 10.28.6: the MAGI board keeps the window's own colour right to its edges (owner, 12 Dec 2026: "why the
+color is different between magi and the background?" ... "Remove the darkening"; 13 Dec: "Remove the grain"). 10.28.0
+laid a darkening gradient and a 4% grey grain over the board's rectangle only: the first made the board a darker box,
+the second a slightly lighter one. Example data only; no window opens."""
 from __future__ import annotations
 
 import pytest
@@ -34,7 +35,10 @@ def test_magi_board_has_no_darkening_layer(key):
     assert not hasattr(magi_look, "vignette")
 
 
-def test_only_the_grain_lies_over_a_magi_board():
-    layers = magi_look.screen_layers(THEMES["eva"], 760, 310)
-    assert [layer.data for layer in layers] == [{"role": "magi_grain"}]
-    assert magi_look.screen_layers(THEMES["wh40k"], 760, 310) == []
+@pytest.mark.parametrize("key", sorted(magi_look.MAGI_THEMES))
+def test_10_28_6_nothing_lies_over_a_magi_board(key):
+    board = db.build_deliberation_board(THEMES[key], VOTES, now=5.0)
+    controls = list(walk(board))
+    assert not [c for c in controls if getattr(c, "image", None) is not None]  # no grain or other picture over it
+    assert {"role": "magi_grain"} not in [getattr(c, "data", None) for c in controls]
+    assert not hasattr(magi_look, "grain") and not hasattr(magi_look, "screen_layers")
