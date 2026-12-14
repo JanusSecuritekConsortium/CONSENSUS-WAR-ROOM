@@ -1,5 +1,13 @@
 # Changelog
 
+## 10.30.1 - the pictures with the MAGI board on the window's colour (2026-12-14)
+
+All 20 documentation pictures in `docs/screenshots/` were retaken from source with the mock backend and example data,
+after 10.28.4 took out the darkened edges round the MAGI board and 10.28.6 took out its grain. The MAGI board picture
+(`vote-3-deliberating-magi.png`) now shows the board without darkened edges or grain: empty spots just inside its
+corners, edges and middle measure (34, 11, 6), exactly the window's colour just outside it, and a copy brightened four
+times shows no rectangle. Pictures only; the program does not change.
+
 ## 10.30.0 - the repair state on the deliberation board (2026-12-13)
 
 Owner, 13 Dec: "now do the repair state" (idea 1 of the MAGI screen ideas, proposal 63). The board now shows when a
