@@ -526,7 +526,8 @@ def cancel(ticket: str, *, jobs_dir: Path = JOBS_DIR) -> Dict[str, Any]:
 
     A vote that has not started ends at once. A running vote stops before the next voter's turn (a voter
     already answering finishes first), and a vote waiting for the owner's answers stops at its next look at
-    the ticket. The ticket then reads "cancelled" and nothing is saved as a verdict.
+    the ticket. The ticket then reads "cancelled" and nothing is saved as a verdict. Once the voters have finished
+    and the verdict is being saved, a cancel is refused as too late (proposal 68, 14 Dec 2026).
     """
     path = _path(ticket, jobs_dir)
     if not path.exists():
@@ -541,6 +542,8 @@ def cancel(ticket: str, *, jobs_dir: Path = JOBS_DIR) -> Dict[str, Any]:
             stored.update(status="cancelled", detail=CANCELLED_DETAIL, cancelled_at=now, finished_at=now)
             _write(path, stored)
             return {"ticket": ticket, "status": "cancelled", "detail": "Cancelled before it started."}
+        if stored.get("saving_verdict"):  # proposal 68: the voters are done and the verdict is being saved
+            raise ValueError("Too late to cancel: the voters have finished and the verdict is being saved.")
         stored.update(cancel_requested=True, cancel_requested_at=now)
         _write(path, stored)
     return {"ticket": ticket, "status": "cancelling",
@@ -606,6 +609,27 @@ def _asker(path: Path, record: Dict[str, Any], *, wait: timedelta = ANSWER_WAIT,
     return ask
 
 
+def _mark_saving_verdict(path: Path, record: Dict[str, Any]) -> None:
+    """The last cancel check, just before the verdict is saved (proposal 68 of the 13 Dec review).
+
+    Under the ticket lock: a cancel request already written stops the vote (nothing is saved); otherwise the ticket
+    is marked `saving_verdict`, and cancel() refuses from then on, so the owner is never told "nothing is saved" while
+    the verdict is being saved."""
+    from core.llm.generation import SubmissionCancelled
+    try:
+        with _ticket_lock(path):
+            _keep_owner_fields(path, record)
+            if record.get("cancel_requested"):
+                raise SubmissionCancelled(CANCELLED_DETAIL)
+            record["saving_verdict"] = True
+            record.setdefault("progress", {"completed_turns": 0}).update(
+                step="saving the verdict", last_progress_at=_now().isoformat(timespec="seconds"))
+            _write(path, record)
+    except TicketBusy:  # a stuck lock holder must not cost the vote its verdict: check without the lock, as before
+        if _cancel_requested(path):
+            raise SubmissionCancelled(CANCELLED_DETAIL)
+
+
 def _progress(path: Path, record: Dict[str, Any]) -> Callable[[Dict[str, Any]], None]:
     """on_event for a job: keep the round, voter and model on the ticket, so a status check can tell a
     slow model load from a later round or a backup attempt (Codex review 2026-11-24).
@@ -615,6 +639,9 @@ def _progress(path: Path, record: Dict[str, Any]) -> Callable[[Dict[str, Any]], 
     its answer first; the model calls themselves are unchanged."""
     def note(event: Dict[str, Any]) -> None:
         kind = event.get("type")
+        if kind == "verdict_saving":
+            _mark_saving_verdict(path, record)
+            return
         # 10.19.1: also at a round's end, so a cancel during the last voter's answer saves no verdict
         # (Codex review 2026-12-04).
         if kind in ("round_started", "agent_started", "round_completed") and _cancel_requested(path):

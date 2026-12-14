@@ -1,5 +1,31 @@
 # Changelog
 
+## 10.32.0 - three proposals of the 13 Dec review (2026-12-14)
+
+Owner, 14 Dec: "proceed with the proposals" (68, 69 and 70 of the Codex review of 13 Dec). For 68 the stricter of the
+two offered options was built: a cancel either stops the save or is refused.
+
+### Fixed in votes
+- **A cancel never says "nothing is saved" while the verdict is being saved (68).** Just before a background vote
+  saves its verdict, the ticket is checked once more under its lock: a cancel already asked for stops the vote and
+  nothing is saved; otherwise the ticket is marked as saving its verdict ("saving the verdict" on the phone), and a
+  cancel from then on is refused with "Too late to cancel: the voters have finished and the verdict is being saved."
+  Before, a cancel between the last round and the save was answered "Nothing is saved as a verdict" and the verdict
+  was saved anyway.
+- **A cancelled online voter's request is stopped (69).** Requests to online models now run so that a cancel closes
+  the connection, and the cancel waits up to 5 seconds for that before the next request may start. Before, the
+  request went on in the background, so CANCEL then RETRY paid for two. After a cancel the request is not sent
+  again without a temperature either. Subscription (command-line) voters already stopped on cancel.
+
+### Changed
+- **"Settled" conditions compare amounts, not only units (70, from Gemini's outside-the-box look).** Time and data
+  size are compared in one base unit, so "1 month" and "30 days", "1 day" and "24 hours", "1 year" and "12 months"
+  or "365 days", and "1 GB" and "1024 MB" agree; each voter's wording is shown. Only exact equivalents count:
+  "360 days" and "1 year", "4 weeks" and "1 month" still show under "Voters differ". Money is never converted.
+
+### Not changed
+- How votes are decided, which answers are accepted and which backups are tried.
+
 ## 10.31.0 - EVA-UI's countdown, synchronization and more on the MAGI themes (2026-12-14)
 
 Owner, 14 Dec, about EVA-UI's page: the countdown "exactly like the one I'm referring to", "think a bit and proceed"

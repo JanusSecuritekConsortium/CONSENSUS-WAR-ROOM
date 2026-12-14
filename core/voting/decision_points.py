@@ -113,6 +113,44 @@ def _units(text: str) -> tuple:
     return tuple(units)
 
 
+# Proposal 70 of the 13 Dec review (Gemini's outside-the-box look; owner 14 Dec 2026: "proceed with the proposals"):
+# amounts of time and data size are compared in one base unit, so "1 month" and "30 days" or "1 day" and "24 hours"
+# agree. Only exact equivalents: weeks to seconds, a year is 12 months, and days count as months only as whole
+# multiples of 30 up to 330 days, or of 365 days for years. "360 days" and "1 year", or "4 weeks" and "1 month",
+# still differ: when unsure, the voters are shown as differing, the cautious side. Money is never converted.
+_SECONDS = {"second": 1, "minute": 60, "hour": 3600, "day": 86400, "week": 604800}
+_BYTES = {"kb": 1024, "mb": 1024 ** 2, "gb": 1024 ** 3, "tb": 1024 ** 4}
+
+
+def _amount(number: str, unit: str) -> str:
+    try:
+        value = float(number.rstrip("%"))
+    except ValueError:
+        return f"{number}{unit}"
+    if unit in _BYTES:
+        return f"size:{value * _BYTES[unit]:g}"
+    if unit in ("month", "year"):
+        return f"months:{value * (12 if unit == 'year' else 1):g}"
+    if unit in _SECONDS:
+        seconds = value * _SECONDS[unit]
+        days = seconds / 86400
+        if days > 0 and days == int(days):
+            if days % 365 == 0:
+                return f"months:{days / 365 * 12:g}"
+            if days % 30 == 0 and days <= 330:
+                return f"months:{days / 30:g}"
+        return f"time:{seconds:g}"
+    return f"{number}{unit}"
+
+
+def _amounts(text: str) -> tuple:
+    """Each number of a condition with its unit, in order, time and data size in one base unit (proposal 70)."""
+    numbers, units = _numbers(text), _units(text)
+    if len(numbers) != len(units):  # cannot pair them up: compare numbers and units as written, as before
+        return numbers + units
+    return tuple(_amount(number, unit) if not number.endswith("%") else number for number, unit in zip(numbers, units))
+
+
 def _comparisons(text: str) -> tuple:
     """The comparison terms a condition sets, in their order, as signs: "< 5%" and "below 5%" give ("<",),
     "> 5%" and "above 5%" give (">",) (10.20.4)."""
@@ -179,11 +217,12 @@ def decision_points(result: TribunalResult) -> Dict[str, List[str]]:
     for key, vote in approving:
         for full in dict.fromkeys(_full(item) for item in vote.conditions if _full(item) and not _empty(item)):
             conditions.append((key, _short(full), key_words(full), _numbers(full), _negations(full), _wording(full),
-                               _comparisons(full), _units(full)))
+                               _comparisons(full), _units(full), _amounts(full)))
     voters = {key for key, _ in approving}
     for group in _groups(conditions):
         named = {member[0] for member in group}
-        same_terms = all(len({member[field] for member in group}) == 1 for field in (3, 4, 6, 7))
+        # Amounts (8) stand for the numbers (3) and units (7) as written (proposal 70).
+        same_terms = all(len({member[field] for member in group}) == 1 for field in (4, 6, 8))
         if named == voters and same_terms:
             if len({member[5] for member in group}) == 1:
                 points["settled"].append(group[0][1] + ("" if len(voters) == 1 else " (every approving voter)"))

@@ -15,10 +15,12 @@ the provider's own request header; they never appear in logs, errors or results.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
+import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait as wait_for
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, Optional
@@ -407,6 +409,50 @@ def _post(url: str, headers: Dict[str, str], body: Dict[str, Any], timeout: floa
         return client.post(url, headers=headers, json=body)
 
 
+CANCEL_CLEANUP_SECONDS = 5.0  # how long a cancel waits for the stopped request to close its connection
+
+
+class _CancellablePost:
+    """The request of one cancellable online call (proposal 69 of the 13 Dec review, owner 14 Dec 2026: "proceed with
+    the proposals"). Before, a cancelled request kept running in the background, so CANCEL then RETRY paid for two.
+
+    Called in the worker thread like `_post`, but the request runs as an asyncio task that `cancel()` (from the
+    waiting thread) stops, which closes its connection. After a cancel no new request starts, so the retry without
+    a temperature in `_call` cannot slip through either."""
+
+    def __init__(self, transport: Optional[httpx.AsyncBaseTransport] = None) -> None:
+        self.transport = transport  # tests only
+        self._lock = threading.Lock()
+        self._cancelled = False
+        self._loop: Optional[asyncio.AbstractEventLoop] = None
+        self._task: Optional[asyncio.Task] = None
+
+    def __call__(self, url: str, headers: Dict[str, str], body: Dict[str, Any], timeout: float) -> httpx.Response:
+        return asyncio.run(self._send(url, headers, body, timeout))
+
+    async def _send(self, url: str, headers: Dict[str, str], body: Dict[str, Any], timeout: float) -> httpx.Response:
+        with self._lock:
+            if self._cancelled:
+                raise asyncio.CancelledError("cancelled before the request was sent")
+            self._loop, self._task = asyncio.get_running_loop(), asyncio.current_task()
+        try:
+            async with httpx.AsyncClient(timeout=timeout, transport=self.transport) as client:
+                return await client.post(url, headers=headers, json=body)
+        finally:
+            with self._lock:
+                self._loop = self._task = None
+
+    def cancel(self) -> None:
+        with self._lock:
+            self._cancelled = True
+            loop, task = self._loop, self._task
+        if loop is not None and task is not None:
+            try:
+                loop.call_soon_threadsafe(task.cancel)
+            except RuntimeError:  # the request ended and its loop closed meanwhile
+                pass
+
+
 def _error_detail(response: httpx.Response) -> str:
     try:
         data = response.json()
@@ -708,17 +754,25 @@ def complete(route: OnlineRoute, system: str, prompt: str, *, temperature: Optio
     else:
         control.check()
         control.progress("WAITING", limit=timeout, route="online")
+        sender = _CancellablePost() if post is _post else None
         pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="online-model")
+        future = None
         try:
-            future = pool.submit(_call, route, system, prompt, temperature, max_tokens, timeout, post)
+            future = pool.submit(_call, route, system, prompt, temperature, max_tokens, timeout, sender or post)
             while not future.done():
                 control.check()
                 time.sleep(0.1)
             result = future.result()
             control.check()
             control.progress("GENERATING")
+        except BaseException:
+            # Proposal 69: a cancelled request is stopped and its connection closed before the submission lock is
+            # released, so a RETRY never runs beside it. A request that will not stop in time is left to end alone.
+            if sender is not None and future is not None and not future.done():
+                sender.cancel()
+                wait_for([future], timeout=CANCEL_CLEANUP_SECONDS)
+            raise
         finally:
-            # A cancelled request finishes in the background; nothing reads its answer.
             pool.shutdown(wait=False)
     if not result.text.strip():
         raise OnlineModelError(f"{route.label} returned an empty answer.")

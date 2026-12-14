@@ -168,6 +168,11 @@ class Tribunal:
             result.review_triggers.append("proposal_only")  # a marker in the record, not a request for review
         self.orchestrator.attach_audit(result)
         if not guest:
+            if on_event is not None:
+                # Proposal 68 (13 Dec review, owner 14 Dec: "proceed with the proposals"): the last moment a cancel
+                # can stop the vote. A background job checks the ticket here and, under its lock, marks it as saving
+                # its verdict, so a cancel either stops the save or is refused; never "cancelled" and saved at once.
+                on_event({"type": "verdict_saving", "phase": "verdict", "verdict": result.verdict.value})
             self._save_verdict(result)
             self._record_session_memory(result, memory_context, provider_context)
         try:  # best effort: a log that cannot be written must not lose a finished verdict
