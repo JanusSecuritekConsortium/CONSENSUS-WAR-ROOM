@@ -147,7 +147,7 @@ def test_voters_in_tune_are_in_phase_and_a_dissenter_is_out_of_phase():
     assert ms.reading({}, []).state == "standby"
 
 
-def test_the_sync_panel_has_english_beside_every_japanese_word_and_its_waves_move_only_in_a_vote():
+def test_the_sync_panel_has_english_beside_every_japanese_word_and_its_waves_can_stand_still():
     panel = ms.build_sync_panel(THEMES["nerv"], ms.reading({}, []), {}, 1.0, moving=False)
     texts = [s.text for s in shapes_of(panel) if isinstance(s, cv.Text)]
     assert "SYNCHRONIZATION" in texts and "同期" in texts and "PHASE HARMONICS //" in texts
@@ -268,3 +268,29 @@ def test_no_new_part_is_blurred():
              mp.line_chart([("CPU", [10, 95], "amber")], limit=90, title="T")]
     for part in built:
         assert not [s for s in shapes_of(part) if getattr(getattr(s, "paint", None), "blur_image", None) is not None]
+
+# ---- 10.31.1: the owner's look at the real window --------------------------------------------------------------------
+
+def test_every_gradient_with_more_than_two_colours_names_its_stops():
+    """Flutter stops a canvas at a gradient of three colours without stops: the external chassis drew black."""
+    built = [mc.build_chassis(THEMES["eva"], "4:59:12", who="x", lamp="NORMAL", external=external,
+                              state="counting", left=0) for external in (True, False)]
+    built += [ac.idle_clock(THEMES["nerv"]), mcon.build_wall(CHECKS),
+              ms.build_sync_panel(THEMES["eva"], ms.reading({}, []), {}, 0.0, moving=True),
+              af.build_flash(af.flash_for("", False, True, 0.0), 0.5),
+              mp.line_chart([("CPU", [10, 95], "amber")], limit=90, title="T")]
+    gradients = [s.paint.gradient for part in built for s in shapes_of(part)
+                 if getattr(getattr(s, "paint", None), "gradient", None) is not None]
+    assert any(len(g.colors) == 3 for g in gradients)
+    for g in gradients:
+        assert len(g.colors) == 2 or (g.color_stops and len(g.color_stops) == len(g.colors))
+
+
+def test_the_synchronization_waves_move_when_idle_and_stand_still_only_with_motion_off():
+    from tests.helpers.gui_harness import make_gui_state
+    from ui import flet_app as gui
+    state = make_gui_state("eva")
+    state.reduced_motion, state.directorate_animation = False, True
+    assert ms.find_harmonics(gui._board_sync(state)).data["moving"] is True
+    state.reduced_motion = True
+    assert ms.find_harmonics(gui._board_sync(state)).data["moving"] is False

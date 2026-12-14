@@ -4058,21 +4058,18 @@ def _flash_showing(state: GuiState, now: float) -> bool:
 SYNC_HISTORY = 24  # answers kept for the MAGI SYNCHRONIZATION panel's drift
 
 
-def _vote_running(state: GuiState) -> bool:
-    return bool(state.deliberation_pending) or any(panel_state(status)[0] == "working"
-                                                   for status in state.monolith_statuses.values())
-
-
 def _sync_names(state: GuiState) -> Dict[str, str]:
     return {agent: voter_names(state.theme, agent)[0] for agent in magi_sync.CHANNELS}
 
 
 def _board_sync(state: GuiState) -> Optional[ft.Control]:
-    """10.31.0: the MAGI themes' SYNCHRONIZATION panel with its PHASE HARMONICS, left of the board; None otherwise."""
+    """10.31.0: the MAGI themes' SYNCHRONIZATION panel with its PHASE HARMONICS, left of the board; None otherwise.
+    10.32.1: the waves run all the time, idle too (owner: "Either when you submit a query or on idle, make it move"),
+    unless motion is off."""
     if state.theme.key not in magi_look.MAGI_THEMES:
         return None
     result = magi_sync.reading(state.monolith_vote_details, state.sync_history)
-    moving = _vote_running(state) and not (state.reduced_motion or not state.directorate_animation)
+    moving = not (state.reduced_motion or not state.directorate_animation)
     return magi_sync.build_sync_panel(state.theme, result, _sync_names(state), time.monotonic(), moving=moving)
 
 
@@ -4108,9 +4105,9 @@ def _tick_board_motion(page: ft.Page, state: GuiState) -> None:
                         shown.content = fresh.content
                         shown.data = fresh.data
                         changed.append(shown)
-                # 10.31.0: the MAGI PHASE HARMONICS waves run while a vote runs.
+                # 10.31.0: the MAGI PHASE HARMONICS waves run; 10.32.1: always, idle too, not only during a vote.
                 waves = magi_sync.find_harmonics(board) if state.theme.key in magi_look.MAGI_THEMES else None
-                if waves is not None and _vote_running(state):
+                if waves is not None:
                     result = magi_sync.reading(state.monolith_vote_details, state.sync_history)
                     fresh = magi_sync.build_harmonics(result, now, moving=True)
                     waves.content, waves.data = fresh.content, fresh.data

@@ -1,5 +1,20 @@
 # Changelog
 
+## 10.32.1 - The EVA countdown draws with an online voter, and the waves always move (2026-12-14)
+
+Owner, 14 Dec, looking at 10.31.0 in the program: "the clock is a black screen now", while the other themes kept their
+clock, and of synchronization: "it's not moving. Either when you submit a query or on idle, make it move."
+
+### Fixed
+- **The EVA and NERV countdown is no longer a black box while an online voter answers.** The EXTERNAL power's top bar
+  and lamp row are a three-colour gradient; the program's drawing engine (Flutter) refuses a gradient of more than
+  two colours unless each colour's position is given, and then stops drawing the whole countdown after its black
+  background. The positions are now always given. Seen in a real program window: the old countdown black, the fixed
+  one drawn, the idle one unchanged. A test checks every gradient of the new parts.
+
+### Changed
+- **The PHASE HARMONICS waves run all the time** on the EVA and NERV themes, idle and during a vote, not only while a
+  vote runs. They stand still only with reduced motion or the animation switched off.
 ## 10.32.0 - three proposals of the 13 Dec review (2026-12-14)
 
 Owner, 14 Dec: "proceed with the proposals" (68, 69 and 70 of the Codex review of 13 Dec). For 68 the stricter of the

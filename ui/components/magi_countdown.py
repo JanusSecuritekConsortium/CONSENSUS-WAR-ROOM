@@ -200,6 +200,13 @@ def stripes(left: float, top: float, width: float, height: float, color: str) ->
     return bands
 
 
+def gradient(begin: Tuple[float, float], end: Tuple[float, float], colors: List[str]) -> ft.PaintLinearGradient:
+    """A left-to-right gradient with its colour stops always given (10.32.1). Flutter draws a gradient of more than two
+    colours only with stops; without them it stops the whole canvas, which left the external-power chassis black."""
+    count = len(colors)
+    return ft.PaintLinearGradient(begin, end, list(colors), color_stops=[i / (count - 1) for i in range(count)])
+
+
 def tempo(state: str, left: float, limit: float, status: str = "") -> str:
     """Which lamp is lit: STOP, SLOW, NORMAL, RACING or DANGER (see the module's note)."""
     if state == "reached" or (state == "counting" and left < DANGER_SECONDS):
@@ -219,7 +226,7 @@ def build_chassis(theme: Theme, text: str, *, who: str, lamp: str, external: boo
     the last minute's blink (10.27.0): the digits fade and lose their glow."""
     power = POWER["external" if external else "internal"]
     col, dim = power["col"], power["dim"]
-    beam = ft.PaintLinearGradient((2, 0), (WIDTH - 2, 0), power["beam"])
+    beam = gradient((2, 0), (WIDTH - 2, 0), power["beam"])
     shapes: List[cv.Shape] = [
         _rect(0, 0, WIDTH, HEIGHT, CHASSIS_BG),
         _rect(2, 2, WIDTH - 4, 12, col, data={"role": "countdown_beam"}),
@@ -237,8 +244,7 @@ def build_chassis(theme: Theme, text: str, *, who: str, lamp: str, external: boo
     # The tempo lamps on the beam's gradient.
     lamps_top = DIGITS_TOP + DIGITS_HEIGHT + 6
     shapes.append(_rect(7, lamps_top, WIDTH - 14, 30, col))
-    shapes[-1].paint = ft.Paint(style=ft.PaintingStyle.FILL, gradient=ft.PaintLinearGradient(
-        (7, 0), (WIDTH - 7, 0), power["beam"]))
+    shapes[-1].paint = ft.Paint(style=ft.PaintingStyle.FILL, gradient=gradient((7, 0), (WIDTH - 7, 0), power["beam"]))
     cell = (WIDTH - 14 - 10 - 16) / 5
     for index, name in enumerate(TEMPOS):
         x = 12 + index * (cell + 4)
