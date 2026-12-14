@@ -27,6 +27,8 @@ class GenerationControl:
         # major"): the LIVE DELIBERATION countdown kept the first route's limit after a fallback, so it showed
         # "limit reached" at 3 minutes while the 25-minute local backup was still working.
         self.request_limit: float | None = None
+        # 10.31.0: "local" or "online", for the request now waiting: the MAGI countdown's INTERNAL or EXTERNAL power.
+        self.request_route: str | None = None
         # 10.30.0: told (voter, "correction" or "backup") when a voter's refused answer is asked again or its backup
         # model takes over, so LIVE DELIBERATION can show the repair state.
         self.on_repair: Callable[[str, str], None] | None = None
@@ -51,11 +53,13 @@ class GenerationControl:
             self.check()
             self.committed = True
 
-    def progress(self, status: str, limit: float | None = None) -> None:
+    def progress(self, status: str, limit: float | None = None, route: str | None = None) -> None:
         self.check()
         self.status = status
         if limit is not None:
             self.request_limit = float(limit)
+        if route is not None:
+            self.request_route = route
         if self.on_progress:
             self.on_progress(status)
 
@@ -155,7 +159,7 @@ async def _generate(base_url, payload, control):
 
 
 async def _monitor(base_url, payload, control):
-    control.progress("WAITING", limit=control.timeout)
+    control.progress("WAITING", limit=control.timeout, route="local")
     task = asyncio.create_task(_generate(base_url, payload, control))
     async def observe_loading():
         # Inventory is not evidence of loading. Msty reports an explicit state;

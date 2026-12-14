@@ -21,6 +21,19 @@ licenses ask.
     vignette and grain used from 10.28.0 were removed in 10.28.4 and 10.28.6)
   - the shape of the short sound cues: quiet, under 200 ms, rising to confirm
     and falling to warn (10.28.0; the sounds are made locally)
+- Used in CONSENSUS 10.31.0 on the EVA and NERV themes, redrawn with Flet's
+  canvas from EVA-UI's components and styles:
+  - the whole Active Time Remaining countdown (tempo lamps, internal and external
+    power, main energy supply plate, stripes) in `ui/components/magi_countdown.py`
+  - the synchronization block, phase plot, status plate and waveform tubes in
+    `ui/components/magi_sync.py`
+  - the synapse connectors (`connectors.tsx`: geometry, columns, codes and
+    colours) in `ui/components/magi_connectors.py`
+  - the alert flash (`alert-flash.tsx`, `evangelion-alert-flash.css`: three
+    looks, proportions and timings) in `ui/components/magi_alert_flash.py`
+  - the switch, progress bar (`progress.tsx`, `evangelion-meter.css`) and the
+    Original line chart (`line-chart.tsx` and the chart styles) in
+    `ui/components/magi_parts.py`
 - EVA-UI's site states: "Evangelion UI is released under the MIT License." It
   names no copyright holder, so the notice below credits the project and its author.
 

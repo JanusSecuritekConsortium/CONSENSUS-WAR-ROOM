@@ -53,6 +53,7 @@ class Clock:
     started: float                  # time.monotonic() when the request started
     limit: float                    # seconds the request may take
     stopped: Optional[float] = None  # when the answer began to arrive; the clock stands still from then
+    external: bool = False          # 10.31.0: an online route (EXTERNAL power on the MAGI countdown), not a local model
 
 
 @dataclass(frozen=True)
@@ -100,6 +101,15 @@ def answer_limit(agent_id: str, local_limit: float) -> float:
     if routes[0].provider.subscription:
         return max(online.DEFAULT_TIMEOUT_SECONDS, online.CLI_TIMEOUT_SECONDS)
     return float(online.DEFAULT_TIMEOUT_SECONDS)
+
+
+def answer_external(agent_id: str) -> bool:
+    """Whether the voter's first request goes to an online route (EXTERNAL power) rather than a local model."""
+    try:
+        from core.llm import online
+        return bool(online.routes_for(agent_id))
+    except Exception:
+        return False
 
 
 def remaining(clock: Clock, now: float) -> float:
@@ -210,11 +220,20 @@ def alarm_lit(now: float) -> bool:
 
 
 def build_activity_clock(theme: Theme, clock: Clock, who: str, now: float, *,
-                         reduced_motion: bool = False) -> ft.Container:
-    """The clock as a small canvas in board coordinates (placed at LEFT, TOP by the board)."""
-    words = words_for(theme)
+                         reduced_motion: bool = False, status: str = "") -> ft.Container:
+    """The clock as a small canvas in board coordinates (placed at LEFT, TOP by the board). On the MAGI themes it is
+    EVA-UI's whole countdown in its own column beside the board (10.31.0, ui/components/magi_countdown.py); `status`
+    is the voter's request status (WAITING, LOADING, GENERATING), which lights its tempo lamp."""
     left = remaining(clock, now)
     state = phase(clock, now)
+    if theme.key in MAGI_THEMES:
+        from ui.components import magi_countdown
+        return magi_countdown.build_chassis(
+            theme, magi_countdown.digits(left, clock.limit >= 600), who=who, external=clock.external, state=state,
+            lamp=magi_countdown.tempo(state, left, clock.limit, status), left=magi_countdown.LEFT,
+            dimmed=(state == "reached" or (state == "counting" and left < LAST_MINUTE)) and not reduced_motion
+            and not alarm_lit(now))
+    words = words_for(theme)
     word, english = getattr(words, state)
     red = state == "reached" or (state == "counting" and left < LAST_MINUTE)
     magi = theme.key in MAGI_THEMES
@@ -261,6 +280,16 @@ def build_activity_clock(theme: Theme, clock: Clock, who: str, now: float, *,
     canvas = cv.Canvas(shapes=shapes, width=WIDTH, height=HEIGHT, data={"role": "activity_clock_canvas"})
     return ft.Container(canvas, left=LEFT, top=TOP, width=WIDTH, height=HEIGHT,
                         data={"role": ROLE, "digits": text, "state": state})
+
+
+def idle_clock(theme: Theme) -> Optional[ft.Container]:
+    """The MAGI countdown while no voter answers: dashes, the STOP lamp, internal power (10.31.0). None on the other
+    themes, whose clock only shows while a voter answers."""
+    if theme.key not in MAGI_THEMES:
+        return None
+    from ui.components import magi_countdown
+    return magi_countdown.build_chassis(theme, "-:--:--", who="STANDBY · NO VOTER ANSWERING", lamp="STOP",
+                                        external=False, state="idle", left=magi_countdown.LEFT)
 
 
 def find_clock(control) -> Optional[ft.Container]:

@@ -151,7 +151,8 @@ def test_theme_adapters_contrast_collapsing_and_reduced_motion(theme):
     assert not any("Assessment unavailable" in text for text in collapsed)
     boot = build_boot(theme, journal, True, reduced_motion=True)
     progress = boot.content.controls[2]
-    assert progress.value == 0  # no indeterminate movement
+    # no indeterminate movement (10.31.0: the MAGI themes' EVA-UI bar stands empty)
+    assert (progress.data["share"] == 0 if isinstance(progress.data, dict) else progress.value == 0)
 
 
 def test_preferences_round_trip_and_invalid_input(tmp_path):

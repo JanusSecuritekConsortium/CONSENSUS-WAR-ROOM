@@ -84,7 +84,7 @@ def test_clock_has_eva_ui_digits_and_red_on_magi_and_blinks_in_the_last_minute()
     paths = lambda c: {s.paint.color for s in c.content.shapes if isinstance(s, cv.Path)}  # noqa: E731
     assert faded in paths(dim) and faded not in paths(lit) and faded not in paths(calm)
     stopped = ac.build_activity_clock(THEMES["nerv"], ac.Clock(0.0, 100.0, stopped=10.0), "x", 50.7)
-    assert "#5ee39b" in paths(stopped)
+    assert stopped.data["state"] == "stopped" and stopped.data["lamp"] == "STOP"  # 10.31.0: EVA-UI's STOP lamp
     layout = ac.digit_layout("25:00:00", 11.0, 52.0)
     assert layout[-1][1] + 56 * layout[-1][3] < ac.WIDTH - 4  # the hundredths fit inside the box
     assert layout[7][2] + 100 * layout[7][3] == layout[0][2] + 100 * layout[0][3]  # same baseline

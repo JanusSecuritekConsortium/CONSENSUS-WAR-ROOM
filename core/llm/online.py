@@ -697,7 +697,8 @@ def complete(route: OnlineRoute, system: str, prompt: str, *, temperature: Optio
         limit = timeout if small else max(timeout, CLI_TIMEOUT_SECONDS)
         if control is not None:
             control.check()
-            control.progress("WAITING", limit=limit)  # the countdown's limit for this route (proposal 66)
+            # the countdown's limit for this route (proposal 66) and its EXTERNAL power (10.31.0)
+            control.progress("WAITING", limit=limit, route="online")
         result = _call_cli(route, system, prompt, limit, control)
         if control is not None:
             control.check()
@@ -706,7 +707,7 @@ def complete(route: OnlineRoute, system: str, prompt: str, *, temperature: Optio
         result = _call(route, system, prompt, temperature, max_tokens, timeout, post)
     else:
         control.check()
-        control.progress("WAITING", limit=timeout)
+        control.progress("WAITING", limit=timeout, route="online")
         pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="online-model")
         try:
             future = pool.submit(_call, route, system, prompt, temperature, max_tokens, timeout, post)

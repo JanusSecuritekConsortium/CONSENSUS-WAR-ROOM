@@ -49,10 +49,13 @@ def test_limit_follows_the_voters_route(monkeypatch):
 def test_magi_clock_has_english_under_every_japanese_word():
     clock = ac.build_activity_clock(THEMES["eva"], ac.Clock(0.0, 1500.0), "MELCHIOR-1 · BELLATOR", 61.25)
     assert clock.data["digits"] == "23:58:75" and clock.data["state"] == "counting"
-    assert texts(clock, "clock_title") == ["活動限界まで"] and texts(clock, "clock_title_english") == ["UNTIL ACTIVITY LIMIT"]
-    assert texts(clock, "clock_state") == ["内部電源"]
-    assert texts(clock, "clock_state_english") == ["INTERNAL POWER · COUNTING"]
-    assert (clock.left, clock.top) == (ac.LEFT, ac.TOP)
+    # 10.31.0 (owner: the countdown "exactly like the one I'm referring to"): EVA-UI's own words and its whole chassis,
+    # in its own column right of the board.
+    from ui.components import magi_countdown
+    assert texts(clock, "clock_title") == ["活動限界まで"] and texts(clock, "clock_title_english") == ["ACTIVE TIME REMAINING"]
+    assert [s.text for s in clock.content.shapes if isinstance(s, cv.Text) and isinstance(s.data, dict)
+            and s.data.get("role") == "countdown_power"] == ["内部", "外部"]
+    assert (clock.left, clock.top) == (magi_countdown.LEFT, 0)
 
 
 def test_last_minute_turns_the_digits_red_and_other_themes_use_their_own_words():
@@ -66,7 +69,7 @@ def test_last_minute_turns_the_digits_red_and_other_themes_use_their_own_words()
 
 
 def test_board_places_the_clock_over_the_right_hexagons():
-    theme = THEMES["eva"]
+    theme = THEMES["wh40k"]  # 10.31.0: the MAGI themes keep their hexagons; their countdown has its own column
     plain = build_deliberation_board(theme, {})
     clock = ac.build_activity_clock(theme, ac.Clock(0.0, 1500.0), "who", 1.0)
     with_clock = build_deliberation_board(theme, {}, clock=clock)

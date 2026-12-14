@@ -184,6 +184,60 @@ def build_dispatch_desk(theme: Theme, journal: Directorate, roll: ft.Column,
         data={"role": "directorate_desk"})
 
 
+def _check_list(theme: Theme, checks) -> ft.Control:
+    """The checks, one row each. 10.31.0: on the MAGI themes EVA-UI's SYNAPSE CONNECTORS wall stands beside them,
+    one group of connectors per check, seated when it passed and severed when it failed
+    (ui/components/magi_connectors.py)."""
+    rows = ft.Container(ft.Column([event_row(theme, e) for e in checks], scroll=ft.ScrollMode.AUTO, spacing=0),
+                        expand=True)
+    from ui.components.magi_look import MAGI_THEMES
+    if theme.key not in MAGI_THEMES:
+        return rows
+    from ui.components import magi_connectors
+    wall = magi_connectors.build_wall([(e.component, e.status) for e in checks])
+    return ft.Container(ft.Row([rows, wall], vertical_alignment=ft.CrossAxisAlignment.START, spacing=16),
+                        expand=True, data={"role": "boot_checks_with_connectors"})
+
+
+def _boot_progress(theme: Theme, checks, moving: bool) -> ft.Control:
+    """The bar while the checks run. 10.31.0: on the MAGI themes EVA-UI's progress bar, counting the checks that
+    have reported; it sweeps until the first one has."""
+    from ui.components.magi_look import MAGI_THEMES
+    if theme.key not in MAGI_THEMES:
+        return ft.ProgressBar(value=None if moving else 0, color=theme.primary_color)
+    from ui.components import magi_parts
+    done = sum(1 for e in checks if e.status != "RUNNING")
+    data = {"role": "boot_progress", "done": done, "total": len(checks)}
+    if not done:
+        return magi_parts.progress("Checks reporting 点検中", None if moving else 0, readout="--", data=data)
+    return magi_parts.progress("Checks reporting 点検中", done, total=len(checks), readout=f"{done}/{len(checks)}",
+                               data=data)
+
+
+def _boot_switches(theme: Theme, animation: bool, reduced_motion: bool, tones: bool,
+                   change_animation, change_motion, change_tones) -> list:
+    """The three settings. 10.31.0: on the MAGI themes EVA-UI's switch rows instead of checkboxes."""
+    from ui.components.magi_look import MAGI_THEMES
+    if theme.key in MAGI_THEMES:
+        from ui.components import magi_parts
+        return [
+            magi_parts.switch_row("Animate observed changes", animation, change_animation,
+                                  data={"role": "magi_switch_row", "value": animation}),
+            magi_parts.switch_row("Reduced motion", reduced_motion, change_motion,
+                                  data={"role": "magi_switch_row", "value": reduced_motion}),
+            magi_parts.switch_row("Short MAGI tones (EVA and NERV themes)", tones, change_tones,
+                                  data={"role": "magi_tones_switch", "value": tones}),
+        ]
+    style = ft.TextStyle(color=theme.text_color, font_family=theme.font_family, size=13)
+    return [
+        ft.Checkbox(label="Animate observed changes", value=animation, on_change=change_animation, label_style=style),
+        ft.Checkbox(label="Reduced motion", value=reduced_motion, on_change=change_motion, label_style=style),
+        # 10.28.0: the short tones of the MAGI themes' board (ui/components/magi_tones.py).
+        ft.Checkbox(label="Short MAGI tones (EVA and NERV themes)", value=tones, on_change=change_tones,
+                    label_style=style, data={"role": "magi_tones_switch"}),
+    ]
+
+
 def build_boot(theme: Theme, journal: Directorate, busy: bool, retry=None, proceed=None,
                animation: bool = True, reduced_motion: bool = False,
                change_animation=None, change_motion=None, *, tones: bool = True, change_tones=None) -> ft.Control:
@@ -195,18 +249,9 @@ def build_boot(theme: Theme, journal: Directorate, busy: bool, retry=None, proce
                 color=readable(theme, theme.primary_color), font_family=theme.font_family),
         ft.Text(f"{theme.display_name} / {journal.startup_status()}", color=theme.text_color,
                 size=14, font_family=theme.font_family),
-        *([ft.ProgressBar(value=None if animation and not reduced_motion else 0,
-                          color=theme.primary_color)] if busy else []),
-        ft.Container(ft.Column([event_row(theme, e) for e in checks],
-                               scroll=ft.ScrollMode.AUTO, spacing=0), expand=True),
-        ft.Checkbox(label="Animate observed changes", value=animation, on_change=change_animation,
-                    label_style=ft.TextStyle(color=theme.text_color, font_family=theme.font_family, size=13)),
-        ft.Checkbox(label="Reduced motion", value=reduced_motion, on_change=change_motion,
-                    label_style=ft.TextStyle(color=theme.text_color, font_family=theme.font_family, size=13)),
-        # 10.28.0: the short tones of the MAGI themes' board (ui/components/magi_tones.py).
-        ft.Checkbox(label="Short MAGI tones (EVA and NERV themes)", value=tones, on_change=change_tones,
-                    label_style=ft.TextStyle(color=theme.text_color, font_family=theme.font_family, size=13),
-                    data={"role": "magi_tones_switch"}),
+        *([_boot_progress(theme, checks, animation and not reduced_motion)] if busy else []),
+        _check_list(theme, checks),
+        *_boot_switches(theme, animation, reduced_motion, tones, change_animation, change_motion, change_tones),
         ft.Text("Health checks observe availability; successful generation is checked during deliberation.\n"
                 "Prior failures remain in the diagnostics record. Close returns to the war room.",
                 color=theme.text_color, size=12, font_family=theme.font_family),

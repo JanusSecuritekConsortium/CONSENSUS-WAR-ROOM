@@ -32,7 +32,7 @@ from ui.deliberation import assessment_record, build_assessments, build_delibera
 from ui.components.deliberation_style import stripe_gradient
 from ui.components.deliberation_board import (BOARD_SHARE, build_deliberation_board, motion_parts, motion_state,
                                               panel_state, voter_names)
-from ui.components import activity_clock, magi_look, magi_tones
+from ui.components import activity_clock, magi_alert_flash, magi_countdown, magi_look, magi_sync, magi_tones
 from core.decision_trace import list_recent_traces, read_latest_trace, read_trace_by_proposal_id
 from core.identity import current_operator_name
 from core.health import run_health_check
@@ -305,6 +305,10 @@ class GuiState:
     deliberation_landed: Dict[str, float] = field(default_factory=dict)
     # 10.30.0: voters whose refused answer is asked again or whose backup model took over: (why, since when).
     deliberation_repairs: Dict[str, tuple[str, float]] = field(default_factory=dict)
+    # 10.31.0: the voters' offsets after each answer of this vote, for the MAGI SYNCHRONIZATION panel's drift.
+    sync_history: List[Dict[str, float]] = field(default_factory=list)
+    # 10.31.0: the MAGI ALERT FLASH card a finished vote raised (ui/components/magi_alert_flash.py), or None.
+    magi_flash: Any = None
     monolith_feedback: Dict[str, tuple[str, float]] = field(default_factory=dict)
     # 10.0.0: each monolith reads its answers aloud; TALK TO A MONOLITH holds a one-to-one conversation.
     monolith_voice_status: Dict[str, tuple[str, str]] = field(default_factory=dict)
@@ -791,6 +795,7 @@ def _run_window_vote(
     state.deliberation_records = []
     state.deliberation_pending = {}
     state.deliberation_repairs = {}
+    state.sync_history = []
     state.monolith_feedback = {}
     state.monolith_vote_details = {}
     # A new vote ends any answer still being read aloud, so a late voice never belongs to the wrong vote.
@@ -899,7 +904,8 @@ def _run_window_vote(
                           "GENERATING": "Receiving model response"}[status]
                 state.deliberation_pending[agent_id] = f"{phase} | {detail}"
                 state.submission_message = f"{agent_id}: {detail}."
-                _clock_progress(state, agent_id, status, getattr(control, "request_limit", None))
+                _clock_progress(state, agent_id, status, getattr(control, "request_limit", None),
+                                getattr(control, "request_route", None))
         _notify(on_update)
 
     def generation_repair(agent_id: str, kind: str) -> None:
@@ -935,7 +941,8 @@ def _run_window_vote(
             agent_id = str(event["agent_id"])
             state.deliberation_pending = {**state.deliberation_pending, agent_id: f"round {event['round']} / {phase}"}
             state.deliberation_clocks = {**state.deliberation_clocks, agent_id: activity_clock.Clock(
-                time.monotonic(), activity_clock.answer_limit(agent_id, state.config.generation_timeout_seconds))}
+                time.monotonic(), activity_clock.answer_limit(agent_id, state.config.generation_timeout_seconds),
+                external=state.config.backend != "mock" and activity_clock.answer_external(agent_id))}
             state.directorate.emit(agent_id, "MODEL_STARTED", "RUNNING", f"{phase} role execution started", session_id)
             state.monolith_statuses[agent_id] = "THINKING"
             transition_state(state.monolith_activity_states, agent_id, "ANALYZING", state.timeline_events, f"{phase} round")
@@ -989,6 +996,9 @@ def _run_window_vote(
             state.convergence_percent = convergence_percent(current_round_votes)
             state.monolith_statuses[agent_id] = "ERROR" if vote.validation_errors else vote.vote.value
             state.monolith_vote_details[agent_id] = _vote_detail(vote)
+            # 10.31.0: the MAGI SYNCHRONIZATION panel's drift compares each answer's offsets with the one before.
+            state.sync_history = [*state.sync_history,
+                                  magi_sync.offsets_of(state.monolith_vote_details)][-SYNC_HISTORY:]
             state.monolith_activity_states[agent_id] = "ERROR" if vote.validation_errors else "IDLE"
             append_reasoning_event(state.reasoning_stream, f"{agent_id} {phase}: {vote.reasoning}")
             if vote.argument:
@@ -1176,6 +1186,10 @@ def _run_window_vote(
             )
         except OSError:
             pass
+        # 10.31.0: a vote that needs the owner raises the MAGI ALERT FLASH in the countdown's column.
+        state.magi_flash = magi_alert_flash.flash_for(
+            result.verdict.value, any(bool((d or {}).get("critical_risk")) for d in state.monolith_vote_details.values()),
+            False, time.monotonic())
         # 10.28.0: the MAGI verdict tone plays to the end before ARBITER's voice is sent off, never under it.
         _magi_tone(state, "alert" if result.verdict.value in {"ESCALATE", "HUMAN_REVIEW_REQUIRED"} else "confirm",
                    wait=True)
@@ -1195,6 +1209,7 @@ def _run_window_vote(
         raise
     except Exception as exc:
         state.directorate.emit("TRIBUNAL", "PROCESSING_FAILED", "FAILED", f"Submission failed ({type(exc).__name__})", session_id)
+        state.magi_flash = magi_alert_flash.flash_for("", False, True, time.monotonic())
         _set_lifecycle(state, LIFECYCLE_ERROR_DEGRADED, None)
         for agent_id in [*TRIBUNAL_AGENT_IDS, ARBITER]:
             state.monolith_activity_states[agent_id] = "ERROR"
@@ -2013,6 +2028,33 @@ def build_visual_review_status_viewer(state: GuiState) -> ft.Control:
     )
 
 
+TELEMETRY_LIMIT = 90.0  # 10.31.0: the MAGI line chart's limit line; at or past it the NEAR LIMIT / DANGER boxes show
+
+
+def _samples(values: Any) -> List[float]:
+    out = []
+    for value in list(values or []):
+        try:
+            out.append(max(0.0, min(100.0, float(value))))
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
+def _telemetry_history(theme: Theme, telemetry: Any, text) -> List[ft.Control]:
+    """The CPU and GPU history: text graphs, or on the MAGI themes EVA-UI's monitor line chart (10.31.0)."""
+    if theme.key not in magi_look.MAGI_THEMES:
+        return [text(line, theme.secondary_text or theme.secondary_color, size=11)
+                for line in telemetry_graph_lines(theme.key, telemetry)]
+    from ui.components import magi_parts
+    history = telemetry.get("history", {}) if isinstance(telemetry, dict) else {}
+    history = history if isinstance(history, dict) else {}
+    return [magi_parts.line_chart([("CPU", _samples(history.get("cpu")), "amber"),
+                                   ("GPU", _samples(history.get("gpu")), "mint")],
+                                  limit=TELEMETRY_LIMIT, title="SYSTEM LOAD", title_jp="負荷監視",
+                                  title_english="LOAD MONITOR")]
+
+
 def build_telemetry_snapshot_viewer(state: GuiState) -> ft.Control:
     theme = state.theme
     telemetry = state.telemetry_snapshot or sample_telemetry(TELEMETRY_HISTORY)
@@ -2040,7 +2082,7 @@ def build_telemetry_snapshot_viewer(state: GuiState) -> ft.Control:
                 ),
                 *[text(line, theme.panel_value or theme.text_color, size=12) for line in telemetry_summary_lines(theme.key, telemetry)],
                 text("HISTORY", theme.accent_color, bold=True),
-                *[text(line, theme.secondary_text or theme.secondary_color, size=11) for line in telemetry_graph_lines(theme.key, telemetry)],
+                *_telemetry_history(theme, telemetry, text),
             ],
             spacing=8,
             tight=True,
@@ -3635,7 +3677,7 @@ def _render_overlays(page: ft.Page, state: GuiState, h: SimpleNamespace) -> None
                             verdict=state.current_result.verdict.value if state.current_result else None,
                             now=time.monotonic(), reduced_motion=calm(), clock=_board_clock(state),
                             landed=state.deliberation_landed, repairs=state.deliberation_repairs,
-                            **deliberation_board_space(page))),
+                            sync=_board_sync(state), **deliberation_board_space(page))),
                         _register_live_panel(state, "deliberation_speaking", lambda: build_speaking_line(
                             state.theme, dict(state.deliberation_pending), time.monotonic(), calm())),
                         _register_live_panel(state, "deliberation_assessments",
@@ -3972,31 +4014,66 @@ def _pulse_deliberation(page: ft.Page, state: GuiState) -> None:
         page.update(*refreshed)
 
 
-def _clock_progress(state: GuiState, agent_id: str, status: str, limit: Optional[float] = None) -> None:
+def _clock_progress(state: GuiState, agent_id: str, status: str, limit: Optional[float] = None,
+                    route: Optional[str] = None) -> None:
     """10.26.0: a new model request (WAITING) starts the voter's activity clock again, with its own limit; the first
     words of the answer (GENERATING) stop it. 10.29.0 (proposal 66): the limit is the one the request now waiting
-    reports, so a local backup after an online route shows its own 25 minutes, not the route's 3."""
+    reports, so a local backup after an online route shows its own 25 minutes, not the route's 3. 10.31.0: so is its
+    route ("local" or "online"), the MAGI countdown's INTERNAL or EXTERNAL power."""
     clock = state.deliberation_clocks.get(agent_id)
     if clock is None:
         return
     now = time.monotonic()
     if status == "WAITING":
-        clock = activity_clock.Clock(now, float(limit) if limit else clock.limit)
+        external = route == "online" if route else clock.external
+        clock = activity_clock.Clock(now, float(limit) if limit else clock.limit, external=external)
     elif status == "GENERATING" and clock.stopped is None:
-        clock = activity_clock.Clock(clock.started, clock.limit, now)
+        clock = activity_clock.Clock(clock.started, clock.limit, now, external=clock.external)
     state.deliberation_clocks = {**state.deliberation_clocks, agent_id: clock}
 
 
 def _board_clock(state: GuiState) -> Optional[ft.Control]:
-    """The activity clock of the voter answering now, for the LIVE DELIBERATION board; None when nobody answers."""
+    """The activity clock of the voter answering now, for the LIVE DELIBERATION board; None when nobody answers
+    (on the MAGI themes, the countdown standing idle, 10.31.0). For a few seconds after a vote that needs the owner,
+    the MAGI themes show the ALERT FLASH card in its place (10.31.0; not with reduced motion)."""
+    now = time.monotonic()
+    if _flash_showing(state, now):
+        return magi_alert_flash.build_flash(state.magi_flash, now, left=magi_countdown.LEFT)
     found = activity_clock.current(state.deliberation_clocks, state.deliberation_pending)
     if found is None:
-        return None
+        return activity_clock.idle_clock(state.theme)
     agent, clock = found
     name, small = voter_names(state.theme, agent)
     who = f"{name} · {small}" if small else name
     return activity_clock.build_activity_clock(state.theme, clock, who, time.monotonic(),
-                                               reduced_motion=state.reduced_motion or not state.directorate_animation)
+                                               reduced_motion=state.reduced_motion or not state.directorate_animation,
+                                               status=state.monolith_statuses.get(agent, ""))
+
+
+def _flash_showing(state: GuiState, now: float) -> bool:
+    return (state.theme.key in magi_look.MAGI_THEMES and not state.reduced_motion and state.directorate_animation
+            and magi_alert_flash.showing(state.magi_flash, now))
+
+
+SYNC_HISTORY = 24  # answers kept for the MAGI SYNCHRONIZATION panel's drift
+
+
+def _vote_running(state: GuiState) -> bool:
+    return bool(state.deliberation_pending) or any(panel_state(status)[0] == "working"
+                                                   for status in state.monolith_statuses.values())
+
+
+def _sync_names(state: GuiState) -> Dict[str, str]:
+    return {agent: voter_names(state.theme, agent)[0] for agent in magi_sync.CHANNELS}
+
+
+def _board_sync(state: GuiState) -> Optional[ft.Control]:
+    """10.31.0: the MAGI themes' SYNCHRONIZATION panel with its PHASE HARMONICS, left of the board; None otherwise."""
+    if state.theme.key not in magi_look.MAGI_THEMES:
+        return None
+    result = magi_sync.reading(state.monolith_vote_details, state.sync_history)
+    moving = _vote_running(state) and not (state.reduced_motion or not state.directorate_animation)
+    return magi_sync.build_sync_panel(state.theme, result, _sync_names(state), time.monotonic(), moving=moving)
 
 
 def _tick_board_motion(page: ft.Page, state: GuiState) -> None:
@@ -4021,13 +4098,23 @@ def _tick_board_motion(page: ft.Page, state: GuiState) -> None:
                         part.visible, part.opacity = visible, opacity
                         changed.append(part)
                 found = activity_clock.current(state.deliberation_clocks, state.deliberation_pending)
-                if found is not None and found[1].stopped is None:
+                # 10.31.0: the MAGI ALERT FLASH blinks and scrolls in the countdown's place, then gives it back.
+                flash = state.magi_flash
+                flashing = flash is not None and now - flash.started < magi_alert_flash.FLASH_SECONDS + 0.5
+                if flashing or (found is not None and found[1].stopped is None):
                     shown = activity_clock.find_clock(board)
                     fresh = _board_clock(state)
                     if shown is not None and fresh is not None:
                         shown.content = fresh.content
                         shown.data = fresh.data
                         changed.append(shown)
+                # 10.31.0: the MAGI PHASE HARMONICS waves run while a vote runs.
+                waves = magi_sync.find_harmonics(board) if state.theme.key in magi_look.MAGI_THEMES else None
+                if waves is not None and _vote_running(state):
+                    result = magi_sync.reading(state.monolith_vote_details, state.sync_history)
+                    fresh = magi_sync.build_harmonics(result, now, moving=True)
+                    waves.content, waves.data = fresh.content, fresh.data
+                    changed.append(waves)
                 if changed:
                     page.update(*changed)
         except Exception as exc:

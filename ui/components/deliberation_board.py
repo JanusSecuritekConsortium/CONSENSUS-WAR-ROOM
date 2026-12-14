@@ -30,6 +30,12 @@ ui/components/magi_look.py, with the credits).
 model takes over, red blocks cover its panel and a plate says so: 修復作業中 with REPAIR under it on the MAGI themes (the
 "virus" and 修復作業中 of magi by gonzalo), each other theme in its own words. It clears when the voter's answer lands.
 On the MAGI themes the blocks spread over the panel in three steps and the headline blinks on the beat.
+
+10.31.0 (owner, 14 Dec 2026, about EVA-UI's page: the countdown "exactly like the one I'm referring to", and "think
+a bit and proceed" on synchronization and phase harmonics): on the MAGI themes the board is flanked by EVA-UI's
+SYNCHRONIZATION panel with PHASE HARMONICS on the left (how in tune the voters are, ui/components/magi_sync.py) and
+its whole ACTIVE TIME REMAINING countdown on the right (ui/components/magi_countdown.py); the right-hand hexagons
+stay. The other themes are unchanged.
 """
 from __future__ import annotations
 
@@ -42,7 +48,7 @@ import flet.canvas as cv
 
 from config.names import AETERNUM, BELLATOR, RATIONALIS
 from core.models import Theme
-from ui.components import magi_look
+from ui.components import magi_countdown, magi_look
 from ui.components.deliberation_style import style_for, vote_word, voter_color
 from ui.components.monolith_panel import feedback_color
 
@@ -339,16 +345,19 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
                              reduced_motion: bool = False, space_width: Optional[float] = None,
                              space_height: Optional[float] = None, clock: Optional[ft.Control] = None,
                              landed: Optional[Dict[str, float]] = None,
-                             repairs: Optional[Dict[str, Tuple[str, float]]] = None) -> ft.Container:
+                             repairs: Optional[Dict[str, Tuple[str, float]]] = None,
+                             sync: Optional[ft.Control] = None) -> ft.Container:
     """The board as a fixed-size canvas, centred above the assessments, shrunk when the space for it is smaller.
     `clock` is the activity-limit countdown (ui/components/activity_clock.py), placed over the right-hand hexagons.
     `landed` holds when each voter's latest vote arrived (time.monotonic()), for the MAGI lock-on blink.
-    `repairs` holds, for a voter being repaired, why ("correction" or "backup") and since when (10.30.0)."""
+    `repairs` holds, for a voter being repaired, why ("correction" or "backup") and since when (10.30.0).
+    10.31.0: on the MAGI themes the drawing is wider: `sync` (ui/components/magi_sync.py) stands to the left of the
+    board and `clock`, EVA-UI's whole countdown (ui/components/magi_countdown.py), to its right."""
     magi = theme.key in MAGI_THEMES
     moves = magi and now is not None and not reduced_motion  # 10.27.0: the MAGI cores flicker, lock on and blink
     layers: List[ft.Control] = []
     style = style_for(theme)
-    shapes: List[cv.Shape] = _decor(theme, right_hexagons=clock is None)
+    shapes: List[cv.Shape] = _decor(theme, right_hexagons=clock is None or magi)
     tally = {"approve": 0, "deny": 0, "hold": 0}
     working = False
     connector = ft.Paint(color=theme.primary_color, stroke_width=3)
@@ -427,18 +436,29 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
     if blinking:
         layers.append(_layer(blinking, {"kind": "sync"}, now))  # 審議中 on the one-second beat
     canvas = cv.Canvas(shapes=shapes, width=WIDTH, height=HEIGHT, data={"role": "deliberation_board_canvas"})
-    if clock is not None or layers:
+    width = WIDTH
+    if magi:
+        # 10.31.0: SYNCHRONIZATION | board | ACTIVE TIME REMAINING, one drawing shrunk as a whole.
+        width = magi_countdown.TOTAL_WIDTH
+        # The board's own canvas stays first (what the tick and the checks look for), moved to the middle column.
+        canvas.left, canvas.top = magi_countdown.BOARD_LEFT, 0
+        for layer in layers:
+            layer.left = (layer.left or 0) + magi_countdown.BOARD_LEFT
+        board = ft.Stack([canvas, *layers, *([sync] if sync is not None else []),
+                          *([clock] if clock is not None else [])],
+                         width=width, height=HEIGHT, clip_behavior=ft.ClipBehavior.HARD_EDGE)
+    elif clock is not None or layers:
         board = ft.Stack([canvas, *layers, *([clock] if clock is not None else [])], width=WIDTH, height=HEIGHT,
                          clip_behavior=ft.ClipBehavior.HARD_EDGE)
     else:
         board = ft.Container(canvas, width=WIDTH, height=HEIGHT, clip_behavior=ft.ClipBehavior.HARD_EDGE)
-    scale = board_scale(space_width, space_height)
+    scale = board_scale(space_width, space_height, width)
     if scale < 1:
         # Drawn at full size, then shrunk from its top-left corner. In a Stack, a control placed by its left and top
         # keeps its own size, so the board is not squeezed before it is shrunk.
         board.left, board.top = 0, 0
         board.scale = ft.Scale(scale, alignment=ft.alignment.top_left)
-        board = ft.Stack([board], width=WIDTH * scale, height=HEIGHT * scale, clip_behavior=ft.ClipBehavior.HARD_EDGE,
+        board = ft.Stack([board], width=width * scale, height=HEIGHT * scale, clip_behavior=ft.ClipBehavior.HARD_EDGE,
                          data={"role": "deliberation_board_scaled", "scale": scale})
     return ft.Container(board, alignment=ft.alignment.center, clip_behavior=ft.ClipBehavior.HARD_EDGE,
                         data={"role": "deliberation_board"})
@@ -571,14 +591,16 @@ def _repair(theme: Theme, agent: str, reason: str) -> Tuple[List[List[cv.Shape]]
     return waves, plate, headline
 
 
-def board_scale(space_width: Optional[float] = None, space_height: Optional[float] = None) -> float:
+def board_scale(space_width: Optional[float] = None, space_height: Optional[float] = None,
+                width: float = WIDTH) -> float:
     """How much the board is shrunk to fit the space it has: 1 when it fits (it never grows), down to MIN_SCALE.
 
     Proposal 31 of the 2 Dec review (owner: "Yes, all of them", 4 Dec 2026): at its fixed 760 x 310 the board was
-    cut off in a narrow window and left little room for the answers in a short one."""
+    cut off in a narrow window and left little room for the answers in a short one. `width` is the whole drawing's
+    (wider on the MAGI themes since 10.31.0)."""
     factors = [1.0]
     if space_width and space_width > 0:
-        factors.append(space_width / WIDTH)
+        factors.append(space_width / width)
     if space_height and space_height > 0:
         factors.append(space_height / HEIGHT)
     return max(MIN_SCALE, min(factors))

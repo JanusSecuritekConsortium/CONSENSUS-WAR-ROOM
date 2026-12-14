@@ -1,5 +1,40 @@
 # Changelog
 
+## 10.31.0 - EVA-UI's countdown, synchronization and more on the MAGI themes (2026-12-14)
+
+Owner, 14 Dec, about EVA-UI's page: the countdown "exactly like the one I'm referring to", "think a bit and proceed"
+on synapse connectors, synchronization and phase harmonics, and for the alert flash, switch, progress bar and line
+chart: "use it literally or if it can't be used literally as inspiration". Only the EVA and NERV themes change.
+
+### Added
+- **ACTIVE TIME REMAINING, exactly as EVA-UI draws it.** The countdown now stands in its own column right of the board
+  as EVA-UI's whole chassis: 活動限界まで with ACTIVE TIME REMAINING, the seven-segment digits, the five tempo lamps
+  (STOP, SLOW while the model has not started answering, NORMAL, RACING in the last quarter of the time, DANGER in the
+  last minute), and the power boxes: 内部 INTERNAL lights for a local model, 外部 EXTERNAL (yellow and green) for an
+  online route, so the owner sees which one is answering. The last minute still blinks. With no voter answering it
+  stands at rest (dashes, STOP). The right-hand hexagons stay on the board.
+- **SYNCHRONIZATION with PHASE HARMONICS**, in a column left of the board: how in tune the three voters are. Each vote
+  becomes an angle (approve one way, deny the other, by its confidence); the panel shows the sync ratio, the worst
+  offset, the drift since the last answer and how many voters are out of phase (past 30°), a phase plot per voter
+  and EVA-UI's waveform tubes, which run while a vote runs. Plates: STANDBY 待機, IN PHASE 同期, PHASE DRIFT 位相偏差,
+  OUT OF PHASE 位相逸脱. It only shows the votes; it decides nothing.
+- **SYNAPSE CONNECTORS 神経接続** on the system checks screen: EVA-UI's wall of connectors beside the list, one group
+  per check, seated (mint) when it passed, severed (red) when it failed, every other one when degraded, with
+  SEATED n/N. A check still running shows faint mint (waiting), not red.
+- **ALERT FLASH**: for four seconds after a vote that needs the owner, EVA-UI's alarm card stands where the countdown
+  stands (never over the board): ALERT (ESCALATE or REVIEW) for an escalation or a human review, DANGER when a voter
+  flagged a critical risk, EMERGENCY when the vote failed. At most three blinks a second; not with reduced motion.
+- **Switches and progress bar** on the system checks screen: EVA-UI's switch rows instead of the three checkboxes, and
+  its progress bar counting the checks that have reported.
+- **Line chart** in the telemetry snapshot: CPU and GPU load as EVA-UI's monitor chart, with a 90% limit line and the
+  NEAR LIMIT / DANGER boxes when a value reaches it.
+- Model requests now say whether they are local or online (`GenerationControl.progress(route=...)`), for the power
+  boxes. The squeezed Mincho font gained the new characters (208 characters).
+
+### Not changed
+- The other themes, the votes, the decision rules and the board itself. EVA-UI is credited in
+  `THIRD_PARTY_NOTICES.md`.
+
 ## 10.30.1 - the pictures with the MAGI board on the window's colour (2026-12-14)
 
 All 20 documentation pictures in `docs/screenshots/` were retaken from source with the mock backend and example data,

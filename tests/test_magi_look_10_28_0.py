@@ -146,8 +146,9 @@ def test_app_checks_monolith_voices_and_keeps_the_tones_setting(monkeypatch, tmp
     write_preferences({"magi_tones": False}, path)
     assert read_preferences(path) == {"magi_tones": False}
     boot = build_boot(THEMES["eva"], Directorate(), False, tones=False)
-    switch = [c for c in walk(boot) if getattr(c, "data", None) == {"role": "magi_tones_switch"}][0]
-    assert switch.value is False
+    switch = [c for c in walk(boot) if isinstance(getattr(c, "data", None), dict)
+              and c.data.get("role") == "magi_tones_switch"][0]
+    assert switch.data["value"] is False  # 10.31.0: an EVA-UI switch row on the MAGI themes
 
 
 def test_the_app_window_reads_fonts_from_static_and_credits_name_the_fonts():
