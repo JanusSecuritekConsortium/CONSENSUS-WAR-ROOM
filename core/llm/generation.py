@@ -27,6 +27,13 @@ class GenerationControl:
         # major"): the LIVE DELIBERATION countdown kept the first route's limit after a fallback, so it showed
         # "limit reached" at 3 minutes while the 25-minute local backup was still working.
         self.request_limit: float | None = None
+        # 10.30.0: told (voter, "correction" or "backup") when a voter's refused answer is asked again or its backup
+        # model takes over, so LIVE DELIBERATION can show the repair state.
+        self.on_repair: Callable[[str, str], None] | None = None
+
+    def repair(self, agent_id: str, kind: str) -> None:
+        if self.on_repair:
+            self.on_repair(agent_id, kind)
 
     def cancel(self) -> bool:
         with self._lock:
@@ -109,6 +116,11 @@ async def _read_response(client, url, payload, control):
                 if choices[0].get("finish_reason") is not None:
                     finished = True
             if data.get("done") is True:
+                # 10.30.0: a streamed answer cut off at the output limit is refused like the non-streamed one, with
+                # the same words, so the runtime's cut-off retry recognises it.
+                if data.get("done_reason") in {"length", "content_filter"}:
+                    raise ProviderRequestError("Provider did not complete the requested response "
+                                               f"(stopped: {data['done_reason']})")
                 finished = True
             if chunk:
                 if not isinstance(chunk, str):

@@ -8,7 +8,6 @@ from core.paths import SYSTEM_ROOT
 
 
 ACTIVE_COMPILE_TARGETS = (
-    "main.py",
     "consensus_war_room_genesis.py",
     "consensus_launcher.py",
     "build_exe.py",

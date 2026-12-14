@@ -185,6 +185,8 @@ class MstyRuntime:
                     log_event("online_route_skipped", {"agent_id": session.agent_id, "online_model": route.label,
                                                        "session_id": vote_id})
                     continue
+                if any(attempt.get("status") in ("failed", "skipped") for attempt in online_attempts):
+                    self._report_repair(session.agent_id, "backup", context)
                 route_started = time.perf_counter()
                 try:
                     response, execution = self._generate_online_response(
@@ -224,6 +226,8 @@ class MstyRuntime:
                 provider_state = str(health.get("status", "offline"))
                 if provider_state == "offline":
                     raise RuntimeError(f"Provider offline at {health.get('base_url')}")
+                if any(attempt.get("status") in ("failed", "skipped") for attempt in online_attempts):
+                    self._report_repair(session.agent_id, "backup", context)
                 response, execution = self._generate_real_response(
                     api_module, session, requested_model, rendered_prompt, context or {}, health,
                 )
@@ -248,6 +252,10 @@ class MstyRuntime:
                 **self.last_execution.get(session.agent_id, {}),
                 "status": "failed", "error_type": type(exc).__name__,
             }
+            if online_attempts:
+                # 10.30.0: keep the online routes tried before the local model in the saved turn, online first.
+                failed = self.last_execution[session.agent_id]
+                failed["model_attempts"] = online_attempts + list(failed.get("model_attempts") or [])
             log_error(
                 "msty_runtime_send_error",
                 exc,
@@ -336,6 +344,7 @@ class MstyRuntime:
                 log_event("online_model_correction", {"agent_id": session.agent_id, "online_model": route.label,
                                                       "problems": "cut off at the output limit"}, level="WARNING")
                 correction = cut_off_request()
+                self._report_repair(session.agent_id, "correction", context)
                 continue
             input_tokens, output_tokens = result.input_tokens, result.output_tokens
             estimate_usage = reserve_usage and input_tokens + output_tokens == 0
@@ -369,12 +378,28 @@ class MstyRuntime:
                     log_event("online_model_correction", {"agent_id": session.agent_id, "online_model": route.label,
                                                           "problems": problems}, level="WARNING")
                     correction = correction_request(problems)
+                    self._report_repair(session.agent_id, "correction", context)
                     continue
             attempts.append(attempt)
             log_event("online_model_call", {"agent_id": session.agent_id, "local_model": requested_model, **attempt})
             return result.text, {"model": route.label, "backend": route.backend, "model_fallback": False,
                                  "model_fallback_reason": "", "model_attempts": attempts,
                                  **({"peer_responses_dropped": dropped} if dropped else {})}
+
+    def _report_repair(self, agent_id: str, kind: str, context: Optional[Dict[str, Any]]) -> None:
+        """10.30.0 (owner, 13 Dec 2026: "now do the repair state"): tell the window that a voter's refused answer is
+        being asked again ("correction") or that its backup model is taking over ("backup"). Vote answers only; a
+        one-to-one talk shows no repair state. Never fails the answer."""
+        context = context or {}
+        if not context.get("require_real_model") or context.get("conversation"):
+            return
+        report = getattr(self.generation_control, "repair", None)
+        if report is None:
+            return
+        try:
+            report(agent_id, kind)
+        except Exception as exc:  # the window's trouble must not cost the vote an answer
+            log_error("repair_report_error", exc, {"agent_id": agent_id, "kind": kind})
 
     def _generate_real_response(
         self, api_module, session: MstySession, preferred: str, prompt: str,
@@ -412,6 +437,8 @@ class MstyRuntime:
             attempt: Dict[str, Any] = {"model": model, "backend": health.get("active_backend") or health.get("backend") or self.config.backend}
             if correction:
                 attempt["correction"] = True
+            if correction or attempts:
+                self._report_repair(session.agent_id, "correction" if correction else "backup", context)
             try:
                 if real_tribunal:
                     # Inside the try: a model that cannot fit in memory moves on to a smaller same-maker backup.

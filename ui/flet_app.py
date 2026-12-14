@@ -303,6 +303,8 @@ class GuiState:
     deliberation_clocks: Dict[str, Any] = field(default_factory=dict)
     # 10.27.0: when each voter's latest vote arrived, for the MAGI board's lock-on blink.
     deliberation_landed: Dict[str, float] = field(default_factory=dict)
+    # 10.30.0: voters whose refused answer is asked again or whose backup model took over: (why, since when).
+    deliberation_repairs: Dict[str, tuple[str, float]] = field(default_factory=dict)
     monolith_feedback: Dict[str, tuple[str, float]] = field(default_factory=dict)
     # 10.0.0: each monolith reads its answers aloud; TALK TO A MONOLITH holds a one-to-one conversation.
     monolith_voice_status: Dict[str, tuple[str, str]] = field(default_factory=dict)
@@ -788,6 +790,7 @@ def _run_window_vote(
     state.current_result = None
     state.deliberation_records = []
     state.deliberation_pending = {}
+    state.deliberation_repairs = {}
     state.monolith_feedback = {}
     state.monolith_vote_details = {}
     # A new vote ends any answer still being read aloud, so a late voice never belongs to the wrong vote.
@@ -899,8 +902,23 @@ def _run_window_vote(
                 _clock_progress(state, agent_id, status, getattr(control, "request_limit", None))
         _notify(on_update)
 
+    def generation_repair(agent_id: str, kind: str) -> None:
+        """10.30.0: the runtime asks a voter again after a refused answer, or its backup model takes over."""
+        if agent_id not in state.deliberation_pending:
+            return
+        earlier = state.deliberation_repairs.get(agent_id)
+        state.deliberation_repairs = {**state.deliberation_repairs,
+                                      agent_id: (kind, earlier[1] if earlier else time.monotonic())}
+        note = (f"{agent_id}: answer refused, asked again" if kind == "correction"
+                else f"{agent_id}: backup model taking over")
+        append_reasoning_event(state.reasoning_stream, note)
+        if not earlier:
+            _magi_tone(state, "alert")
+        _notify(on_update)
+
     if control:
         control.on_progress = generation_progress
+        control.on_repair = generation_repair
 
     def on_deliberation_event(event: Dict[str, Any]) -> None:
         phase = str(event["phase"])
@@ -955,6 +973,8 @@ def _run_window_vote(
             state.deliberation_pending = {key: value for key, value in state.deliberation_pending.items() if key != agent_id}
             state.deliberation_clocks = {key: value for key, value in state.deliberation_clocks.items() if key != agent_id}
             state.deliberation_landed = {**state.deliberation_landed, agent_id: time.monotonic()}
+            state.deliberation_repairs = {key: value for key, value in state.deliberation_repairs.items()
+                                          if key != agent_id}  # 10.30.0: the repair state ends with the answer
             _magi_tone(state, "alert" if vote.validation_errors else "lock")
             state.monolith_feedback = {**state.monolith_feedback, agent_id:
                 ("ERROR" if vote.validation_errors else vote.vote.value, time.monotonic() + VERDICT_FEEDBACK_SECONDS)}
@@ -3614,7 +3634,8 @@ def _render_overlays(page: ft.Page, state: GuiState, h: SimpleNamespace) -> None
                             round_label=state.deliberation_round, lifecycle=state.lifecycle_state,
                             verdict=state.current_result.verdict.value if state.current_result else None,
                             now=time.monotonic(), reduced_motion=calm(), clock=_board_clock(state),
-                            landed=state.deliberation_landed, **deliberation_board_space(page))),
+                            landed=state.deliberation_landed, repairs=state.deliberation_repairs,
+                            **deliberation_board_space(page))),
                         _register_live_panel(state, "deliberation_speaking", lambda: build_speaking_line(
                             state.theme, dict(state.deliberation_pending), time.monotonic(), calm())),
                         _register_live_panel(state, "deliberation_assessments",

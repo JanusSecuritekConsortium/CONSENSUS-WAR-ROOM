@@ -4,7 +4,7 @@ This workspace is now organized around the v7.5.0 modular direction while preser
 
 ## Runtime Entry Points
 
-- `main.py` is the primary local launcher.
+- `consensus_war_room_genesis.py` is the primary local launcher.
 - `consensus_war_room_genesis.py` remains as a compatibility launcher for existing batch files and Msty setup instructions.
 - `tools/launchers/start_genesis_api_msty.bat` starts the local API with the Msty/Ollama-compatible backend.
 
@@ -25,7 +25,7 @@ This workspace is now organized around the v7.5.0 modular direction while preser
 - `core/memory/context.py`: context packet facade used by tribunal and GUI proposal flows.
 - `core/prompting/assembler.py`: doctrinal monolith prompt assembly.
 - `core/knowledge/`: Knowledge Stack source registry and retrieval interfaces.
-- `core/health.py`: module health command used by `main.py --health`.
+- `core/health.py`: module health command used by `consensus_war_room_genesis.py --health`.
 - `core/active_compile.py`: active-source compile boundary for modular code, excluding archive and legacy runtime folders.
 - `core/logging.py`: JSONL runtime event logging.
 - `integrations/msty/api.py`: FastAPI service, Msty Live Context endpoints, provider discovery, model availability, and provider status.
@@ -85,19 +85,19 @@ The GUI selector exposes visual theme families rather than every compatibility I
 - Managed Democracy Tribunal (`helldivers`)
 - CONSENSUS War Room (`military`)
 
-The `nerv` compatibility theme remains available to CLI commands such as `python main.py --preview-theme NERV` and `python main.py --boot-demo --theme NERV`, but it is not shown as a separate GUI dropdown option.
+The `nerv` compatibility theme remains available to CLI commands such as `python consensus_war_room_genesis.py --preview-theme NERV` and `python consensus_war_room_genesis.py --boot-demo --theme NERV`, but it is not shown as a separate GUI dropdown option.
 
-Use `python main.py --list-themes` to audit the active catalog and `python main.py --preview-theme NERV` to inspect a static theme logo, metadata, boot sample, loading sample, and color set without launching the tribunal.
+Use `python consensus_war_room_genesis.py --list-themes` to audit the active catalog and `python consensus_war_room_genesis.py --preview-theme NERV` to inspect a static theme logo, metadata, boot sample, loading sample, and color set without launching the tribunal.
 
-Use `python main.py --boot-demo --theme NERV` to run the animated old-BIOS-style boot flow. `--speed fast`, `--speed normal`, `--speed slow`, and `--speed random` control console timing. Randomized timing can be reproduced with `--seed`, for example `python main.py --boot-demo --theme JANUS --speed random --seed 42`. The BIOS boot does not depend on live Msty/Ollama provider availability; unavailable external providers are displayed as WARN, not FAIL.
+Use `python consensus_war_room_genesis.py --boot-demo --theme NERV` to run the animated old-BIOS-style boot flow. `--speed fast`, `--speed normal`, `--speed slow`, and `--speed random` control console timing. Randomized timing can be reproduced with `--seed`, for example `python consensus_war_room_genesis.py --boot-demo --theme JANUS --speed random --seed 42`. The BIOS boot does not depend on live Msty/Ollama provider availability; unavailable external providers are displayed as WARN, not FAIL.
 
 Runtime BIOS tribunal initialization uses a theme-specific boot phrase bank, so RATIONALIS, AETERNUM, BELLATOR, and ARBITER do not repeat the same flavor line every boot. Each visual theme family has 50+ possible node phrases; seeded boot runs remain reproducible for testing while normal boot runs vary naturally.
 
 The start-up screen (`tools/boot.run_boot` → `render_bios_boot_console`) shows what is true on this PC: Msty's status and each monolith's model, looked up in the background while the screen is drawn (`tools/boot.BootProviderCheck`, 10.21.0); free graphics memory; a low-memory warning when the biggest voter's model would not fit even after the vote unloads the other models (the vote's own rule, `MEMORY_HEADROOM_BYTES`); and, in place of invented percentages, a summary line with the real votes of the last 30 days and the last verdict (`capture_vote_record`, from the War Room's own decision history). A key line names Esc/Space (skip), F2 or DEL (extended diagnostics) and F12 (show all at once); on every theme it stays on the console's last row while the screen is drawn and is blanked when the screen is done (10.23.2; without a real console, colour or the keys it stays the first line under the logo). Surprises: about one start in 500 shows a rare line of the theme's own (`RARE_LINES`), and on a few dates the screen becomes an anniversary edition (`ui/boot/editions.py`, 10.23.0) with a banner, its own lines and its own spoken greeting: the Janus New Year edition on 1 January (last year's votes in review), the EVA anniversary edition on 28 April (CONSENSUS was conceived on 28 April 2025) and, on the owner's birthday, a quiet Military edition: one line and the spoken greeting (10.23.1). A random start-up takes the edition's theme; a chosen theme keeps its look and shows the edition. Personal dates are kept outside Git, in `.local/boot-surprise-dates.json` (`{"MM-DD": "edition or theme"}`). When the military screen finds every system ready, the Drake ship computer (AETERNUM's voice) says "All systems nominal. Welcome back, Commander." as the Enter prompt appears (`voice/boot_greeting.py`; the sound is made once with `python -m voice.boot_greeting make` into `.local/boot-voice`, which Git ignores; without it the start-up is silent) (10.22.0). An edition's greeting plays instead on its day, on any theme and whatever Msty's status, since it claims nothing about the systems.
 
-Use `python main.py --loading-demo --theme NERV` to inspect only the selected theme loading animation without replaying the BIOS stages.
+Use `python consensus_war_room_genesis.py --loading-demo --theme NERV` to inspect only the selected theme loading animation without replaying the BIOS stages.
 
-Use `python main.py --gui --theme NERV` to run the selected GUI visual family BIOS boot and launch the Flet War Room GUI. If no theme is supplied, one random GUI visual family is selected once and used for both boot and GUI state. `--compact-header` is accepted for explicit compact header mode and is the default GUI behavior.
+Use `python consensus_war_room_genesis.py --gui --theme NERV` to run the selected GUI visual family BIOS boot and launch the Flet War Room GUI. If no theme is supplied, one random GUI visual family is selected once and used for both boot and GUI state. `--compact-header` is accepted for explicit compact header mode and is the default GUI behavior.
 
 GUI window mode is shared across every theme family:
 
@@ -130,7 +130,7 @@ Dedicated GUI header assets now cover the active visual families:
 - MILITARY/EXCOMM: `static/logos/gui/military_header.txt`
 - JANUS: `static/logos/gui/janus_header.txt`
 
-Use `python main.py --preview-theme NERV --export-preview` to write text snapshots under `_ARBITER/theme_previews/`. Use `python main.py --export-legacy-visuals` to regenerate `_ARBITER/theme_previews/legacy_visual_reference.txt`.
+Use `python consensus_war_room_genesis.py --preview-theme NERV --export-preview` to write text snapshots under `_ARBITER/theme_previews/`. Use `python consensus_war_room_genesis.py --export-legacy-visuals` to regenerate `_ARBITER/theme_previews/legacy_visual_reference.txt`.
 
 Normal preview output intentionally shows only the selected theme logo, selected theme BIOS sample, and selected theme loading sample. It must not include `GLOBAL BOOT SAMPLE`, `GLOBAL LOADING SAMPLE`, NERV boot material for non-EVA/NERV themes, or Arasaka loading material for non-ARASAKA themes.
 
@@ -149,7 +149,7 @@ Active BIOS render order is strict: the selected theme logo appears centered as 
 
 Terminal boot colors are intentionally separate from GUI palette contracts. EVA/NERV uses a dark-crimson centered logo and a darker cyan-blue success state, while Arasaka uses readable light-gray data rows instead of its near-black structural secondary color. Loading bars have theme-specific geometry as well as theme-specific labels, stages, and colors.
 
-The BIOS POST provider line is dynamic but compact. It uses the same provider health path as `python main.py --provider-status` and `python main.py --health`, but BIOS output shows only concise status labels. A ready provider renders a theme-specific runtime line such as `[OK] MAGI Runtime` or `[OK] Corporate Runtime`; degraded providers render a compact `[WARN] MSTY PROVIDER DEGRADED` line; offline providers render either a mock-fallback warning or a provider error depending on fallback policy. Detailed provider data such as active backend, endpoint, model count, and missing models belongs in CLI status output and GUI telemetry, not BIOS POST.
+The BIOS POST provider line is dynamic but compact. It uses the same provider health path as `python consensus_war_room_genesis.py --provider-status` and `python consensus_war_room_genesis.py --health`, but BIOS output shows only concise status labels. A ready provider renders a theme-specific runtime line such as `[OK] MAGI Runtime` or `[OK] Corporate Runtime`; degraded providers render a compact `[WARN] MSTY PROVIDER DEGRADED` line; offline providers render either a mock-fallback warning or a provider error depending on fallback policy. Detailed provider data such as active backend, endpoint, model count, and missing models belongs in CLI status output and GUI telemetry, not BIOS POST.
 
 Provider resolution is centralized in `integrations/msty/api.py`. `msty-claw` at `http://127.0.0.1:11964` is classified as a Msty Claw / tool orchestration bridge and is not selected for normal model inference unless explicitly requested and inference-compatible. The local model inference path uses `msty-llama-cpp` at `http://localhost:11454`, with `ollama-direct` as the lower-priority fallback. Diagnostics preserve both requested and resolved backend metadata so fallback is visible rather than silent. `--health --verbose`, `--provider-status --verbose`, and `--check-models --verbose` show the probe chain, fallback reason, API shape, model source, service classification, and normalized model alias matches.
 
@@ -251,13 +251,13 @@ Fallback policy:
 Use these CLI commands without launching the GUI:
 
 ```powershell
-python main.py --provider-status
-python main.py --provider-diagnose
-python main.py --list-models
-python main.py --check-models
-python main.py --set-all-models mistral:latest
-python main.py --set-model RATIONALIS deepseek-coder-33b-instruct.Q4_K_S:latest
-python main.py --show-model-config
+python consensus_war_room_genesis.py --provider-status
+python consensus_war_room_genesis.py --provider-diagnose
+python consensus_war_room_genesis.py --list-models
+python consensus_war_room_genesis.py --check-models
+python consensus_war_room_genesis.py --set-all-models mistral:latest
+python consensus_war_room_genesis.py --set-model RATIONALIS deepseek-coder-33b-instruct.Q4_K_S:latest
+python consensus_war_room_genesis.py --show-model-config
 ```
 
 Runtime config supports:
@@ -310,15 +310,15 @@ Prompt assembly combines the proposal, selected model, doctrinal profile, retrie
 Memory CLI commands:
 
 ```powershell
-python main.py --memory-status
-python main.py --session-summary
-python main.py --export-session
-python main.py --search-decisions "query text"
+python consensus_war_room_genesis.py --memory-status
+python consensus_war_room_genesis.py --session-summary
+python consensus_war_room_genesis.py --export-session
+python consensus_war_room_genesis.py --search-decisions "query text"
 ```
 
 ## Active Compile Boundary
 
-`python main.py --compile-active` compiles the current entry points and active modular source under `core/`, `config/`, `integrations/`, `voice/`, `assistant/`, `ui/`, `tests/`, and `tools/`. It intentionally excludes `_ARBITER/` runtime state, `.local/` build work and caches, generated reports, and local historical material. Health checks fail on active compile errors but may report `DEGRADED` when the external Msty/Ollama provider is unavailable.
+`python consensus_war_room_genesis.py --compile-active` compiles the current entry points and active modular source under `core/`, `config/`, `integrations/`, `voice/`, `assistant/`, `ui/`, `tests/`, and `tools/`. It intentionally excludes `_ARBITER/` runtime state, `.local/` build work and caches, generated reports, and local historical material. Health checks fail on active compile errors but may report `DEGRADED` when the external Msty/Ollama provider is unavailable.
 
 ## Repository Hygiene
 

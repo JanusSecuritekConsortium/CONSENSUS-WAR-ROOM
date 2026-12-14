@@ -1,5 +1,39 @@
 # Changelog
 
+## 10.30.0 - the repair state on the deliberation board (2026-12-13)
+
+Owner, 13 Dec: "now do the repair state" (idea 1 of the MAGI screen ideas, proposal 63). The board now shows when a
+voter's answer is being repaired, which until now happened out of sight.
+
+### Added
+- **Repair state on a voter's panel.** When a voter's answer is refused and it is asked once more, or its model fails
+  and a backup model takes over, red blocks cover its panel and a plate names the repair. On the EVA and NERV themes
+  the plate reads 修復作業中 with REPAIR under it, after the "virus" of the original MAGI screen (magi by gonzalo,
+  credited in `THIRD_PARTY_NOTICES.md`); the blocks spread over the panel in three steps and the headline blinks on
+  the beat. The other themes use their own words: COMSEC BREACH (military), SCRAPCODE PURGE (wh40k), SIGNAL JAMMED
+  (helldivers), ICE BREACH (arasaka), INTEGRITY FAULT (janus). The small line under it says why, in English: ANSWER
+  RE-ASKED or BACKUP MODEL. The voter's name stays clear of the blocks, and the state clears as soon as its answer
+  lands. A line in the reasoning stream records it, and the MAGI themes play the short alert tone (if tones are on).
+- The squeezed Mincho font gained the four new characters (165 characters, 55 KB).
+
+### Not changed
+- Which answers are accepted, how many second chances a voter gets and which backup models are tried: the runtime only
+  reports what it already does (`GenerationControl.repair`). One-to-one talks show no repair state.
+
+### Fixed (the three minor fixes of the 13 Dec Codex review)
+- A streamed answer cut off at the output limit (`done_reason` "length" or "content_filter") is now refused, like the
+  non-streamed one, with the same words, so the cut-off retry and backups take over. Before, the desktop window and
+  background votes accepted it.
+- When every route fails, the saved turn keeps the online routes that were tried, before the local ones, so the
+  owner can see which were tried before the vote failed.
+- A backup that answers after a route skipped as unreachable earlier in the vote now shows the BACKUP MODEL plate.
+
+### Moved
+- The old 3-line `main.py` launcher and six old stand-alone scripts in `tools/` (export_dossier,
+  export_latest_verdict, export_simulation_dossier, test_arbiter_voice, theme_boot_dummy, voice_preflight) moved
+  to `archive/legacy/`. Use `consensus_war_room_genesis.py`, which runs the same command-line entry; the docs say
+  so. Nothing in the active tree used them.
+
 ## 10.29.1 - the status check names the real entry file (2026-12-13)
 
 The MCP `consensus_status` tool still reported whether `main.py` exists. That old entry point is being moved to

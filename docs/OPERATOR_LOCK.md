@@ -82,7 +82,7 @@ the lock off. To protect the data if the drive is lost, encrypt the drive (for
 example with BitLocker).
 
 The lock covers the normal start of `CONSENSUS.exe` and `consensus_launcher.py`.
-It does not yet cover the developer command line (`python main.py`), the local
+It does not yet cover the developer command line (`python consensus_war_room_genesis.py`), the local
 API or the guest door, which has its own password.
 
 While a profile is being changed (a PIN checked, a profile added), a small

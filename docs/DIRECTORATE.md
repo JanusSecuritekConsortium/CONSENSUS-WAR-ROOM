@@ -9,7 +9,7 @@ resources or text are included.
 
 ## Using it
 
-Launch through the existing source launcher or `main.py --gui`. Normal desktop
+Launch through the existing source launcher or `consensus_war_room_genesis.py --gui`. Normal desktop
 startup opens the war room and checks configuration, interface, provider, local
 memory and runtime capabilities in the background. Ctrl+P DIRECTORATE in the
 footer (or Open DIRECTORATE in the command palette) opens the decision register.

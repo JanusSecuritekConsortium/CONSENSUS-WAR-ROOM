@@ -25,6 +25,11 @@ No flash runs faster than three a second (EVA-UI's own limit), and with reduced 
 themes the board's edges and lit words glow (nothing is laid over the board: 10.28.4, 10.28.6), Japanese
 words are set in the squeezed Mincho, English ones in Barlow Condensed and MAGI in League Gothic (all in
 ui/components/magi_look.py, with the credits).
+
+10.30.0 (owner, 13 Dec 2026: "now do the repair state"): while a voter's refused answer is asked again, or its backup
+model takes over, red blocks cover its panel and a plate says so: 修復作業中 with REPAIR under it on the MAGI themes (the
+"virus" and 修復作業中 of magi by gonzalo), each other theme in its own words. It clears when the voter's answer lands.
+On the MAGI themes the blocks spread over the panel in three steps and the headline blinks on the beat.
 """
 from __future__ import annotations
 
@@ -60,6 +65,11 @@ SYNC_ON = 0.62           # 審議中 is fully lit for this share of each second,
 SYNC_DIM = 0.22
 MIN_FLASH = 1 / 3        # one lit-and-dark cycle never takes less: at most 3 flashes a second
 MOTION = "board_motion"
+# 10.30.0: the repair state's blocks (cell size, block size) and the reason on its plate's small line.
+REPAIR_CELL, REPAIR_BLOCK = 12, 9
+REPAIR_WAVES = 3          # the blocks spread over a MAGI panel in this many steps, one beat apart
+REPAIR_SHARE = 0.6        # share of the panel's cells that get a block
+REPAIR_REASONS = {"correction": "ANSWER RE-ASKED", "backup": "BACKUP MODEL"}
 
 APPROVE_STATUSES = {"APPROVE", "APPROVED", "CONDITIONAL", "CONDITIONAL_APPROVAL"}
 DENY_STATUSES = {"DENY", "DENIED"}
@@ -195,14 +205,15 @@ def _path(points: List[Point], paint: ft.Paint, data=None) -> cv.Path:
 
 def _text(x: float, y: float, value: str, color: str, size: float, theme: Theme, *, bold: bool = False,
           center: bool = True, max_width: Optional[float] = None, max_lines: Optional[int] = None,
-          rotate: float = 0.0, data=None, glow: bool = False, family: Optional[str] = None) -> cv.Text:
+          rotate: float = 0.0, data=None, glow: bool = False, family: Optional[str] = None,
+          alarm: bool = False) -> cv.Text:
     magi = theme.key in MAGI_THEMES
     return cv.Text(x, y, value, style=ft.TextStyle(
                        size=size, color=color,
                        font_family=family if family and magi else magi_look.magi_family(theme, value,
                                                                                          theme.font_family, bold=bold),
                        weight=ft.FontWeight.BOLD if bold and not magi else ft.FontWeight.NORMAL,
-                       shadow=magi_look.glow() if glow and magi else None),
+                       shadow=magi_look.glow(alarm) if glow and magi else None),
                    alignment=ft.alignment.center if center else ft.alignment.top_left,
                    text_align=ft.TextAlign.CENTER if center else ft.TextAlign.LEFT,
                    max_width=max_width, max_lines=max_lines, ellipsis="…" if max_lines else None,
@@ -252,6 +263,8 @@ def motion_state(data: dict, now: float) -> Tuple[bool, float]:
         return 0 <= since < LOCK_SECONDS and since % BEAT >= BEAT / 2, 1.0
     if kind == "sync":
         return True, 1.0 if now % (2 * BEAT) < SYNC_ON * 2 * BEAT else SYNC_DIM
+    if kind == "repair":
+        return now - float(data.get("since", 0.0)) >= int(data.get("wave", 0)) * BEAT, 1.0
     return True, 1.0
 
 
@@ -325,10 +338,12 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
                              lifecycle: str = "", verdict: Optional[str] = None, now: Optional[float] = None,
                              reduced_motion: bool = False, space_width: Optional[float] = None,
                              space_height: Optional[float] = None, clock: Optional[ft.Control] = None,
-                             landed: Optional[Dict[str, float]] = None) -> ft.Container:
+                             landed: Optional[Dict[str, float]] = None,
+                             repairs: Optional[Dict[str, Tuple[str, float]]] = None) -> ft.Container:
     """The board as a fixed-size canvas, centred above the assessments, shrunk when the space for it is smaller.
     `clock` is the activity-limit countdown (ui/components/activity_clock.py), placed over the right-hand hexagons.
-    `landed` holds when each voter's latest vote arrived (time.monotonic()), for the MAGI lock-on blink."""
+    `landed` holds when each voter's latest vote arrived (time.monotonic()), for the MAGI lock-on blink.
+    `repairs` holds, for a voter being repaired, why ("correction" or "backup") and since when (10.30.0)."""
     magi = theme.key in MAGI_THEMES
     moves = magi and now is not None and not reduced_motion  # 10.27.0: the MAGI cores flicker, lock on and blink
     layers: List[ft.Control] = []
@@ -357,6 +372,17 @@ def build_deliberation_board(theme: Theme, statuses: Dict[str, str], *, proposal
             # A computing core: lit amber with dark words while the flicker says so, dark otherwise.
             layers.append(_layer(_panel(theme, agent, kind, points, MAGI_AMBER, dark_ink, border, border_width,
                                         texts, big=False, tagged=False), {"kind": "flicker", "agent": agent}, now))
+        repair = (repairs or {}).get(agent)
+        if repair and kind == "working":  # only while the voter is still answering: a landed vote clears it
+            reason, since = repair
+            waves, plate, headline = _repair(theme, agent, reason)
+            if moves:
+                layers += [_layer(blocks, {"kind": "repair", "agent": agent, "since": since, "wave": wave}, now)
+                           for wave, blocks in enumerate(waves)]
+                layers += [_layer(plate, {"kind": "still", "agent": agent}, now),
+                           _layer(headline, {"kind": "sync", "agent": agent}, now)]
+            else:
+                shapes += [block for blocks in waves for block in blocks] + plate + headline
         since = (landed or {}).get(agent)
         if moves and fill and since is not None and 0 <= now - since < LOCK_SECONDS:
             # Lock-on: the decided core goes dark twice in its first second.
@@ -447,6 +473,102 @@ def _panel(theme: Theme, agent: str, kind: str, points: List[Point], fill: Optio
         _text(small_x, small_y, small, ink, 9, theme, max_width=small_width, max_lines=1,
               data=tag(role="board_small", agent=agent)),
     ]
+
+
+def _inside(point: Point, polygon: List[Point]) -> bool:
+    """Whether a point lies inside a polygon (ray casting)."""
+    x, y = point
+    inside = False
+    for (x1, y1), (x2, y2) in zip(polygon, polygon[1:] + polygon[:1]):
+        if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+            inside = not inside
+    return inside
+
+
+def repair_plate(agent: str) -> Tuple[float, float, float, float]:
+    """(left, top, right, bottom) of the repair plate, over the voter's vote word."""
+    (_, _), _, (x, y), _, _ = PANEL_TEXT[agent]
+    half = 58 if agent == AETERNUM else 54
+    return x - half, y - 18, x + half, y + 18
+
+
+def repair_text_zones(agent: str, long_name: bool) -> List[Tuple[Point, float, float, float]]:
+    """(centre, angle, half length, half height) of the panel's name and small line, which the blocks leave clear so
+    the voter stays named. A long name is set smaller on up to two lines across the panel (name_layout)."""
+    (x, y), rotation, _, (small_x, small_y), small_width = PANEL_TEXT[agent]
+    if long_name:
+        dx, dy = LONG_NAME_SHIFT[agent]
+        name = ((x + dx, y + dy), rotation, LONG_NAME_WIDTH[agent] / 2 + 4, 15)
+    else:
+        name = ((x, y), rotation, 52, 10)
+    return [name, ((small_x, small_y), 0.0, small_width / 2 + 2, 8)]
+
+
+def _in_zone(point: Point, zone: Tuple[Point, float, float, float], margin: float) -> bool:
+    (cx, cy), angle, half_length, half_height = zone
+    x, y = point[0] - cx, point[1] - cy
+    along = x * math.cos(angle) + y * math.sin(angle)
+    across = -x * math.sin(angle) + y * math.cos(angle)
+    return abs(along) <= half_length + margin and abs(across) <= half_height + margin
+
+
+_REPAIR_CELLS: Dict[Tuple[str, bool], List[List[Point]]] = {}
+
+
+def repair_cells(agent: str, long_name: bool = False) -> List[List[Point]]:
+    """The top-left corners of a panel's blocks, in REPAIR_WAVES groups: a fixed random share of the cells wholly
+    inside the panel and clear of the plate and the panel's words, so the same moment always looks the same."""
+    if (agent, long_name) not in _REPAIR_CELLS:
+        points = PANELS[agent]
+        left, top, right, bottom = repair_plate(agent)
+        rng = random.Random(f"magi-repair-{agent}")
+        waves: List[List[Point]] = [[] for _ in range(REPAIR_WAVES)]
+        xs, ys = [x for x, _ in points], [y for _, y in points]
+        for row in range(int(min(ys)) + 4, int(max(ys)) - REPAIR_BLOCK, REPAIR_CELL):
+            for column in range(int(min(xs)) + 4, int(max(xs)) - REPAIR_BLOCK, REPAIR_CELL):
+                corners = [(column + dx, row + dy) for dx in (0, REPAIR_BLOCK) for dy in (0, REPAIR_BLOCK)]
+                if not all(_inside(corner, points) for corner in corners):
+                    continue
+                if left - 2 < column + REPAIR_BLOCK and column < right + 2 and top - 2 < row + REPAIR_BLOCK \
+                        and row < bottom + 2:
+                    continue
+                middle = (column + REPAIR_BLOCK / 2, row + REPAIR_BLOCK / 2)
+                if any(_in_zone(middle, zone, REPAIR_BLOCK / 2) for zone in repair_text_zones(agent, long_name)):
+                    continue
+                if rng.random() < REPAIR_SHARE:
+                    waves[rng.randrange(REPAIR_WAVES)].append((float(column), float(row)))
+        _REPAIR_CELLS[(agent, long_name)] = waves
+    return _REPAIR_CELLS[(agent, long_name)]
+
+
+def _repair(theme: Theme, agent: str, reason: str) -> Tuple[List[List[cv.Shape]], List[cv.Shape], List[cv.Shape]]:
+    """(block groups, plate, headline) of a voter's repair state: plain fills and strokes, nothing blurred (10.28.2).
+    The headline is the theme's word (修復作業中 on the MAGI themes); the small line under it is always English."""
+    magi = theme.key in MAGI_THEMES
+    red = MAGI_ALERT if magi else theme.error_color
+    block = ft.Paint(color=ft.Colors.with_opacity(0.85, red), style=ft.PaintingStyle.FILL)
+    waves = [[cv.Rect(x, y, REPAIR_BLOCK, REPAIR_BLOCK, paint=block,
+                      data={"role": "board_repair_block", "agent": agent}) for x, y in cells]
+             for cells in repair_cells(agent, len(voter_names(theme, agent)[0]) > SHORT_NAME)]
+    left, top, right, bottom = repair_plate(agent)
+    box = [(left, top), (right, top), (right, bottom), (left, bottom)]
+    words = style_for(theme).repair
+    english = REPAIR_REASONS.get(reason, "REPAIR")
+    if magi_look.has_japanese(words):
+        english = f"REPAIR · {english}"  # the owner's rule: never Japanese alone
+    centre = (left + right) / 2
+    plate = [
+        *([_path(box, paint) for paint in magi_look.glow_paints(red, 1.5, alarm=True)] if magi else []),
+        _path(box, ft.Paint(color=MAGI_BG if magi else theme.background_color, style=ft.PaintingStyle.FILL),
+              data={"role": "board_repair", "agent": agent, "reason": reason}),
+        _path(box, ft.Paint(color=red, stroke_width=1.5, style=ft.PaintingStyle.STROKE)),
+        _text(centre, bottom - 8, english, red, 8, theme, max_width=right - left - 6, max_lines=1,
+              data={"role": "board_repair_reason", "agent": agent}),
+    ]
+    headline = [_text(centre, top + 12, words, red, 15 if magi else 11, theme, bold=True,
+                      max_width=right - left - 6, max_lines=1, glow=magi, alarm=True,
+                      data={"role": "board_repair_word", "agent": agent})]
+    return waves, plate, headline
 
 
 def board_scale(space_width: Optional[float] = None, space_height: Optional[float] = None) -> float:

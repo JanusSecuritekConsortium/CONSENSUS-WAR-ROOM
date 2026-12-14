@@ -23,7 +23,7 @@ python consensus_war_room_genesis.py --api --backend msty-local --theme eva
 Launch the local Flet War Room GUI:
 
 ```powershell
-python main.py --gui --theme eva --backend msty-local
+python consensus_war_room_genesis.py --gui --theme eva --backend msty-local
 ```
 
 The GUI runs the same selected-theme BIOS boot first, then opens the Flet interface with the same active theme. If the local Msty/Ollama-compatible provider is unavailable, the GUI still opens and marks provider status as degraded; proposal submission can continue through configured mock or runtime fallback behavior.
@@ -138,16 +138,16 @@ Provider discovery now treats `http://127.0.0.1:11964` as `msty-claw`: a Msty Cl
 Verbose diagnostics show fallback decisions and model alias matching:
 
 ```powershell
-python main.py --provider-status --backend msty-llama-cpp --verbose
-python main.py --check-models --backend msty-llama-cpp --verbose
-python main.py --health --verbose
+python consensus_war_room_genesis.py --provider-status --backend msty-llama-cpp --verbose
+python consensus_war_room_genesis.py --check-models --backend msty-llama-cpp --verbose
+python consensus_war_room_genesis.py --health --verbose
 ```
 
 Provider model enumeration is cached for 120 seconds by default to avoid repeated slow `/models` and `/v1/models` calls. Use `--refresh-model-cache` when you need a live refresh:
 
 ```powershell
-python main.py --check-models --backend msty-llama-cpp --verbose --refresh-model-cache
-python main.py --check-models --backend msty-llama-cpp --verbose
+python consensus_war_room_genesis.py --check-models --backend msty-llama-cpp --verbose --refresh-model-cache
+python consensus_war_room_genesis.py --check-models --backend msty-llama-cpp --verbose
 ```
 
 Verbose output reports cache hit/miss/refresh state, cache age, TTL, original enumeration latency, and current check latency. The cache is not used as health truth if the backend endpoint is offline.
@@ -155,13 +155,13 @@ Verbose output reports cache hit/miss/refresh state, cache age, TTL, original en
 CLI provider checks:
 
 ```powershell
-python main.py --provider-status --backend msty-local
-python main.py --provider-diagnose --backend msty-local
-python main.py --list-models --backend msty-local
-python main.py --check-models --backend msty-local
-python main.py --set-all-models mistral:latest
-python main.py --set-model ARBITER qwen3:latest
-python main.py --show-model-config
+python consensus_war_room_genesis.py --provider-status --backend msty-local
+python consensus_war_room_genesis.py --provider-diagnose --backend msty-local
+python consensus_war_room_genesis.py --list-models --backend msty-local
+python consensus_war_room_genesis.py --check-models --backend msty-local
+python consensus_war_room_genesis.py --set-all-models mistral:latest
+python consensus_war_room_genesis.py --set-model ARBITER qwen3:latest
+python consensus_war_room_genesis.py --show-model-config
 ```
 
 If the configured endpoint is offline, these commands report `PROVIDER STATUS: OFFLINE`, the endpoint, `MODEL COUNT: 0`, and a short offline message instead of printing a raw connection traceback.
@@ -192,7 +192,7 @@ The Flet GUI `RECHECK PROVIDER` button refreshes endpoint health, available mode
 Active internal health also compiles the modular source boundary. Run this directly when checking local code integrity without traversing archived or legacy folders:
 
 ```powershell
-python main.py --compile-active
+python consensus_war_room_genesis.py --compile-active
 ```
 
 The built-in fallback model names (`config/agents.py`) are:
@@ -307,8 +307,8 @@ For local-only review tasks, Simple Start Mode is enough if it only calls the AP
 Theme preview snapshots for visual review can be exported without starting the API:
 
 ```powershell
-python main.py --preview-theme NERV --export-preview
-python main.py --export-legacy-visuals
+python consensus_war_room_genesis.py --preview-theme NERV --export-preview
+python consensus_war_room_genesis.py --export-legacy-visuals
 ```
 
 These write to `_ARBITER/theme_previews/`.

@@ -55,7 +55,9 @@ SOFTWARE.
   timing of the cores' flicker while they compute (lit 70 to 260 ms, dark 50 to
   230 ms, measured from the original video), lengthened where needed to keep to
   three flashes a second; and, in 10.28.0 in `ui/components/magi_tones.py`, the
-  selector's pitch (1706.35 Hz) and quiet level for the lock-on beep.
+  selector's pitch (1706.35 Hz) and quiet level for the lock-on beep; and, in
+  10.30.0 in `ui/components/deliberation_board.py`, the repair state: red blocks
+  spreading over a core and the 修復作業中 (REPAIR) plate, after its "virus".
 
 ```text
 MIT License
