@@ -206,7 +206,7 @@ def _boot_progress(theme: Theme, checks, moving: bool) -> ft.Control:
     if theme.key not in MAGI_THEMES:
         return ft.ProgressBar(value=None if moving else 0, color=theme.primary_color)
     from ui.components import magi_parts
-    done = sum(1 for e in checks if e.status != "RUNNING")
+    done = sum(1 for e in checks if e.status not in ("RUNNING", "PENDING"))
     data = {"role": "boot_progress", "done": done, "total": len(checks)}
     if not done:
         return magi_parts.progress("Checks reporting 点検中", None if moving else 0, readout="--", data=data)

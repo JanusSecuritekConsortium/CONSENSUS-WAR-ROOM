@@ -4062,13 +4062,20 @@ def _sync_names(state: GuiState) -> Dict[str, str]:
     return {agent: voter_names(state.theme, agent)[0] for agent in magi_sync.CHANNELS}
 
 
+def _sync_details(state: GuiState) -> Dict[str, Dict[str, object]]:
+    """The answers SYNCHRONIZATION reads: only voters asked this round (review of 14 Dec 2026). A voter skipped this
+    round keeps its earlier answer in `monolith_vote_details` for the board, but must not count as IN PHASE."""
+    return {agent: detail for agent, detail in state.monolith_vote_details.items()
+            if state.monolith_statuses.get(agent) != "NOT_ASKED"}
+
+
 def _board_sync(state: GuiState) -> Optional[ft.Control]:
     """10.31.0: the MAGI themes' SYNCHRONIZATION panel with its PHASE HARMONICS, left of the board; None otherwise.
     10.32.1: the waves run all the time, idle too (owner: "Either when you submit a query or on idle, make it move"),
     unless motion is off."""
     if state.theme.key not in magi_look.MAGI_THEMES:
         return None
-    result = magi_sync.reading(state.monolith_vote_details, state.sync_history)
+    result = magi_sync.reading(_sync_details(state), state.sync_history)
     moving = not (state.reduced_motion or not state.directorate_animation)
     return magi_sync.build_sync_panel(state.theme, result, _sync_names(state), time.monotonic(), moving=moving)
 
@@ -4108,7 +4115,7 @@ def _tick_board_motion(page: ft.Page, state: GuiState) -> None:
                 # 10.31.0: the MAGI PHASE HARMONICS waves run; 10.32.1: always, idle too, not only during a vote.
                 waves = magi_sync.find_harmonics(board) if state.theme.key in magi_look.MAGI_THEMES else None
                 if waves is not None:
-                    result = magi_sync.reading(state.monolith_vote_details, state.sync_history)
+                    result = magi_sync.reading(_sync_details(state), state.sync_history)
                     fresh = magi_sync.build_harmonics(result, now, moving=True)
                     waves.content, waves.data = fresh.content, fresh.data
                     changed.append(waves)

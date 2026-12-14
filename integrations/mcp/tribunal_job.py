@@ -625,7 +625,8 @@ def _mark_saving_verdict(path: Path, record: Dict[str, Any]) -> None:
             record.setdefault("progress", {"completed_turns": 0}).update(
                 step="saving the verdict", last_progress_at=_now().isoformat(timespec="seconds"))
             _write(path, record)
-    except TicketBusy:  # a stuck lock holder must not cost the vote its verdict: check without the lock, as before
+    except (TicketBusy, OSError):  # a stuck lock or a failed write (review of 14 Dec 2026) must not cost the vote
+        # its verdict: check without the lock, as before, and save
         if _cancel_requested(path):
             raise SubmissionCancelled(CANCELLED_DETAIL)
 

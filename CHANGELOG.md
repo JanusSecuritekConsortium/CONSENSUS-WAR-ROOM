@@ -1,5 +1,22 @@
 # Changelog
 
+## 10.32.2 - four small fixes of the 14 Dec review (2026-12-15)
+
+Night run, from the Codex review of 14 Dec (Gemini agreed with every finding).
+
+### Fixed
+- **Limits that differ only after six digits are no longer listed as settled.** The "Settled" list of an approval
+  compares each amount in one base unit (10.32.0, proposal 70); it now counts exactly instead of rounding to six
+  digits, so "cap 1 GB" and "cap 1.000001 GB", or "keep 1000001 seconds" and "keep 1000002 seconds", show the voters
+  as differing. Exact equivalents such as "1 month" and "30 days", or "0.1 hours" and "6 minutes", still agree.
+- **A finished verdict is kept when the "saving the verdict" mark cannot be written.** A background vote whose
+  ticket could not be written at that moment (a file still held open, a full disk) ended "failed" with no result;
+  it now checks for a cancel without the lock, as it already did for a busy lock, and saves the verdict.
+- **SYNCHRONIZATION counts only voters asked this round.** On the EVA and NERV themes a voter skipped this round
+  no longer shows its earlier round's answer as IN PHASE; the board still shows it.
+- **The system checks bar counts only the checks that have reported.** Checks still waiting to start no longer
+  count as done (it said 5/6 with three checks waiting).
+
 ## 10.32.1 - The EVA countdown draws with an online voter, and the waves always move (2026-12-14)
 
 Owner, 14 Dec, looking at 10.31.0 in the program: "the clock is a black screen now", while the other themes kept their

@@ -25,6 +25,7 @@ rate > 5%" have the same key words, number and wording, and were shown as one se
 from __future__ import annotations
 
 import re
+from fractions import Fraction
 from typing import Dict, List
 
 from core.models import FinalVerdict, TribunalResult, VoteValue
@@ -123,23 +124,25 @@ _BYTES = {"kb": 1024, "mb": 1024 ** 2, "gb": 1024 ** 3, "tb": 1024 ** 4}
 
 
 def _amount(number: str, unit: str) -> str:
+    """One amount in its base unit, written exactly (review of 14 Dec 2026): computed with fractions, not floats
+    written to 6 digits, so "1 GB" and "1.000001 GB" or "1000001 seconds" and "1000002 seconds" stay different."""
     try:
-        value = float(number.rstrip("%"))
-    except ValueError:
+        value = Fraction(number.rstrip("%"))
+    except (ValueError, ZeroDivisionError):
         return f"{number}{unit}"
     if unit in _BYTES:
-        return f"size:{value * _BYTES[unit]:g}"
+        return f"size:{value * _BYTES[unit]}"
     if unit in ("month", "year"):
-        return f"months:{value * (12 if unit == 'year' else 1):g}"
+        return f"months:{value * (12 if unit == 'year' else 1)}"
     if unit in _SECONDS:
         seconds = value * _SECONDS[unit]
         days = seconds / 86400
-        if days > 0 and days == int(days):
+        if days > 0 and days.denominator == 1:
             if days % 365 == 0:
-                return f"months:{days / 365 * 12:g}"
+                return f"months:{days / 365 * 12}"
             if days % 30 == 0 and days <= 330:
-                return f"months:{days / 30:g}"
-        return f"time:{seconds:g}"
+                return f"months:{days / 30}"
+        return f"time:{seconds}"
     return f"{number}{unit}"
 
 
