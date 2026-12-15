@@ -1186,10 +1186,11 @@ def _run_window_vote(
             )
         except OSError:
             pass
-        # 10.31.0: a vote that needs the owner raises the MAGI ALERT FLASH in the countdown's column.
+        # 10.31.0: a vote that needs the owner raises the MAGI ALERT FLASH in the countdown's column; 10.33.0: so does a
+        # vote a failed voter cut short (proposal 72 of the 14 Dec review).
         state.magi_flash = magi_alert_flash.flash_for(
             result.verdict.value, any(bool((d or {}).get("critical_risk")) for d in state.monolith_vote_details.values()),
-            False, time.monotonic())
+            False, time.monotonic(), incomplete=result.terminal_branch == "deliberation_incomplete")
         # 10.28.0: the MAGI verdict tone plays to the end before ARBITER's voice is sent off, never under it.
         _magi_tone(state, "alert" if result.verdict.value in {"ESCALATE", "HUMAN_REVIEW_REQUIRED"} else "confirm",
                    wait=True)
@@ -4080,16 +4081,30 @@ def _board_sync(state: GuiState) -> Optional[ft.Control]:
     return magi_sync.build_sync_panel(state.theme, result, _sync_names(state), time.monotonic(), moving=moving)
 
 
+def _window_minimised(page: ft.Page) -> bool:
+    """The window is minimised (Flet keeps `page.window.minimized` current from the window's own events)."""
+    try:
+        return bool(getattr(getattr(page, "window", None), "minimized", False))
+    except Exception:
+        return False
+
+
 def _tick_board_motion(page: ft.Page, state: GuiState) -> None:
     """The board's fast tick, about 15 times a second (10.26.0 for the clock, 10.27.0 for the MAGI cores).
 
     It redraws only the activity clock while it counts, so the hundredths run (the owner: "Same ticking with
     milliseconds"), and switches the board's moving parts on and off: a computing core's flicker, a vote's lock-on and
     the 審議中 blink. Only the parts that changed are sent. With reduced motion nothing here runs; the board's usual
-    refresh keeps it current."""
+    refresh keeps it current.
+
+    10.33.0 (proposal 73 of the 14 Dec review, owner 15 Dec: "proceed"): nothing here runs while the window is
+    minimised, so the PHASE HARMONICS waves and the rest stop costing CPU when nobody can see them; the first tick
+    after the window comes back draws them where they would be. On screen they move exactly as before."""
     while not state.ui_stopped.wait(activity_clock.TICK_SECONDS):
         try:
             if not state.deliberation_viewer_open or state.reduced_motion or not state.directorate_animation:
+                continue
+            if _window_minimised(page):
                 continue
             with state.render_lock:
                 registered = state.live_panels.get("deliberation_board")

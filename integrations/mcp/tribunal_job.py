@@ -626,8 +626,21 @@ def _mark_saving_verdict(path: Path, record: Dict[str, Any]) -> None:
                 step="saving the verdict", last_progress_at=_now().isoformat(timespec="seconds"))
             _write(path, record)
     except (TicketBusy, OSError):  # a stuck lock or a failed write (review of 14 Dec 2026) must not cost the vote
-        # its verdict: check without the lock, as before, and save
+        # its verdict. Proposal 71 (owner, 15 Dec 2026: "proceed"): mark the ticket anyway, without the lock and
+        # best effort (as _save does), so a cancel that comes later is refused as too late; then look once more for
+        # a cancel written meanwhile. Only the short moment between the two can still let a cancel through.
+        _keep_owner_fields(path, record)
+        if record.get("cancel_requested"):
+            raise SubmissionCancelled(CANCELLED_DETAIL)
+        record["saving_verdict"] = True
+        record.setdefault("progress", {"completed_turns": 0}).update(
+            step="saving the verdict", last_progress_at=_now().isoformat(timespec="seconds"))
+        try:
+            _write(path, record)
+        except OSError:
+            pass
         if _cancel_requested(path):
+            record.pop("saving_verdict", None)
             raise SubmissionCancelled(CANCELLED_DETAIL)
 
 

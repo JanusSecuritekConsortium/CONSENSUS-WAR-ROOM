@@ -7,7 +7,8 @@ On the original page it is a full-screen alarm card. Here it is contained: for F
 the owner, it stands in the column of the ACTIVE TIME REMAINING countdown (never over the board, 10.28.6), then the
 countdown comes back. Three looks, as in EVA-UI:
 
-  emergency  the vote failed (SUBMISSION FAILED): black field, red chevron tapes that blink, 非常事態 plates, an
+  emergency  the vote failed (SUBMISSION FAILED), or a voter failed and the vote could not finish (VOTER FAILED,
+             10.33.0): black field, red chevron tapes that blink, 非常事態 plates, an
              orange word band scrolling left.
   danger     a voter flagged a critical risk: red field, a black band with the word in red, 危険 plates above and
              below, outlined corner tags; word and tags blink.
@@ -57,10 +58,16 @@ DEFAULTS = {
 }
 
 
-def flash_for(verdict: str, critical: bool, failed: bool, now: float) -> Optional[Flash]:
-    """The card a finished vote raises, or None when it needs nobody."""
+def flash_for(verdict: str, critical: bool, failed: bool, now: float, *, incomplete: bool = False) -> Optional[Flash]:
+    """The card a finished vote raises, or None when it needs nobody.
+
+    `incomplete` (proposal 72 of the 14 Dec 2026 review, owner 15 Dec: "proceed"): a voter's model failed, so the vote
+    ended NO CONSENSUS without a normal verdict. It raises the same EMERGENCY card as a failed submission, tagged
+    VOTER FAILED."""
     if failed:
         return Flash("emergency", "VOTE FAILED", "非常事態", "EMERGENCY", "SUBMISSION FAILED", now)
+    if incomplete:
+        return Flash("emergency", "VOTE FAILED", "非常事態", "EMERGENCY", "VOTER FAILED", now)
     if critical:
         return Flash("danger", "DANGER", "危険", "DANGER", "CRITICAL RISK", now)
     if verdict == "ESCALATE":

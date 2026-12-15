@@ -1,5 +1,27 @@
 # Changelog
 
+## 10.33.0 - three proposals of the 14 Dec review (2026-12-15)
+
+Owner, 15 Dec: "proceed with the changes found out during night session": proposals 71, 72 and 73 of the Codex review
+of 14 Dec.
+
+### Fixed
+- **A cancel can no longer slip past the "saving the verdict" mark when the ticket is stuck (71).** When the ticket's
+  lock stayed busy, a background vote checked for a cancel and saved its verdict without marking the ticket, so a
+  cancel arriving just then was accepted with "Nothing is saved as a verdict" although the verdict was saved. The
+  vote now marks the ticket anyway (without the lock, best effort, as a busy lock's ordinary save already does) and
+  looks once more for a cancel; a later cancel is refused as too late. A stuck lock or a failed write still never
+  costs the verdict.
+
+### Changed
+- **A vote a failed voter cut short raises the EMERGENCY card (72).** On the EVA and NERV themes, a vote that ended
+  NO CONSENSUS because a voter's model failed now shows the EMERGENCY alert card for four seconds, tagged VOTER FAILED
+  (a failed submission keeps SUBMISSION FAILED). Finished votes are unchanged.
+- **The board's motion rests while the window is minimised (73).** The PHASE HARMONICS waves, the countdown's
+  hundredths and the cores' flicker were redrawn about 15 times a second even with the window minimised. Nothing of
+  that runs now while it is minimised; on screen everything moves exactly as before, and the first moment after the
+  window comes back draws it where it would be.
+
 ## 10.32.2 - four small fixes of the 14 Dec review (2026-12-15)
 
 Night run, from the Codex review of 14 Dec (Gemini agreed with every finding).
