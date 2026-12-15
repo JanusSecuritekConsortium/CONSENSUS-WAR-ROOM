@@ -1205,8 +1205,16 @@ def _run_window_vote(
             dispatch_arbiter_verdict_voice(result, async_dispatch=True, enabled=True)
             state.runtime_snapshot_cache["voice_status"] = voice_status_snapshot()
         _set_lifecycle(state, LIFECYCLE_VERDICT_ISSUED, on_update)
-        state.logs = read_recent_log_events()
-        state.recent_decisions = read_recent_decisions()
+        # Best effort too (Codex review 2026-12-15): a log or history file held by another program, or one that cannot
+        # be decoded, keeps the previous lists instead of turning a finished, saved vote into "SUBMISSION FAILED".
+        try:
+            state.logs = read_recent_log_events()
+        except (OSError, ValueError):
+            pass
+        try:
+            state.recent_decisions = read_recent_decisions()
+        except (OSError, ValueError):
+            pass
         try:
             log_event("gui_verdict_update", {"session_id": result.session_id, "verdict": result.verdict.value})
         except OSError:
@@ -4084,7 +4092,9 @@ def _board_sync(state: GuiState) -> Optional[ft.Control]:
         return None
     result = magi_sync.reading(_sync_details(state), state.sync_history)
     moving = not (state.reduced_motion or not state.directorate_animation)
-    load = state.harmonics_load if state.harmonics_at else magi_sync.gpu_load(state.telemetry_snapshot)
+    # Codex review 2026-12-15: with motion off the eased load is no longer advanced, so the still waves use the
+    # current reading, as 10.34.0 meant ("with motion off the waves stand still at the current load's height").
+    load = state.harmonics_load if moving and state.harmonics_at else magi_sync.gpu_load(state.telemetry_snapshot)
     return magi_sync.build_sync_panel(state.theme, result, _sync_names(state), time.monotonic(), moving=moving,
                                       load=load, phase=state.harmonics_phase)
 

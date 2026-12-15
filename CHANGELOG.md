@@ -1,5 +1,22 @@
 # Changelog
 
+## 10.34.1 - three small fixes of the 15 Dec review (2026-12-16)
+
+Night run, from the daily review of 15 Dec (Codex, Gemini and Claude agreed on all three).
+
+### Fixed
+- **A minus sign before a number now counts** in an approval's "Settled" and "For you to decide" lists. "Keep the
+  chamber at -5 degrees" and "Keep the chamber at 5 degrees" were read as the same number and could be listed as
+  agreed by every voter; they now show as "Voters differ". The typographic minus (−) reads the same as "-". A
+  hyphen after a word or a number is not a minus, so a range such as "5-10 days" is still read as 5 and 10.
+- **A finished desktop vote stays finished when the log or history cannot be read afterwards.** If another program
+  held the system log or the decision history, or a file could not be decoded, the refresh after the verdict turned
+  a saved vote into SUBMISSION FAILED, with the voters shown as ERROR. The window now keeps the previous lists and
+  shows the verdict.
+- **With motion off, the PHASE HARMONICS waves stand at the current GPU load** (side effect of 10.34.0). After the
+  waves had run once, turning motion off left them at the last eased height; they now take the current reading, as
+  10.34.0 intended.
+
 ## 10.34.0 - the PHASE HARMONICS waves follow the GPU load (2026-12-15)
 
 Owner, 15 Dec: the waves "should mark something like GPU load"; "Yes, follow GPU".

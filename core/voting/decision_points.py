@@ -40,7 +40,11 @@ MAX_POINT_CHARS = 220  # of each condition or suggestion shown
 NEGATIONS = {"not", "no", "never", "without", "nor", "neither", "non", "cannot", "nunca", "sin", "jamas", "jamás"}
 NEGATION_PREFIXES = ("disabl", "stop")
 _WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)?")
-NUMBER = re.compile(r"\d+(?:[.,]\d+)?\s*%?")
+# A minus sign directly before the digits belongs to the number (Codex review 2026-12-15): "-5 degrees" and
+# "5 degrees" were read alike and could be listed as settled. Only when nothing word-like stands before the sign,
+# so the range "5-10" stays two plain numbers. "\u2212" (the typographic minus) is read as "-" in _numbers.
+_SIGN = r"(?:(?<![\w.,])[-\u2212])?"
+NUMBER = re.compile(_SIGN + r"\d+(?:[.,]\d+)?\s*%?")
 # Numbers written as words (10.16.0): "after three missed payments" and "after five missed payments" have the same
 # key words, and with only digits compared they counted as the same condition, an invented agreement. "One", "un"
 # and "una" are left out: they are mostly articles or pronouns.
@@ -83,7 +87,7 @@ UNIT_WORDS = {
     "kb": {"kb"}, "mb": {"mb"}, "gb": {"gb"}, "tb": {"tb"},
     "euro": {"eur", "euro", "euros", "€"}, "dollar": {"usd", "dollar", "dollars", "$"},
 }
-_NUMBER_AND_UNIT = re.compile(r"\d+(?:[.,]\d+)?\s*%?(?:[\s-]*([^\W\d_]+|[€$]))?")
+_NUMBER_AND_UNIT = re.compile(_SIGN + r"\d+(?:[.,]\d+)?\s*%?(?:[\s-]*([^\W\d_]+|[€$]))?")
 
 
 def _with_digits(text: str) -> str:
@@ -99,7 +103,8 @@ def _numbers(text: str) -> tuple:
     In order (proposal 47): "refunds below 5% and complaints below 10%" and "refunds below 10% and complaints below
     5%" set different terms. Every number is kept, repeats too (10.20.2): "pause 5 seconds, cool down 2 seconds"
     and "pause 2 seconds, cool down 5 seconds" after "retry 2 times" set different terms."""
-    return tuple(value.replace(",", ".").replace(" ", "") for value in NUMBER.findall(_with_digits(text)))
+    return tuple(value.replace(",", ".").replace(" ", "").replace("\u2212", "-")
+                 for value in NUMBER.findall(_with_digits(text)))
 
 
 def _units(text: str) -> tuple:
