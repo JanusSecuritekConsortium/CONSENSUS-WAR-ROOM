@@ -11,8 +11,14 @@ how far it stands from it. As on EVA-UI: SYNC RATIO is the mean of max(0, cos of
 voter is OUT OF PHASE 位相逸脱, past 15 PHASE DRIFT 位相偏差, otherwise IN PHASE 同期. WORST OFFSET names the voter furthest
 out, DRIFT the biggest change one answer made, OUT OF PHASE counts the voters past the limit. The PHASE CONVERGENCE plot
 bends each voter's line down to its offset, inside or outside the limit band. PHASE HARMONICS draws the same as EVA-UI's
-waveform: the signal tube, and the offset tube moved by the worst voter's offset, red past the limit; it runs while a
-vote runs and stands still otherwise or with reduced motion. Before the first answer the panel says STANDBY 待機.
+waveform: the signal tube, and the offset tube moved by the worst voter's offset, red past the limit. It runs all the
+time (10.32.1) and stands still only with reduced motion. Before the first answer the panel says STANDBY 待機.
+
+10.34.0 (owner, 15 Dec 2026: "Yes, follow GPU"): the waves' speed and height follow the graphics card's load, the
+same reading as the telemetry's GPU gauge (CASPER on the MAGI themes): slow and low when the card is quiet, faster and
+taller as it works harder, so a local model answering shows. The shown load eases towards each new reading instead of
+jumping. Without a GPU reading the waves keep 10.31.0's fixed pace and height. The voters' offset still moves the
+offset tube as before.
 
 Credit: EVA-UI (Evangelion UI) by Soham Waychal, https://www.ff.bio/ui/evangelion, MIT License: the sync block
 (sync-block.tsx, phase-plot.tsx, model.ts's reading, evangelion-sync.css's colours) and waveform.tsx (tubes, rings,
@@ -61,6 +67,12 @@ SIGNAL = (ft.Colors.with_opacity(0.9, "#487cff"), ft.Colors.with_opacity(0.9, "#
           ft.Colors.with_opacity(0.92, "#f86024"))
 TRIM = (ft.Colors.with_opacity(0.65, "#f06e34"), ft.Colors.with_opacity(0.92, "#e31c18"))
 RAIL = INK
+
+# 10.34.0: the waves follow the GPU load. Radians a second and the wave's height as a share of its box, at 0 % and
+# 100 % load; FIXED_* is 10.31.0's look, kept when there is no GPU reading.
+SPEED_IDLE, SPEED_FULL, FIXED_SPEED = 0.45, 3.6, 1.55
+HEIGHT_IDLE, HEIGHT_FULL, FIXED_HEIGHT = 0.12, 0.44, 0.36
+EASE_SECONDS = 1.2    # how quickly the shown load catches up with a new reading
 
 APPROVING = {"APPROVE", "APPROVED", "CONDITIONAL", "CONDITIONAL_APPROVAL"}
 DENYING = {"DENY", "DENIED"}
@@ -235,16 +247,47 @@ def _plot(result: Reading, names: Dict[str, str]) -> List[cv.Shape]:
 HARMONICS_TOP, HARMONICS_BOTTOM = 230, 306
 
 
-def build_harmonics(result: Reading, now: float, *, moving: bool) -> ft.Container:
-    """PHASE HARMONICS: waveform.tsx's tubes for the voters' worst offset, one frame at `now` (still when not moving)."""
+def gpu_load(telemetry: object) -> Optional[float]:
+    """The GPU load from a telemetry snapshot, 0 to 1, or None when there is no usable reading."""
+    latest = telemetry.get("latest") if isinstance(telemetry, dict) else None
+    gpu = latest.get("gpu") if isinstance(latest, dict) else None
+    value = gpu.get("usage_percent") if isinstance(gpu, dict) else None
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or math.isnan(value):
+        return None
+    return min(1.0, max(0.0, float(value) / 100.0))
+
+
+def wave_speed(load: Optional[float]) -> float:
+    """Radians a second: slow at no load, fast at full load, 10.31.0's pace without a reading."""
+    return FIXED_SPEED if load is None else SPEED_IDLE + (SPEED_FULL - SPEED_IDLE) * load
+
+
+def wave_height(load: Optional[float]) -> float:
+    """The wave's height as a share of its box: low at no load, tall at full load."""
+    return FIXED_HEIGHT if load is None else HEIGHT_IDLE + (HEIGHT_FULL - HEIGHT_IDLE) * load
+
+
+def ease_load(shown: Optional[float], target: Optional[float], seconds: float) -> Optional[float]:
+    """The load the waves show after `seconds`, moving smoothly from `shown` towards the latest reading `target`."""
+    if target is None or shown is None:
+        return target
+    return shown + (target - shown) * (1.0 - math.exp(-max(0.0, seconds) / EASE_SECONDS))
+
+
+def build_harmonics(result: Reading, now: float, *, moving: bool, load: Optional[float] = None,
+                    phase: Optional[float] = None) -> ft.Container:
+    """PHASE HARMONICS: waveform.tsx's tubes for the voters' worst offset, one frame (still when not moving).
+
+    10.34.0: `load` (0 to 1, the GPU load) sets the waves' height, and `phase` is how far they have run, which the
+    window advances at `wave_speed(load)`; without a phase they run at that speed from `now`."""
     width, height = WIDTH - 4, HARMONICS_BOTTOM - HARMONICS_TOP
     top, bottom = 8.0, height - 8.0
     middle = (top + bottom) / 2
-    amplitude = (bottom - top) * 0.36
+    amplitude = (bottom - top) * wave_height(load)
     span = math.pi * 2 * 1.25
     worst = result.worst[1] if result.worst else 0.0
     drift = math.radians(worst)
-    t = now if moving else 0.0
+    run = (phase if phase is not None else now * wave_speed(load)) if moving else 0.0
     shapes: List[cv.Shape] = [_box(0, 0, width, height, WAVE_BG)]
     for column in range(1, 5):
         cx = width * column / 5
@@ -257,7 +300,7 @@ def build_harmonics(result: Reading, now: float, *, moving: bool) -> ft.Containe
             f = k / max(1, strands - 1)
             colour = colours[0] if len(colours) == 1 else colours[0] if f < 0.35 else colours[1] if f < 0.7 \
                 else colours[2]
-            points = [(i / steps * width, middle + math.sin(i / steps * span - t * 1.55 + offset + f * 1.25)
+            points = [(i / steps * width, middle + math.sin(i / steps * span - run + offset + f * 1.25)
                        * amplitude) for i in range(steps + 1)]
             shapes.append(cv.Path([cv.Path.MoveTo(*points[0]), *[cv.Path.LineTo(*p) for p in points[1:]]],
                                   paint=ft.Paint(color=colour, stroke_width=line_width,
@@ -267,8 +310,8 @@ def build_harmonics(result: Reading, now: float, *, moving: bool) -> ft.Containe
             if not rings:
                 break
             u = i / steps
-            phase = u * span - t * 1.55 + offset
-            y0, y1 = middle + math.sin(phase) * amplitude, middle + math.sin(phase + 1.25) * amplitude
+            angle = u * span - run + offset
+            y0, y1 = middle + math.sin(angle) * amplitude, middle + math.sin(angle + 1.25) * amplitude
             half = max(3.0, abs(y1 - y0) / 2)
             shapes.append(cv.Oval(u * width - 4, (y0 + y1) / 2 - half, 8, 2 * half,
                                   ft.Paint(color=colours[1], stroke_width=1, style=ft.PaintingStyle.STROKE)))
@@ -279,11 +322,13 @@ def build_harmonics(result: Reading, now: float, *, moving: bool) -> ft.Containe
     shapes += [_box(0, top - 2, width, 3, RAIL), _box(0, bottom - 1, width, 3, RAIL)]
     canvas = cv.Canvas(shapes=shapes, width=width, height=height)
     return ft.Container(canvas, left=2, top=HARMONICS_TOP, width=width, height=height,
-                        data={"role": HARMONICS_ROLE, "moving": moving, "offset": worst})
+                        data={"role": HARMONICS_ROLE, "moving": moving, "offset": worst, "load": load,
+                              "height": round(amplitude, 2)})
 
 
 def build_sync_panel(theme: Theme, result: Reading, names: Dict[str, str], now: float, *, moving: bool,
-                     left: float = 0.0, top: float = 0.0) -> ft.Container:
+                     left: float = 0.0, top: float = 0.0, load: Optional[float] = None,
+                     phase: Optional[float] = None) -> ft.Container:
     """The panel, WIDTH x HEIGHT, at (left, top) in the board's drawing."""
     label, japanese, fill, ink = PLATES[result.state]
     shapes: List[cv.Shape] = [
@@ -306,7 +351,8 @@ def build_sync_panel(theme: Theme, result: Reading, names: Dict[str, str], now: 
         _text(98, 217, "同調波形", FRAME, 9),
     ]
     canvas = cv.Canvas(shapes=shapes, width=WIDTH, height=HEIGHT, data={"role": "magi_sync_canvas"})
-    panel = ft.Stack([canvas, build_harmonics(result, now, moving=moving)], width=WIDTH, height=HEIGHT)
+    panel = ft.Stack([canvas, build_harmonics(result, now, moving=moving, load=load, phase=phase)],
+                     width=WIDTH, height=HEIGHT)
     return ft.Container(panel, left=left, top=top, width=WIDTH, height=HEIGHT,
                         data={"role": ROLE, "state": result.state, "ratio": result.ratio})
 

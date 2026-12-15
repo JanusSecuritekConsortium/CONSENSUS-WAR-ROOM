@@ -1,5 +1,20 @@
 # Changelog
 
+## 10.34.0 - the PHASE HARMONICS waves follow the GPU load (2026-12-15)
+
+Owner, 15 Dec: the waves "should mark something like GPU load"; "Yes, follow GPU".
+
+### Changed
+- **The PHASE HARMONICS waves follow the graphics card's load** (EVA and NERV themes, the SYNCHRONIZATION panel left
+  of the MAGI board). Until now they ran at one fixed speed whether the card was idle or busy. They now take the same
+  reading as the telemetry's GPU gauge (CASPER): slow and low when the card is quiet, faster and taller as it works
+  harder, so a local model answering shows in them. The reading comes with the window's usual telemetry refresh,
+  every few seconds, and the waves ease towards each new value instead of jumping. Without a GPU reading they keep
+  the old fixed pace and height. The offset line that shows a voter standing apart works as before, and with motion
+  off the waves stand still at the current load's height.
+- Checked before the change, with a mock vote and no window: the waves moved about 12 times a second before, during
+  and after a 22-second vote, never pausing more than a fifth of a second.
+
 ## 10.33.1 - 10.33.0 seen in a real window (2026-12-15)
 
 Owner, 15 Dec: "check it in a real window now".

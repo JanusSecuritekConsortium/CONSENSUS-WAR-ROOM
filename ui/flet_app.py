@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -307,6 +308,11 @@ class GuiState:
     deliberation_repairs: Dict[str, tuple[str, float]] = field(default_factory=dict)
     # 10.31.0: the voters' offsets after each answer of this vote, for the MAGI SYNCHRONIZATION panel's drift.
     sync_history: List[Dict[str, float]] = field(default_factory=list)
+    # 10.34.0: the PHASE HARMONICS waves follow the GPU load: the load they show (eased), how far they have run, and
+    # when the fast tick last moved them.
+    harmonics_load: Optional[float] = None
+    harmonics_phase: float = 0.0
+    harmonics_at: float = 0.0
     # 10.31.0: the MAGI ALERT FLASH card a finished vote raised (ui/components/magi_alert_flash.py), or None.
     magi_flash: Any = None
     monolith_feedback: Dict[str, tuple[str, float]] = field(default_factory=dict)
@@ -4073,12 +4079,25 @@ def _sync_details(state: GuiState) -> Dict[str, Dict[str, object]]:
 def _board_sync(state: GuiState) -> Optional[ft.Control]:
     """10.31.0: the MAGI themes' SYNCHRONIZATION panel with its PHASE HARMONICS, left of the board; None otherwise.
     10.32.1: the waves run all the time, idle too (owner: "Either when you submit a query or on idle, make it move"),
-    unless motion is off."""
+    unless motion is off. 10.34.0: their speed and height follow the GPU load (_advance_harmonics)."""
     if state.theme.key not in magi_look.MAGI_THEMES:
         return None
     result = magi_sync.reading(_sync_details(state), state.sync_history)
     moving = not (state.reduced_motion or not state.directorate_animation)
-    return magi_sync.build_sync_panel(state.theme, result, _sync_names(state), time.monotonic(), moving=moving)
+    load = state.harmonics_load if state.harmonics_at else magi_sync.gpu_load(state.telemetry_snapshot)
+    return magi_sync.build_sync_panel(state.theme, result, _sync_names(state), time.monotonic(), moving=moving,
+                                      load=load, phase=state.harmonics_phase)
+
+
+def _advance_harmonics(state: GuiState, now: float) -> None:
+    """10.34.0: move the waves on by the time since the last tick, at the speed the GPU load gives, and ease the
+    load they show towards the latest reading (the telemetry refresh reads it every few seconds)."""
+    seconds = min(1.0, max(0.0, now - state.harmonics_at)) if state.harmonics_at else 0.0
+    state.harmonics_load = magi_sync.ease_load(state.harmonics_load, magi_sync.gpu_load(state.telemetry_snapshot),
+                                               seconds)
+    state.harmonics_phase = (state.harmonics_phase + seconds * magi_sync.wave_speed(state.harmonics_load)) \
+        % (2 * math.pi)
+    state.harmonics_at = now
 
 
 def _window_minimised(page: ft.Page) -> bool:
@@ -4127,11 +4146,14 @@ def _tick_board_motion(page: ft.Page, state: GuiState) -> None:
                         shown.content = fresh.content
                         shown.data = fresh.data
                         changed.append(shown)
-                # 10.31.0: the MAGI PHASE HARMONICS waves run; 10.32.1: always, idle too, not only during a vote.
+                # 10.31.0: the MAGI PHASE HARMONICS waves run; 10.32.1: always, idle too, not only during a vote;
+                # 10.34.0: at the speed and height the GPU load gives.
                 waves = magi_sync.find_harmonics(board) if state.theme.key in magi_look.MAGI_THEMES else None
                 if waves is not None:
+                    _advance_harmonics(state, now)
                     result = magi_sync.reading(_sync_details(state), state.sync_history)
-                    fresh = magi_sync.build_harmonics(result, now, moving=True)
+                    fresh = magi_sync.build_harmonics(result, now, moving=True, load=state.harmonics_load,
+                                                      phase=state.harmonics_phase)
                     waves.content, waves.data = fresh.content, fresh.data
                     changed.append(waves)
                 if changed:
