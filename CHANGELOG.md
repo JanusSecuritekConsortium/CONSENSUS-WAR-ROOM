@@ -1,5 +1,18 @@
 # Changelog
 
+## 10.33.1 - 10.33.0 seen in a real window (2026-12-15)
+
+Owner, 15 Dec: "check it in a real window now".
+
+### Documentation
+- **10.33.0 checked in a real program window** (from source, example data, a mock vote in which one voter fails).
+  The EMERGENCY card shows in the countdown's place on the EVA theme, with its blinking red tapes, the scrolling
+  VOTE FAILED band and the 非常事態 / EMERGENCY plates. Minimising the window stopped the board's redraws (about 12 a
+  second on screen, none in six seconds minimised) and restoring it brought them back at once, drawn where they
+  should be.
+- **The 10.33.0 entry is corrected:** the EMERGENCY card, as in EVA-UI, draws no small tag, so "VOTER FAILED" does
+  not appear on it; a failed voter and a failed submission look the same.
+
 ## 10.33.0 - three proposals of the 14 Dec review (2026-12-15)
 
 Owner, 15 Dec: "proceed with the changes found out during night session": proposals 71, 72 and 73 of the Codex review
@@ -15,8 +28,8 @@ of 14 Dec.
 
 ### Changed
 - **A vote a failed voter cut short raises the EMERGENCY card (72).** On the EVA and NERV themes, a vote that ended
-  NO CONSENSUS because a voter's model failed now shows the EMERGENCY alert card for four seconds, tagged VOTER FAILED
-  (a failed submission keeps SUBMISSION FAILED). Finished votes are unchanged.
+  NO CONSENSUS because a voter's model failed now shows the EMERGENCY alert card for four seconds, the same card as a
+  failed submission (VOTE FAILED, 非常事態 / EMERGENCY). Finished votes are unchanged.
 - **The board's motion rests while the window is minimised (73).** The PHASE HARMONICS waves, the countdown's
   hundredths and the cores' flicker were redrawn about 15 times a second even with the window minimised. Nothing of
   that runs now while it is minimised; on screen everything moves exactly as before, and the first moment after the
