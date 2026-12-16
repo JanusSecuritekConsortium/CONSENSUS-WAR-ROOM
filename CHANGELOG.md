@@ -1,5 +1,15 @@
 # Changelog
 
+## 10.34.3 - the EMERGENCY English word is readable (2026-12-16)
+
+The owner asked: "make the EMERGENCY English word readable". On the EMERGENCY card (EVA and NERV themes), the small
+English word under each 非常事態 plate was 7.5 px and ran into the bottom of the kanji.
+
+- The English now has its own line under the kanji, at 10 px with a little letter spacing, clear of them by about
+  2 px; the plate is about 5 px taller and stays centred on the chevron tape.
+- Only the EMERGENCY plates changed. The DANGER and ALERT cards, colours, blinking and timings are as before.
+- Tests: 6 new, including a check that the font measurements behind the layout match the bundled fonts.
+
 ## 10.34.2 - four issues of the 16 Dec report (2026-12-16)
 
 The owner passed on a report of four issues; all four were real.

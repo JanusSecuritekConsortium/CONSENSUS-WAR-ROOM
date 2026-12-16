@@ -15,7 +15,9 @@ countdown comes back. Three looks, as in EVA-UI:
   alert      the verdict is ESCALATE or HUMAN REVIEW: orange-red field, black arrow tapes running inward, a black word
              that fades out while a caution bar takes its place.
 
-Every Japanese plate carries its English word under it. Blinking is at most 3 a second (EVA-UI's photosensitivity
+Every Japanese plate carries its English word under it. On the EMERGENCY plates (10.34.3, owner 16 Dec 2026: "make
+the EMERGENCY English word readable") the English has its own line under the kanji, larger and clear of it; before,
+it was 7.5 px and ran into the bottom of 非常事態. Blinking is at most 3 a second (EVA-UI's photosensitivity
 cap); with reduced motion the card does not show at all and the countdown simply stays.
 
 Credit: EVA-UI (Evangelion UI) by Soham Waychal, https://www.ff.bio/ui/evangelion, MIT License: alert-flash.tsx and
@@ -156,18 +158,46 @@ def _word_track(flash: Flash, t: float, top: float, height: float, size: float, 
                   data={"role": "alert_flash_word"}) for k in range(count)]
 
 
-def _plate(x, y, jp, english, fg, border, bg=None, size=18.6, opacity=1.0) -> List[cv.Shape]:
-    """A kanji plate with its English under the kanji (never Japanese alone)."""
-    w = max(len(jp) * size * 1.08, len(english) * 5.2) + 2 * size * 0.25
-    h = size * 1.62
+# Where the ink sits inside a line of text, as shares of the size below the text's top (measured from the fonts):
+# the squeezed Mincho's kanji run from 0.30 to 1.25, Barlow Condensed Bold's capitals from 0.29 to 1.01.
+MINCHO_INK = (0.30, 1.25)
+CAPS_INK = (0.29, 1.01)
+PLATE_PAD, PLATE_GAP = 2.5, 2.4
+EMERGENCY_ENGLISH = 10.0
+ENGLISH_SPACING = 0.6
+
+
+def stacked_plate_height(size: float, english_size: float) -> float:
+    """A plate whose English has its own line: padding, the kanji's ink, a gap, the capitals' ink, padding."""
+    kanji = (MINCHO_INK[1] - MINCHO_INK[0]) * size
+    caps = (CAPS_INK[1] - CAPS_INK[0]) * english_size
+    return PLATE_PAD + kanji + PLATE_GAP + caps + PLATE_PAD
+
+
+def _plate(x, y, jp, english, fg, border, bg=None, size=18.6, opacity=1.0,
+           english_size: Optional[float] = None) -> List[cv.Shape]:
+    """A kanji plate with its English under the kanji (never Japanese alone).
+
+    With `english_size` (the EMERGENCY plates, 10.34.3) the English gets a line of its own under the kanji's ink,
+    instead of a small word laid over the kanji's lower edge."""
+    if english_size:
+        w = max(len(jp) * size * 1.08, len(english) * english_size * 0.62) + 2 * size * 0.25
+        h = stacked_plate_height(size, english_size)
+        jp_top = y + PLATE_PAD - MINCHO_INK[0] * size
+        english_top = y + PLATE_PAD + (MINCHO_INK[1] - MINCHO_INK[0]) * size + PLATE_GAP - CAPS_INK[0] * english_size
+        english_style = (english_size, ENGLISH_SPACING)
+    else:
+        w = max(len(jp) * size * 1.08, len(english) * 5.2) + 2 * size * 0.25
+        h = size * 1.62
+        jp_top, english_top, english_style = y + 2, y + h - 9.5, (7.5, None)
     shapes: List[cv.Shape] = []
     if bg:
         shapes.append(cv.Rect(x - w / 2, y, w, h, paint=_paint(bg, opacity)))
     shapes += [cv.Rect(x - w / 2, y, w, h, paint=_paint(border, opacity, stroke=1.6)),
-               _text(x, y + 2, jp, fg, size, opacity, align=ft.alignment.top_center, family=magi_look.MINCHO,
+               _text(x, jp_top, jp, fg, size, opacity, align=ft.alignment.top_center, family=magi_look.MINCHO,
                      data={"role": "alert_flash_plate"}),
-               _text(x, y + h - 9.5, english, fg, 7.5, opacity, align=ft.alignment.top_center,
-                     data={"role": "alert_flash_plate_english"})]
+               _text(x, english_top, english, fg, english_style[0], opacity, align=ft.alignment.top_center,
+                     data={"role": "alert_flash_plate_english"}, spacing=english_style[1])]
     return shapes
 
 
@@ -193,7 +223,9 @@ def _emergency(flash: Flash, t: float, still: bool) -> List[cv.Shape]:
             # the plates drift right and fade in and out at the edges (the canvas cannot clip them)
             fade_in = min(1.0, (x - 38) / 20, (WIDTH - 38 - x) / 20)
             if fade_in > 0:
-                shapes += _plate(x, top + row / 2 - 15, flash.jp, flash.english, RED, RED_DEEP, INK, 15, fade_in)
+                plate = stacked_plate_height(15, EMERGENCY_ENGLISH)
+                shapes += _plate(x, top + (row - plate) / 2, flash.jp, flash.english, RED, RED_DEEP, INK, 15, fade_in,
+                                 english_size=EMERGENCY_ENGLISH)
     shapes += [cv.Line(0, row, WIDTH, row, _paint(WORD, stroke=2.2)),
                cv.Line(0, row + band, WIDTH, row + band, _paint(WORD, stroke=2.2))]
     shapes += _word_track(flash, t, row, band, HEIGHT * 0.3 * 0.62, WORD, 1.0, still)
