@@ -174,6 +174,17 @@ def _literal_unit(word: str) -> str:
     return _unit_of(word) or "literal:" + word.lower().replace("º", "°").replace(" ", "")
 
 
+# 10.35.4 (owner 16 Dec 2026: "Fix it here"): a small joining word after a number is never its unit, so
+# "5% of late bookings" and "five percent of late bookings" agree again, as approved in 10.16.0, instead of
+# "of" counting as an unsupported unit that makes every wording differ. Real unknown units stay literal.
+_NOT_UNITS = frozenset({
+    "a", "an", "the", "of", "for", "at", "to", "in", "on", "into", "onto", "by", "from", "with", "without",
+    "within", "over", "under", "above", "below", "before", "after", "during", "until", "since", "than",
+    "between", "across", "through", "via", "and", "or", "nor", "but", "then", "if", "when", "while", "unless",
+    "as", "is", "are", "be", "was", "were", "will", "should", "must", "can", "may", "each", "every", "more",
+    "less", "fewer", "most", "least", "only", "not", "no"})
+
+
 def _units(text: str) -> tuple:
     """Complete units in numeric order. Unknown words and compound units stay distinct.
 
@@ -184,13 +195,16 @@ def _units(text: str) -> tuple:
     text = _with_digits(text)
     for match in _NUMBER_AND_UNIT.finditer(text):
         word = match.group(1)
+        if word and word.lower() in _NOT_UNITS:
+            word, end = None, match.start(1)  # "5% of ...": no unit (10.35.4)
+        else:
+            end = match.end(1) if word else match.end()
         unit = _literal_unit(word) if word else ""
-        end = match.end(1) if word else match.end()
         if unit == "degree":
             scale = match.group(2)
             if scale and _unit_of(scale) in _SCALES:
                 unit, end = _unit_of(scale), match.end(2)
-            elif scale and scale.lower() not in {"and", "then", "or", "of", "at", "in", "to"}:
+            elif scale and scale.lower() not in _NOT_UNITS:
                 unit, end = "degree:" + _literal_unit(scale), match.end(2)
         if word and word.lower() == "per" and NUMBER.match(text, match.start()).group().rstrip().endswith("%"):
             unit, end = "", match.start(1)  # "5% per hour": per belongs to the compound unit.

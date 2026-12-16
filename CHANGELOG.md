@@ -1,5 +1,19 @@
 # Changelog
 
+## 10.35.4 - "5%" and "five percent" agree again (2026-12-16)
+
+The owner asked to fix the two tests that 10.35.1 broke ("Fix it here"). GitHub's checks had failed since 10.35.2.
+
+- 10.35.1 made every unknown word after a number an unsupported unit, which then needs the same wording from every
+  voter. Small joining words counted too, so in "5% of late bookings" the word "of" became a unit, and "5%",
+  "five percent" and "5 per cent" of the same condition stopped being settled. That agreement was approved in
+  10.16.0. Joining words such as of, for, at, to, and, or, each and than are now never a unit.
+- Real unknown units stay as 10.35.1 made them: "3 analysts" and "3 engineers", or "5 fluid ounces" and
+  "5 fluid gallons", still go to the owner. The same list now also decides when a word after "degrees" is a scale.
+- An older test expected no unit for "3 times" and "3 retries". 10.35.1 reads both as a count on purpose; they
+  still agree, so only the expected label changed.
+- Tests: 16 new.
+
 ## 10.35.3 - background jobs no longer bring the minimised window back (2026-12-16)
 
 The owner asked: "stop the background jobs from bringing the minimised window back".

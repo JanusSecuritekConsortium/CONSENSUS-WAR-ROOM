@@ -239,7 +239,8 @@ def test_64_days_and_years_differ_but_times_and_retries_agree():
     from core.voting.decision_points import _units
     assert _units("keep logs 30 days") != _units("keep logs 30 years")
     assert _units("keep logs thirty days") == _units("keep logs for 30 days") == ("day",)
-    assert _units("retry 3 times") == _units("retry 3 retries") == ("",)
+    # 10.35.1 reads times and retries as one "count" unit; they still agree (10.35.4 updated this label).
+    assert _units("retry 3 times") == _units("retry 3 retries") == ("count",)
     assert _units("cap at 5 GB") == ("gb",) and _units("pay 40 euros") == ("euro",)
 
 
