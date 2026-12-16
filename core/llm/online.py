@@ -409,26 +409,40 @@ def _too_slow(timeout: float, request: Optional[httpx.Request] = None) -> httpx.
 
 
 def _post(url: str, headers: Dict[str, str], body: Dict[str, Any], timeout: float) -> httpx.Response:
-    """One request, `timeout` seconds in all (10.34.2, report of 16 Dec 2026). httpx's own timeout counts each wait
-    for data, so an answer that kept trickling in (a provider sending keep-alive spaces while its model writes) ran
-    past the limit the countdown showed. The answer is read piece by piece and given up once the limit has passed."""
-    deadline = time.monotonic() + timeout
-    with httpx.Client(timeout=timeout) as client:
-        with client.stream("POST", url, headers=headers, json=body) as response:
-            pieces = []
-            for piece in response.iter_bytes():
-                pieces.append(piece)
-                if time.monotonic() > deadline:
-                    raise _too_slow(timeout, response.request)
-            if time.monotonic() > deadline:
-                raise _too_slow(timeout, response.request)
-            plain = [(name, value) for name, value in response.headers.items()
-                     if name.lower() not in ("content-encoding", "content-length", "transfer-encoding")]
-            return httpx.Response(response.status_code, headers=plain, content=b"".join(pieces),
-                                  request=response.request)
+    """Use the same full-request deadline for calls with and without cancellation.
+
+    A deadline checked only after body chunks cannot stop trickling response headers.
+    The asynchronous sender closes its connection when the whole request times out.
+    """
+    return _CancellablePost()(url, headers, body, timeout)
 
 
 CANCEL_CLEANUP_SECONDS = 5.0  # how long a cancel waits for the stopped request to close its connection
+
+
+async def _prepare_http_client(timeout: float, transport) -> httpx.AsyncClient:
+    """Cold TLS setup may block. Do only construction off-loop, never the request.
+
+    A cancelled setup is allowed to finish preparing its unused client, then closes it;
+    it cannot send anything. Its executor is separate from asyncio's shutdown-waited
+    default executor, so cold imports/certificate loading cannot defeat the deadline.
+    """
+    pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="online-setup")
+    future = pool.submit(httpx.AsyncClient, timeout=timeout, transport=transport)
+    try:
+        return await asyncio.wrap_future(future)
+    except BaseException:
+        def discard(done):
+            if done.cancelled() or done.exception() is not None:
+                return
+            client = done.result()
+            # A callback may run in the event-loop thread if construction just ended.
+            threading.Thread(target=lambda: asyncio.run(client.aclose()),
+                             name="online-unused-client", daemon=True).start()
+        future.add_done_callback(discard)
+        raise
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 class _CancellablePost:
@@ -447,7 +461,16 @@ class _CancellablePost:
         self._task: Optional[asyncio.Task] = None
 
     def __call__(self, url: str, headers: Dict[str, str], body: Dict[str, Any], timeout: float) -> httpx.Response:
-        return asyncio.run(self._send(url, headers, body, timeout))
+        def send():
+            return asyncio.run(self._send(url, headers, body, timeout))
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return send()
+        # A synchronous caller may itself run inside an async host. Preserve that
+        # supported calling context without nesting asyncio.run in its event loop.
+        with ThreadPoolExecutor(max_workers=1, thread_name_prefix="online-request") as pool:
+            return pool.submit(send).result()
 
     async def _send(self, url: str, headers: Dict[str, str], body: Dict[str, Any], timeout: float) -> httpx.Response:
         with self._lock:
@@ -455,12 +478,18 @@ class _CancellablePost:
                 raise asyncio.CancelledError("cancelled before the request was sent")
             self._loop, self._task = asyncio.get_running_loop(), asyncio.current_task()
         try:
-            async with httpx.AsyncClient(timeout=timeout, transport=self.transport) as client:
-                # 10.34.2: `timeout` is the whole request's limit, not each wait for data (see _post).
-                try:
-                    return await asyncio.wait_for(client.post(url, headers=headers, json=body), timeout)
-                except asyncio.TimeoutError:
-                    raise _too_slow(timeout) from None
+            async def request():
+                client = await _prepare_http_client(timeout, self.transport)
+                async with client:
+                    with self._lock:
+                        if self._cancelled:
+                            raise asyncio.CancelledError("cancelled while preparing the request")
+                    return await client.post(url, headers=headers, json=body)
+            try:
+                # Includes cold TLS/client setup, connection, headers and the full body.
+                return await asyncio.wait_for(request(), timeout)
+            except asyncio.TimeoutError:
+                raise _too_slow(timeout) from None
         finally:
             with self._lock:
                 self._loop = self._task = None

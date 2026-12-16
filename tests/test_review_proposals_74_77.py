@@ -47,7 +47,8 @@ def test_74_a_currency_sign_before_the_number_is_its_unit(text, unit):
 def test_74_a_unit_after_the_number_still_wins_and_each_number_reads_its_own_sign():
     assert dp._units("Cap the budget at $100 USD") == ("dollar",)
     assert dp._units("Spend between $5 and €10") == ("dollar", "euro")
-    assert dp._units("Spend $100 per month") == ("dollar",)
+    # Follow-up: keep the denominator too, so monthly and annual budgets differ.
+    assert dp._units("Spend $100 per month") == ("compound:dollar/month",)
 
 
 def test_74_dollars_and_euros_before_the_amount_are_never_settled():

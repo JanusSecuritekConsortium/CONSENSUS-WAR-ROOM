@@ -125,6 +125,10 @@ def _keep_owner_fields(path: Path, record: Dict[str, Any]) -> None:
             record[key] = current[key]
 
 
+CANCELLING_DETAIL = ("Cancellation requested. The vote will stop before the next voter's turn if verdict saving "
+                     "has not already begun. Check this ticket for its final result.")
+
+
 LATE_CANCEL_DETAIL = ("A cancel request arrived while the verdict was being saved, too late to stop it: the vote "
                       "finished and its verdict is saved.")
 
@@ -498,7 +502,7 @@ def status(ticket: str, *, jobs_dir: Path = JOBS_DIR) -> Dict[str, Any]:
                             "Answer with tribunal_answer; the vote then reruns with the answers. Without an answer "
                             f"it ends with its current result after {int(ANSWER_WAIT.total_seconds() // 3600)} hours.")
     if record.get("status") in ACTIVE and record.get("cancel_requested"):
-        record["detail"] = "Cancelling: the vote stops before the next voter's turn. Nothing is saved as a verdict."
+        record["detail"] = "Cancelling: " + CANCELLING_DETAIL
     return record
 
 
@@ -559,7 +563,7 @@ def cancel(ticket: str, *, jobs_dir: Path = JOBS_DIR) -> Dict[str, Any]:
         stored.update(cancel_requested=True, cancel_requested_at=now)
         _write(path, stored)
     return {"ticket": ticket, "status": "cancelling",
-            "detail": "The vote stops before the next voter's turn. Nothing is saved as a verdict."}
+            "detail": CANCELLING_DETAIL}
 
 
 def _asker(path: Path, record: Dict[str, Any], *, wait: timedelta = ANSWER_WAIT, poll: float = ANSWER_POLL,
@@ -626,6 +630,14 @@ def _saving_marker(path: Path) -> Path:
     return path.with_suffix(".saving")
 
 
+def _remove_marker(path: Path) -> None:
+    """Auxiliary cleanup must not prevent final ticket publication."""
+    try:
+        path.unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
 def _mark_saving_verdict(path: Path, record: Dict[str, Any]) -> None:
     """The last cancel check, just before the verdict is saved (proposal 68 of the 13 Dec review).
 
@@ -646,7 +658,7 @@ def _mark_saving_verdict(path: Path, record: Dict[str, Any]) -> None:
     try:
         _mark_ticket_saving(path, record)
     except SubmissionCancelled:
-        marker.unlink(missing_ok=True)
+        _remove_marker(marker)
         raise
 
 
@@ -804,6 +816,8 @@ def run(ticket: str, *, jobs_dir: Path = JOBS_DIR, deliberate: Optional[Callable
         record["cancelled_at"] = record["finished_at"]
     try:
         _final_save(path, record)
+        # Publish before cleanup; retain the marker if every final-write attempt fails.
+        _remove_marker(_saving_marker(path))
     finally:
         # Proposal 75: the heartbeat stops only after the last write, so a slow write never reads as a dead run.
         _stop_heartbeat(path, done, heartbeat)
@@ -813,8 +827,7 @@ def run(ticket: str, *, jobs_dir: Path = JOBS_DIR, deliberate: Optional[Callable
 def _stop_heartbeat(path: Path, done: threading.Event, heartbeat: threading.Thread) -> None:
     done.set()
     heartbeat.join()
-    path.with_suffix(".alive").unlink(missing_ok=True)
-    _saving_marker(path).unlink(missing_ok=True)
+    _remove_marker(path.with_suffix(".alive"))
 
 
 # Proposal 75 of the 15 Dec review (owner 16 Dec 2026: "proceed with proposals 74 to 77"): the last write of a

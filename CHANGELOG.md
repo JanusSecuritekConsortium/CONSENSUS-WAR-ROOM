@@ -1,5 +1,20 @@
 # Changelog
 
+## 10.35.1 - complete the four-issue review follow-up (2026-12-16)
+
+- Approval summaries retain compound-unit denominators and powers. Unknown units are compared literally, and
+  uncertain wording goes to the owner's decision instead of being called settled. Exact supported simple-unit
+  conversions and explicit count synonyms still agree. Prefix currencies and ambiguous grouped numbers from
+  10.35.0 are preserved; currency rates retain their denominator too.
+- The save marker stays until the finished ticket is published, including the final-write retries. Failed marker
+  cleanup cannot suppress the result, and a failed final publication retains its marker. A pending cancellation
+  reports a request rather than promising no verdict before the worker confirms its final state.
+- Both synchronous and cancellable online requests use a deadline covering client preparation, connection,
+  response headers and the full body. Slow preparation runs off the event loop; preparation abandoned at timeout
+  closes its unused client and cannot send a request. Synchronous calls from an async host remain supported.
+- Test record isolation from 10.34.2 is retained and independently rechecked. Added 31 regression cases for the
+  review counterexamples, final publication/cleanup failures, conservative unit comparisons and request deadlines.
+
 ## 10.35.0 - proposals 74 to 77 of the 15 Dec review (2026-12-16)
 
 The owner said: "proceed with proposals 74 to 77".

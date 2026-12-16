@@ -126,6 +126,7 @@ UNIT_WORDS = {
     "litre": {"l", "litre", "litres", "liter", "liters", "litro", "litros"},
     "gallon": {"gal", "gallon", "gallons", "galon", "galón", "galones"},
     "kmh": {"kph", "kmh"}, "mph": {"mph"},
+    "count": {"time", "times", "retry", "retries", "attempt", "attempts"},
 }
 _SCALES = ("celsius", "fahrenheit", "kelvin")
 # After the number: a unit word, a degree sign with its scale ("20°C", "20 º F"), or a symbol; then the next word,
@@ -163,23 +164,46 @@ def _numbers(text: str) -> tuple:
     return tuple(values)
 
 
+# Keep powers and the entire compound unit; an unsupported unit is compared literally,
+# never silently reduced to a bare number (follow-up to the 16 Dec review).
+_UNIT_SUFFIX = re.compile(
+    r"(?:[²³]|\^[+-]?\d+)?(?:\s*(?:/|[·*]|\bper\b)\s*[^\s,;()]+)*", re.I)
+
+
+def _literal_unit(word: str) -> str:
+    return _unit_of(word) or "literal:" + word.lower().replace("º", "°").replace(" ", "")
+
+
 def _units(text: str) -> tuple:
-    """The unit after each number, in order, when it is a known unit of time, size or money (proposal 64, owner
-    13 Dec 2026: "Don't ask me unless it's very major"): "keep logs 30 days" and "keep logs 30 years" have the same
-    key words and numbers and were listed as settled. Other words after a number are not compared, so "3 times" and
-    "3 retries" still agree; an unknown unit can only miss a difference, as before.
-    Proposal 74 of the 15 Dec review: when no unit follows a number, a currency sign written directly before it
-    (one space allowed) is its unit, so "Cap the budget at $100" and "Cap the budget at €100" differ."""
+    """Complete units in numeric order. Unknown words and compound units stay distinct.
+
+    Exact conversions are limited to the supported simple units. Counts have an explicit
+    synonym group (times/retries); other unknown words are never assumed equivalent.
+    """
     units = []
     text = _with_digits(text)
     for match in _NUMBER_AND_UNIT.finditer(text):
-        unit = _unit_of(match.group(1))
-        if unit == "degree":  # "20 degrees Celsius": the scale word after it decides (10.34.2)
-            scale = _unit_of(match.group(2))
-            unit = scale if scale in _SCALES else unit
-        if not unit:
-            before = _CURRENCY_BEFORE.search(text, max(0, match.start() - 2), match.start())
-            unit = _unit_of(before.group(1)) if before else ""
+        word = match.group(1)
+        unit = _literal_unit(word) if word else ""
+        end = match.end(1) if word else match.end()
+        if unit == "degree":
+            scale = match.group(2)
+            if scale and _unit_of(scale) in _SCALES:
+                unit, end = _unit_of(scale), match.end(2)
+            elif scale and scale.lower() not in {"and", "then", "or", "of", "at", "in", "to"}:
+                unit, end = "degree:" + _literal_unit(scale), match.end(2)
+        if word and word.lower() == "per" and NUMBER.match(text, match.start()).group().rstrip().endswith("%"):
+            unit, end = "", match.start(1)  # "5% per hour": per belongs to the compound unit.
+        # Preserve proposal 74's prefix currencies, including rates such as $5/hour.
+        before = _CURRENCY_BEFORE.search(text, max(0, match.start() - 2), match.start())
+        if before and not _unit_of(word):
+            unit = _unit_of(before.group(1))
+            end = NUMBER.match(text, match.start()).end()
+        suffix = _UNIT_SUFFIX.match(text, end).group()
+        if suffix:
+            suffix = re.sub(r"\bper\b", "/", suffix, flags=re.I)
+            suffix = re.sub(r"[^\W\d_]+", lambda part: _literal_unit(part.group()), suffix)
+            unit = "compound:" + unit + re.sub(r"\s+", "", suffix)
         units.append(unit)
     return tuple(units)
 
@@ -239,7 +263,8 @@ def _amounts(text: str) -> tuple:
     numbers, units = _numbers(text), _units(text)
     if len(numbers) != len(units):  # cannot pair them up: compare numbers and units as written, as before
         return numbers + units
-    return tuple(_amount(number, unit) if not number.endswith("%") else number for number, unit in zip(numbers, units))
+    return tuple(_amount(number, unit) if not number.endswith("%") else number + unit
+                 for number, unit in zip(numbers, units))
 
 
 def _comparisons(text: str) -> tuple:
@@ -314,6 +339,10 @@ def decision_points(result: TribunalResult) -> Dict[str, List[str]]:
         named = {member[0] for member in group}
         # Amounts (8) stand for the numbers (3) and units (7) as written (proposal 70).
         same_terms = all(len({member[field] for member in group}) == 1 for field in (4, 6, 8))
+        # A literal unit is deliberately unsupported. Do not infer equivalence from
+        # its leading word when the rest of the condition differs (e.g. fluid ounces).
+        if any("literal:" in unit for member in group for unit in member[7]):
+            same_terms = same_terms and len({member[5] for member in group}) == 1
         if named == voters and same_terms:
             if len({member[5] for member in group}) == 1:
                 points["settled"].append(group[0][1] + ("" if len(voters) == 1 else " (every approving voter)"))
