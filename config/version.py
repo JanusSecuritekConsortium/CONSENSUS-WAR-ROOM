@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 
-SYSTEM_VERSION = "10.34.1"
-SYSTEM_LAST_PATCH_DATE = "2026-12-15"
+SYSTEM_VERSION = "10.34.2"
+SYSTEM_LAST_PATCH_DATE = "2026-12-16"
 SYSTEM_AUTHOR = "Erhardt Von Grupten Mundt"
 SYSTEM_ORGANIZATION = "CONSENSUS project"

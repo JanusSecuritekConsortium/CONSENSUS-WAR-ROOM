@@ -1,5 +1,30 @@
 # Changelog
 
+## 10.34.2 - four issues of the 16 Dec report (2026-12-16)
+
+The owner passed on a report of four issues; all four were real.
+
+### Fixed
+- **Tests no longer write to the real proposal history.** The proposal history, the verdict files a vote writes and
+  the dossiers had no test switch, unlike the decision records, so tests that ran a vote added example proposals to
+  `reports/proposal_history.jsonl` and verdict files to `reports/verdicts`. During tests they now go to the tests' own
+  folder; the program itself still uses `reports`. Nothing already there was changed.
+- **Different units are never listed as settled agreement.** Only time, data size and money were known units, so
+  "Keep the room at 20°C" and "Keep the room at 20°F", or "5 kg" and "5 lb", were read as the same condition and
+  could be listed as agreed by every voter. Temperature (°C, °F, kelvin, and "degrees" with or without a scale),
+  weight, length, volume and speed now count, with pounds sterling, yen and yuan. Metric amounts are compared in one
+  base unit ("1 kg" and "1000 g" agree); other systems are never converted, so "1 lb" and "0.45 kg" show as
+  differing, the cautious side.
+- **A cancel no longer promises "nothing is saved" while the verdict is being saved.** When the "saving the verdict"
+  mark could not be written to the ticket (a stuck lock and a failed write), a cancel arriving just then was
+  accepted with "Nothing is saved as a verdict" and the vote went on to save it. The vote now also leaves a small
+  marker file beside the ticket, which a cancel reads too; and if a cancel still gets through, the finished ticket
+  says the verdict was saved.
+- **Online answers keep to the time limit the countdown shows.** The limit counted each wait for data, so an answer
+  that kept trickling in (a provider sending keep-alive spaces while its model writes) could run past it; the retry
+  without a temperature also got a whole new limit. The limit now covers the whole answer, and the retry gets only
+  the time left.
+
 ## 10.34.1 - three small fixes of the 15 Dec review (2026-12-16)
 
 Night run, from the daily review of 15 Dec (Codex, Gemini and Claude agreed on all three).

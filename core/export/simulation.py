@@ -5,11 +5,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict
 
-from core.paths import SYSTEM_ROOT
+from core.paths import RECORDS_REPORTS_DIR
 from core.simulation.store import SIMULATION_HISTORY_PATH, get_scenario
 
 
-SIMULATION_DOSSIER_DIR = SYSTEM_ROOT / "reports" / "simulation_dossiers"
+SIMULATION_DOSSIER_DIR = RECORDS_REPORTS_DIR / "simulation_dossiers"
 
 
 def export_simulation_dossier(

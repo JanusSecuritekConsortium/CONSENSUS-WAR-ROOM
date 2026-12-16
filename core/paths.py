@@ -59,6 +59,10 @@ SHARED_ARBITER_DIR = resolve_shared_root(SYSTEM_ROOT) / "_ARBITER"
 # Test runs set this (tests/conftest.py) so the deliberations they run never land in the owner's decision records.
 DECISION_STORE_DIR = Path(os.environ["CONSENSUS_TEST_DECISION_DIR"]) if os.environ.get("CONSENSUS_TEST_DECISION_DIR") else SHARED_ARBITER_DIR
 HISTORY_PATH = DECISION_STORE_DIR / "decision_history.json"
+# The proposal history, verdict files and dossiers a vote writes (report of 16 Dec 2026): test runs keep them beside
+# their decision records too. Before, tests that ran a vote added example proposals to the owner's proposal history.
+RECORDS_REPORTS_DIR = (DECISION_STORE_DIR / "reports" if os.environ.get("CONSENSUS_TEST_DECISION_DIR")
+                       else SYSTEM_ROOT / "reports")
 GENESIS_HISTORY_PATH = ARBITER_DIR / "decision_history_genesis.json"
 BUNDLED_CONFIG_PATH = RESOURCE_ROOT / "_ARBITER" / "genesis_config.json"
 OPERATOR_CONFIG_PATH = ARBITER_DIR / "genesis_config.json"

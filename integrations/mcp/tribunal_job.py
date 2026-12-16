@@ -125,15 +125,25 @@ def _keep_owner_fields(path: Path, record: Dict[str, Any]) -> None:
             record[key] = current[key]
 
 
+LATE_CANCEL_DETAIL = ("A cancel request arrived while the verdict was being saved, too late to stop it: the vote "
+                      "finished and its verdict is saved.")
+
+
 def _save(path: Path, record: Dict[str, Any]) -> None:
-    """The worker's write: never overwrites a cancel request the owner wrote meanwhile."""
+    """The worker's write: never overwrites a cancel request the owner wrote meanwhile.
+
+    10.34.2: a finished vote whose ticket still got a cancel request (the verdict was already being saved) says so,
+    so the ticket never leaves "nothing is saved" standing beside a saved verdict."""
+    def write() -> None:
+        _keep_owner_fields(path, record)
+        if record.get("status") == "finished" and record.get("cancel_requested"):
+            record["detail"] = LATE_CANCEL_DETAIL
+        _write(path, record)
     try:
         with _ticket_lock(path):
-            _keep_owner_fields(path, record)
-            _write(path, record)
+            write()
     except TicketBusy:  # a stuck holder must not cost the vote its result
-        _keep_owner_fields(path, record)
-        _write(path, record)
+        write()
 
 
 def _cancel_requested(path: Path) -> bool:
@@ -542,7 +552,9 @@ def cancel(ticket: str, *, jobs_dir: Path = JOBS_DIR) -> Dict[str, Any]:
             stored.update(status="cancelled", detail=CANCELLED_DETAIL, cancelled_at=now, finished_at=now)
             _write(path, stored)
             return {"ticket": ticket, "status": "cancelled", "detail": "Cancelled before it started."}
-        if stored.get("saving_verdict"):  # proposal 68: the voters are done and the verdict is being saved
+        # Proposal 68: the voters are done and the verdict is being saved; 10.34.2: the marker file says so too
+        # when the ticket could not be marked.
+        if stored.get("saving_verdict") or _saving_marker(path).exists():
             raise ValueError("Too late to cancel: the voters have finished and the verdict is being saved.")
         stored.update(cancel_requested=True, cancel_requested_at=now)
         _write(path, stored)
@@ -609,12 +621,36 @@ def _asker(path: Path, record: Dict[str, Any], *, wait: timedelta = ANSWER_WAIT,
     return ask
 
 
+def _saving_marker(path: Path) -> Path:
+    """A small file beside the ticket that says the verdict is being saved (10.34.2, report of 16 Dec 2026)."""
+    return path.with_suffix(".saving")
+
+
 def _mark_saving_verdict(path: Path, record: Dict[str, Any]) -> None:
     """The last cancel check, just before the verdict is saved (proposal 68 of the 13 Dec review).
 
     Under the ticket lock: a cancel request already written stops the vote (nothing is saved); otherwise the ticket
     is marked `saving_verdict`, and cancel() refuses from then on, so the owner is never told "nothing is saved" while
-    the verdict is being saved."""
+    the verdict is being saved.
+
+    10.34.2 (report of 16 Dec 2026): when that mark could not be written to the ticket either, a cancel was still
+    accepted with "Nothing is saved as a verdict" while the vote went on to save it. The vote now also leaves a
+    small marker file beside the ticket first, which cancel() reads as well; and if a cancel still gets through,
+    the finished ticket says the verdict was saved (`_save`)."""
+    from core.llm.generation import SubmissionCancelled
+    marker = _saving_marker(path)
+    try:
+        marker.touch()
+    except OSError:
+        pass
+    try:
+        _mark_ticket_saving(path, record)
+    except SubmissionCancelled:
+        marker.unlink(missing_ok=True)
+        raise
+
+
+def _mark_ticket_saving(path: Path, record: Dict[str, Any]) -> None:
     from core.llm.generation import SubmissionCancelled
     try:
         with _ticket_lock(path):
@@ -764,6 +800,7 @@ def run(ticket: str, *, jobs_dir: Path = JOBS_DIR, deliberate: Optional[Callable
         done.set()
         heartbeat.join()
         alive.unlink(missing_ok=True)
+        _saving_marker(path).unlink(missing_ok=True)
     record["finished_at"] = _now().isoformat(timespec="seconds")
     if record["status"] == "cancelled":
         record["cancelled_at"] = record["finished_at"]

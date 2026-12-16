@@ -21,6 +21,11 @@ phone, MCP or the screen says how many items were left out.
 10.20.4 (review of 8 Dec): the comparison a condition sets is compared too. "Keep refund rate < 5%" and "Keep refund
 rate > 5%" have the same key words, number and wording, and were shown as one settled condition; "below 5%" and
 "above 5%" were settled too. Signs and their words ("below", "more than", "por debajo"...) now count, in order.
+
+10.34.2 (report of 16 Dec 2026): units of temperature, weight, length, volume and speed count too. "Keep the room at
+20°C" and "Keep the room at 20°F", or "5 kg" and "5 lb", were listed as settled agreement, because only time, data
+size and money were known units. Metric amounts are compared in one base unit ("1 kg" and "1000 g" agree); other
+systems are never converted, so "1 lb" and "0.45 kg" are shown as differing, the cautious side.
 """
 from __future__ import annotations
 
@@ -86,8 +91,43 @@ UNIT_WORDS = {
     "year": {"y", "yr", "yrs", "year", "years", "ano", "anos", "año", "años"},
     "kb": {"kb"}, "mb": {"mb"}, "gb": {"gb"}, "tb": {"tb"},
     "euro": {"eur", "euro", "euros", "€"}, "dollar": {"usd", "dollar", "dollars", "$"},
+    # 10.34.2 (report of 16 Dec 2026): temperature, weight, length, volume, speed and three more currencies.
+    "pound_sterling": {"gbp", "£", "sterling"}, "yen": {"jpy", "yen", "¥"}, "yuan": {"cny", "rmb", "yuan", "renminbi"},
+    "celsius": {"°c", "c", "celsius", "centigrade", "centígrado", "centígrados", "centigrado", "centigrados"},
+    "fahrenheit": {"°f", "f", "fahrenheit"},
+    "kelvin": {"°k", "kelvin", "kelvins"},
+    "degree": {"°", "degree", "degrees", "grado", "grados"},  # a scale word after it decides, see _units
+    "mg": {"mg", "milligram", "milligrams", "miligramo", "miligramos"},
+    "gram": {"g", "gr", "gram", "grams", "gramme", "grammes", "gramo", "gramos"},
+    "kg": {"kg", "kgs", "kilo", "kilos", "kilogram", "kilograms", "kilogramme", "kilogrammes", "kilogramo",
+           "kilogramos"},
+    "tonne": {"t", "tonne", "tonnes", "tonelada", "toneladas"},
+    "ton": {"ton", "tons"},
+    "pound": {"lb", "lbs", "pound", "pounds", "libra", "libras"},
+    "ounce": {"oz", "ounce", "ounces", "onza", "onzas"},
+    "mm": {"mm", "millimetre", "millimetres", "millimeter", "millimeters", "milímetro", "milímetros", "milimetro",
+           "milimetros"},
+    "cm": {"cm", "centimetre", "centimetres", "centimeter", "centimeters", "centímetro", "centímetros", "centimetro",
+           "centimetros"},
+    "metre": {"m", "metre", "metres", "meter", "meters", "metro", "metros"},
+    "km": {"km", "kms", "kilometre", "kilometres", "kilometer", "kilometers", "kilómetro", "kilómetros", "kilometro",
+           "kilometros"},
+    "inch": {"inch", "inches", "pulgada", "pulgadas"},
+    "foot": {"ft", "foot", "feet"},
+    "yard": {"yd", "yds", "yard", "yards", "yarda", "yardas"},
+    "mile": {"mi", "mile", "miles", "milla", "millas"},
+    "ml": {"ml", "millilitre", "millilitres", "milliliter", "milliliters", "mililitro", "mililitros"},
+    "litre": {"l", "litre", "litres", "liter", "liters", "litro", "litros"},
+    "gallon": {"gal", "gallon", "gallons", "galon", "galón", "galones"},
+    "kmh": {"kph", "kmh"}, "mph": {"mph"},
 }
-_NUMBER_AND_UNIT = re.compile(_SIGN + r"\d+(?:[.,]\d+)?\s*%?(?:[\s-]*([^\W\d_]+|[€$]))?")
+_SCALES = ("celsius", "fahrenheit", "kelvin")
+# After the number: a unit word, a degree sign with its scale ("20°C", "20 º F"), or a symbol; then the next word,
+# read only after "degrees" ("20 degrees Celsius"). The degree sign alone is a unit too, so "20°" and "20°C" differ.
+_NUMBER_AND_UNIT = re.compile(
+    _SIGN + r"\d+(?:[.,]\d+)?\s*%?"
+    r"(?:[\s-]*([°º]\s?(?:[CcFfKk]|[Cc]elsius|[Ff]ahrenheit|[Kk]elvin)(?![^\W\d_])|[^\W\d_]+|[€$£¥°º]))?"
+    r"(?:\s+([^\W\d_]+))?")
 
 
 def _with_digits(text: str) -> str:
@@ -114,9 +154,18 @@ def _units(text: str) -> tuple:
     "3 retries" still agree; an unknown unit can only miss a difference, as before."""
     units = []
     for match in _NUMBER_AND_UNIT.finditer(_with_digits(text)):
-        word = (match.group(1) or "").lower()
-        units.append(next((unit for unit, words in UNIT_WORDS.items() if word in words), ""))
+        unit = _unit_of(match.group(1))
+        if unit == "degree":  # "20 degrees Celsius": the scale word after it decides (10.34.2)
+            scale = _unit_of(match.group(2))
+            unit = scale if scale in _SCALES else unit
+        units.append(unit)
     return tuple(units)
+
+
+def _unit_of(word) -> str:
+    """The known unit a word or symbol names, or "" (10.34.2: "º C" and "°c" read as Celsius)."""
+    word = (word or "").lower().replace("º", "°").replace(" ", "")
+    return next((unit for unit, words in UNIT_WORDS.items() if word in words), "")
 
 
 # Proposal 70 of the 13 Dec review (Gemini's outside-the-box look; owner 14 Dec 2026: "proceed with the proposals"):
@@ -126,6 +175,10 @@ def _units(text: str) -> tuple:
 # still differ: when unsure, the voters are shown as differing, the cautious side. Money is never converted.
 _SECONDS = {"second": 1, "minute": 60, "hour": 3600, "day": 86400, "week": 604800}
 _BYTES = {"kb": 1024, "mb": 1024 ** 2, "gb": 1024 ** 3, "tb": 1024 ** 4}
+# 10.34.2: metric weight, length and volume in one base unit, exactly, like time: "1 kg" and "1000 g" agree.
+_METRIC = {"mg": ("mass", Fraction(1, 1000)), "gram": ("mass", 1), "kg": ("mass", 1000), "tonne": ("mass", 10 ** 6),
+           "mm": ("length", Fraction(1, 1000)), "cm": ("length", Fraction(1, 100)), "metre": ("length", 1),
+           "km": ("length", 1000), "ml": ("volume", Fraction(1, 1000)), "litre": ("volume", 1)}
 
 
 def _amount(number: str, unit: str) -> str:
@@ -137,6 +190,9 @@ def _amount(number: str, unit: str) -> str:
         return f"{number}{unit}"
     if unit in _BYTES:
         return f"size:{value * _BYTES[unit]}"
+    if unit in _METRIC:
+        kind, factor = _METRIC[unit]
+        return f"{kind}:{value * factor}"
     if unit in ("month", "year"):
         return f"months:{value * (12 if unit == 'year' else 1)}"
     if unit in _SECONDS:

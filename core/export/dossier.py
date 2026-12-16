@@ -8,11 +8,11 @@ from typing import Any, Dict
 from config.version import SYSTEM_VERSION
 from core.decision_trace import read_trace_by_proposal_id
 from core.export.verdict import deliberation_markdown
-from core.paths import SYSTEM_LOG_PATH, SYSTEM_ROOT
+from core.paths import RECORDS_REPORTS_DIR, SYSTEM_LOG_PATH
 from core.proposals.store import PROPOSAL_HISTORY_PATH, get_proposal
 
 
-DOSSIER_DIR = SYSTEM_ROOT / "reports" / "dossiers"
+DOSSIER_DIR = RECORDS_REPORTS_DIR / "dossiers"
 
 
 def _safe_id(value: Any) -> str:

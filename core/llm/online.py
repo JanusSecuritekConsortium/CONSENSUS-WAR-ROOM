@@ -404,9 +404,28 @@ def strip_personal_context(context: Dict[str, Any]) -> bool:
 Poster = Callable[[str, Dict[str, str], Dict[str, Any], float], httpx.Response]
 
 
+def _too_slow(timeout: float, request: Optional[httpx.Request] = None) -> httpx.ReadTimeout:
+    return httpx.ReadTimeout(f"No complete answer within {timeout:.0f} seconds.", request=request)
+
+
 def _post(url: str, headers: Dict[str, str], body: Dict[str, Any], timeout: float) -> httpx.Response:
+    """One request, `timeout` seconds in all (10.34.2, report of 16 Dec 2026). httpx's own timeout counts each wait
+    for data, so an answer that kept trickling in (a provider sending keep-alive spaces while its model writes) ran
+    past the limit the countdown showed. The answer is read piece by piece and given up once the limit has passed."""
+    deadline = time.monotonic() + timeout
     with httpx.Client(timeout=timeout) as client:
-        return client.post(url, headers=headers, json=body)
+        with client.stream("POST", url, headers=headers, json=body) as response:
+            pieces = []
+            for piece in response.iter_bytes():
+                pieces.append(piece)
+                if time.monotonic() > deadline:
+                    raise _too_slow(timeout, response.request)
+            if time.monotonic() > deadline:
+                raise _too_slow(timeout, response.request)
+            plain = [(name, value) for name, value in response.headers.items()
+                     if name.lower() not in ("content-encoding", "content-length", "transfer-encoding")]
+            return httpx.Response(response.status_code, headers=plain, content=b"".join(pieces),
+                                  request=response.request)
 
 
 CANCEL_CLEANUP_SECONDS = 5.0  # how long a cancel waits for the stopped request to close its connection
@@ -437,7 +456,11 @@ class _CancellablePost:
             self._loop, self._task = asyncio.get_running_loop(), asyncio.current_task()
         try:
             async with httpx.AsyncClient(timeout=timeout, transport=self.transport) as client:
-                return await client.post(url, headers=headers, json=body)
+                # 10.34.2: `timeout` is the whole request's limit, not each wait for data (see _post).
+                try:
+                    return await asyncio.wait_for(client.post(url, headers=headers, json=body), timeout)
+                except asyncio.TimeoutError:
+                    raise _too_slow(timeout) from None
         finally:
             with self._lock:
                 self._loop = self._task = None
@@ -718,14 +741,19 @@ def _call(route: OnlineRoute, system: str, prompt: str, temperature: Optional[fl
     if not key:
         raise OnlineModelError(f"No API key for {route.provider.label} ({route.provider.key_env}).")
     send = _anthropic if route.provider.api == "anthropic" else _openai
+    deadline = time.monotonic() + timeout
     try:
         return _send_once(send, route, key, system, prompt, temperature, max_tokens, timeout, post)
     except OnlineUnreachable:
         raise
     except OnlineModelError as exc:
-        # Some reasoning models accept only their default temperature; ask once more without it.
+        # Some reasoning models accept only their default temperature; ask once more without it. 10.34.2: within
+        # the time left, so the two requests together keep to the limit the countdown shows.
         if temperature is not None and "temperature" in str(exc).lower():
-            return _send_once(send, route, key, system, prompt, None, max_tokens, timeout, post)
+            left = deadline - time.monotonic()
+            if left < 1.0:
+                raise OnlineUnreachable(f"{route.label} timed out.") from exc
+            return _send_once(send, route, key, system, prompt, None, max_tokens, left, post)
         raise
 
 

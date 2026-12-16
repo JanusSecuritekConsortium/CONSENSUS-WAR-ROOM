@@ -7,10 +7,10 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 from core.identity import current_operator_name
-from core.paths import SYSTEM_ROOT
+from core.paths import RECORDS_REPORTS_DIR
 
 
-PROPOSAL_HISTORY_PATH = SYSTEM_ROOT / "reports" / "proposal_history.jsonl"
+PROPOSAL_HISTORY_PATH = RECORDS_REPORTS_DIR / "proposal_history.jsonl"
 VALID_STATUSES = {"DRAFT", "SUBMITTED", "RESUBMITTED", "ARCHIVED"}
 VALID_DECISION_STATUSES = {"DRAFT", "SUBMITTED", "DECIDED", "NO_CONSENSUS", "ESCALATED", "ERROR", "CANCELLED", "ARCHIVED"}
 VALID_SOURCES = {"manual", "template", "history_resend"}

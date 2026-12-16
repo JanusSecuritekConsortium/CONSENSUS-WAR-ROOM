@@ -7,10 +7,10 @@ from typing import Any, Dict
 
 from config.version import SYSTEM_VERSION
 from core.decision_trace import read_latest_trace
-from core.paths import SYSTEM_LOG_PATH, SYSTEM_ROOT
+from core.paths import RECORDS_REPORTS_DIR, SYSTEM_LOG_PATH
 
 
-VERDICT_DIR = SYSTEM_ROOT / "reports" / "verdicts"
+VERDICT_DIR = RECORDS_REPORTS_DIR / "verdicts"
 
 
 def _safe_proposal_id(value: Any) -> str:
