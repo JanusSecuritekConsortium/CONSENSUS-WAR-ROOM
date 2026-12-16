@@ -4,13 +4,13 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List
 
-from core.paths import SYSTEM_ROOT
+from core.paths import RECORDS_REPORTS_DIR
 from core.simulation.branches import generate_child_branch
 from core.simulation.models import Branch, Scenario, utc_now
 from core.simulation.scenarios import create_scenario
 
 
-SIMULATION_HISTORY_PATH = SYSTEM_ROOT / "reports" / "simulation_history.jsonl"
+SIMULATION_HISTORY_PATH = RECORDS_REPORTS_DIR / "simulation_history.jsonl"
 
 
 def _append_record(record: Dict[str, Any], path: Path = SIMULATION_HISTORY_PATH) -> None:
@@ -138,7 +138,7 @@ def _branch_from_record(record: Dict[str, Any]) -> Branch:
 
 
 def _latest_simulation_dossier() -> str | None:
-    dossier_dir = SYSTEM_ROOT / "reports" / "simulation_dossiers"
+    dossier_dir = RECORDS_REPORTS_DIR / "simulation_dossiers"
     candidates = list(dossier_dir.glob("*_simulation_dossier.json"))
     if not candidates:
         return None

@@ -1,5 +1,13 @@
 # Changelog
 
+## 10.35.2 - finish isolation of test report stores (2026-12-16)
+
+- The final audit of the four-issue follow-up found two more report stores outside the test override: simulation
+  history and visual-review records. Both now follow RECORDS_REPORTS_DIR, as do simulation dossier status lookups.
+  Production paths are unchanged. This prevents default-path test calls from creating records beside real reports.
+- Added three regression cases exercising the default paths, a stored simulation, dossier lookup and creation
+  of a visual-review registry. Together with 10.35.1, the follow-up adds 34 regression cases for the four issues.
+
 ## 10.35.1 - complete the four-issue review follow-up (2026-12-16)
 
 - Approval summaries retain compound-unit denominators and powers. Unknown units are compared literally, and

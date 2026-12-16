@@ -6,11 +6,11 @@ from pathlib import Path
 from typing import Any, Dict
 
 from config.version import SYSTEM_VERSION
-from core.paths import SYSTEM_ROOT
+from core.paths import RECORDS_REPORTS_DIR
 from ui.themes.catalog import get_gui_theme_options, resolve_theme_key
 
 
-REPORTS_DIR = SYSTEM_ROOT / "reports"
+REPORTS_DIR = RECORDS_REPORTS_DIR
 VALID_REVIEW_STATUSES = ("PENDING", "APPROVED", "REJECTED", "NEEDS_FIX", "NEEDS_REVIEW")
 
 

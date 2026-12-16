@@ -230,3 +230,36 @@ def test_currency_rates_keep_their_denominator():
     assert not found['settled'] and found['decide']
     found = points('Spend $5/hour', 'Spend 5 USD per hour')
     assert found['settled'] and not found['decide']
+
+
+def test_all_report_record_defaults_use_the_test_directory():
+    import os
+    from core import manual_visual_review as visual
+    from core.simulation import store
+    from core.paths import RECORDS_REPORTS_DIR
+    test_dir = Path(os.environ['CONSENSUS_TEST_DECISION_DIR']).resolve()
+    assert test_dir in RECORDS_REPORTS_DIR.resolve().parents
+    assert store.SIMULATION_HISTORY_PATH.parent == RECORDS_REPORTS_DIR
+    assert visual.REPORTS_DIR == RECORDS_REPORTS_DIR
+    assert visual.manual_visual_review_path().parent == RECORDS_REPORTS_DIR
+
+
+def test_default_simulation_history_write_and_dossier_lookup_are_isolated():
+    from core.simulation import store
+    from core.paths import RECORDS_REPORTS_DIR
+    scenario = store.create_stored_scenario(title='Synthetic isolation check', description='Fixture',
+                                          scenario_type='cyber_incident')
+    assert store.get_scenario(scenario.scenario_id)['title'] == 'Synthetic isolation check'
+    assert store.SIMULATION_HISTORY_PATH.is_file()
+    dossier = RECORDS_REPORTS_DIR / 'simulation_dossiers' / 'isolation_simulation_dossier.json'
+    dossier.parent.mkdir(parents=True, exist_ok=True)
+    dossier.write_text('{}', encoding='utf-8')
+    assert store.get_simulation_status()['latest_simulation_dossier'] == str(dossier)
+
+
+def test_default_visual_registry_write_is_isolated():
+    from core import manual_visual_review as visual
+    target = visual.manual_visual_review_path()
+    registry = visual.load_manual_visual_review_registry()
+    assert target.is_file()
+    assert json.loads(target.read_text(encoding='utf-8'))['version'] == registry['version']
