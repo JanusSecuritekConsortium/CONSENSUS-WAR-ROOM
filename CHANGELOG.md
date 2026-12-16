@@ -1,5 +1,18 @@
 # Changelog
 
+## 10.35.3 - background jobs no longer bring the minimised window back (2026-12-16)
+
+The owner asked: "stop the background jobs from bringing the minimised window back".
+
+- Every whole-page redraw set the window mode (maximised, full screen or windowed) again, and setting it restores a
+  minimised window. A Talk answer, a world map refresh, an online voter test or a command run from the palette
+  redraws the page in the background, so each could pop the window back up. Found during the 10.35.0 real-window
+  check.
+- While the window is minimised a redraw now leaves the window mode alone. Restoring the window brings back its own
+  size, and the next redraw sets the mode as before. On screen nothing changes. The voters' questions still bring
+  the window forward on purpose.
+- Tests: 6 new.
+
 ## 10.35.2 - finish isolation of test report stores (2026-12-16)
 
 - The final audit of the four-issue follow-up found two more report stores outside the test override: simulation

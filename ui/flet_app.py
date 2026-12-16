@@ -3911,7 +3911,12 @@ def _render_page_locked(page: ft.Page, state: GuiState) -> None:
         state.proposal_actions_hovered = False
         state.proposal_expanded = False
         _apply_page_theme(page, state)
-        apply_gui_window_mode(page, state.window_mode)
+        # Owner, 16 Dec 2026: "stop the background jobs from bringing the minimised window back". Setting the window
+        # mode on a redraw restores a minimised window, and a Talk answer, a world map refresh, an online voter test or
+        # a command run from the palette redraws the whole page in the background. While the window is minimised the
+        # mode is left alone; restoring the window brings back its own size, and the next redraw sets the mode.
+        if not _window_minimised(page):
+            apply_gui_window_mode(page, state.window_mode)
 
         h = _page_handlers(page, state)
         if hasattr(page, "on_keyboard_event"):
