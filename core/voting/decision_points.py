@@ -26,6 +26,12 @@ rate > 5%" have the same key words, number and wording, and were shown as one se
 20°C" and "Keep the room at 20°F", or "5 kg" and "5 lb", were listed as settled agreement, because only time, data
 size and money were known units. Metric amounts are compared in one base unit ("1 kg" and "1000 g" agree); other
 systems are never converted, so "1 lb" and "0.45 kg" are shown as differing, the cautious side.
+
+10.35.0 (proposals 74 and 77 of the 15 Dec review, owner 16 Dec 2026: "proceed with proposals 74 to 77"): a currency
+sign written before the amount counts ("$100" and "€100" differ; before, both read as a bare 100), and a number
+whose comma or point is followed by exactly three digits ("1,500", "1.500") is compared as written: it may be a
+thousands separator or a decimal one, so it agrees only with the same number written the same way. Before, "1,500
+seconds" and "1.5 seconds" agreed.
 """
 from __future__ import annotations
 
@@ -138,28 +144,47 @@ def _with_digits(text: str) -> str:
     return _PERCENT_WORD.sub(lambda match: match.group(1) + "%", text)
 
 
+# Proposal 77 of the 15 Dec review: a comma or point followed by exactly three digits may group thousands ("1,500"
+# in English, "1.500" in Spanish) or be a decimal point ("1,500" in Spanish). Such a number is kept as written.
+_GROUPED = re.compile(r"-?\d+[.,]\d{3}%?")
+
+
 def _numbers(text: str) -> tuple:
     """The numbers a condition sets, in their order: digits or number words, with "percent" read as %.
     In order (proposal 47): "refunds below 5% and complaints below 10%" and "refunds below 10% and complaints below
     5%" set different terms. Every number is kept, repeats too (10.20.2): "pause 5 seconds, cool down 2 seconds"
-    and "pause 2 seconds, cool down 5 seconds" after "retry 2 times" set different terms."""
-    return tuple(value.replace(",", ".").replace(" ", "").replace("\u2212", "-")
-                 for value in NUMBER.findall(_with_digits(text)))
+    and "pause 2 seconds, cool down 5 seconds" after "retry 2 times" set different terms.
+    A decimal comma reads as a point ("1,5" is 1.5), except before exactly three digits (proposal 77): "1,500" stays
+    as written, so it never agrees with "1.5" or "1500" by a guess at what the comma means."""
+    values = []
+    for value in NUMBER.findall(_with_digits(text)):
+        value = value.replace(" ", "").replace("\u2212", "-")
+        values.append(value if _GROUPED.fullmatch(value) else value.replace(",", "."))
+    return tuple(values)
 
 
 def _units(text: str) -> tuple:
     """The unit after each number, in order, when it is a known unit of time, size or money (proposal 64, owner
     13 Dec 2026: "Don't ask me unless it's very major"): "keep logs 30 days" and "keep logs 30 years" have the same
     key words and numbers and were listed as settled. Other words after a number are not compared, so "3 times" and
-    "3 retries" still agree; an unknown unit can only miss a difference, as before."""
+    "3 retries" still agree; an unknown unit can only miss a difference, as before.
+    Proposal 74 of the 15 Dec review: when no unit follows a number, a currency sign written directly before it
+    (one space allowed) is its unit, so "Cap the budget at $100" and "Cap the budget at €100" differ."""
     units = []
-    for match in _NUMBER_AND_UNIT.finditer(_with_digits(text)):
+    text = _with_digits(text)
+    for match in _NUMBER_AND_UNIT.finditer(text):
         unit = _unit_of(match.group(1))
         if unit == "degree":  # "20 degrees Celsius": the scale word after it decides (10.34.2)
             scale = _unit_of(match.group(2))
             unit = scale if scale in _SCALES else unit
+        if not unit:
+            before = _CURRENCY_BEFORE.search(text, max(0, match.start() - 2), match.start())
+            unit = _unit_of(before.group(1)) if before else ""
         units.append(unit)
     return tuple(units)
+
+
+_CURRENCY_BEFORE = re.compile(r"([€$£¥])\s?$")
 
 
 def _unit_of(word) -> str:
@@ -184,6 +209,8 @@ _METRIC = {"mg": ("mass", Fraction(1, 1000)), "gram": ("mass", 1), "kg": ("mass"
 def _amount(number: str, unit: str) -> str:
     """One amount in its base unit, written exactly (review of 14 Dec 2026): computed with fractions, not floats
     written to 6 digits, so "1 GB" and "1.000001 GB" or "1000001 seconds" and "1000002 seconds" stay different."""
+    if _GROUPED.fullmatch(number):  # "1,500" or "1.500": compared as written (proposal 77)
+        return f"{number}{unit}"
     try:
         value = Fraction(number.rstrip("%"))
     except (ValueError, ZeroDivisionError):

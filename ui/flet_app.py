@@ -804,6 +804,7 @@ def _run_window_vote(
     state.sync_history = []
     state.monolith_feedback = {}
     state.monolith_vote_details = {}
+    state.magi_flash = None  # an earlier vote's ALERT FLASH, even one never seen, ends with a new vote (proposal 76)
     # A new vote ends any answer still being read aloud, so a late voice never belongs to the wrong vote.
     if state.monolith_speaker is not None:
         state.monolith_speaker.stop()
@@ -4128,7 +4129,11 @@ def _tick_board_motion(page: ft.Page, state: GuiState) -> None:
 
     10.33.0 (proposal 73 of the 14 Dec review, owner 15 Dec: "proceed"): nothing here runs while the window is
     minimised, so the PHASE HARMONICS waves and the rest stop costing CPU when nobody can see them; the first tick
-    after the window comes back draws them where they would be. On screen they move exactly as before."""
+    after the window comes back draws them where they would be. On screen they move exactly as before.
+
+    Proposal 76 of the 15 Dec review (owner 16 Dec: "proceed with proposals 74 to 77"): the MAGI ALERT FLASH card's
+    seconds start at the first tick that draws the board after the vote, so a vote that ends while the window is
+    minimised (or the board is closed) still shows its card when the owner comes back."""
     while not state.ui_stopped.wait(activity_clock.TICK_SECONDS):
         try:
             if not state.deliberation_viewer_open or state.reduced_motion or not state.directorate_animation:
@@ -4140,6 +4145,7 @@ def _tick_board_motion(page: ft.Page, state: GuiState) -> None:
                 if not registered:
                     continue
                 board, now, changed = registered[0], time.monotonic(), []
+                state.magi_flash = magi_alert_flash.first_seen(state.magi_flash, now)
                 for part in motion_parts(board):
                     visible, opacity = motion_state(part.data, now)
                     if part.visible is not visible or (part.opacity if part.opacity is not None else 1.0) != opacity:

@@ -796,16 +796,59 @@ def run(ticket: str, *, jobs_dir: Path = JOBS_DIR, deliberate: Optional[Callable
         record.update(status="cancelled", detail=CANCELLED_DETAIL)
     except Exception as error:  # the record is the only place a windowless run can report
         record.update(status="failed", error=str(error)[:500])
-    finally:
-        done.set()
-        heartbeat.join()
-        alive.unlink(missing_ok=True)
-        _saving_marker(path).unlink(missing_ok=True)
+    except BaseException:
+        _stop_heartbeat(path, done, heartbeat)
+        raise
     record["finished_at"] = _now().isoformat(timespec="seconds")
     if record["status"] == "cancelled":
         record["cancelled_at"] = record["finished_at"]
-    _save(path, record)
+    try:
+        _final_save(path, record)
+    finally:
+        # Proposal 75: the heartbeat stops only after the last write, so a slow write never reads as a dead run.
+        _stop_heartbeat(path, done, heartbeat)
     return record
+
+
+def _stop_heartbeat(path: Path, done: threading.Event, heartbeat: threading.Thread) -> None:
+    done.set()
+    heartbeat.join()
+    path.with_suffix(".alive").unlink(missing_ok=True)
+    _saving_marker(path).unlink(missing_ok=True)
+
+
+# Proposal 75 of the 15 Dec review (owner 16 Dec 2026: "proceed with proposals 74 to 77"): the last write of a
+# ticket is tried again for about 15 s more (a full disk, a reader holding the file) while the heartbeat still runs.
+# Before, one failed write after the heartbeat was gone left "The deliberation stopped without reporting a result"
+# on the phone and in MCP, although the verdict was saved in the decision history.
+FINAL_SAVE_WAITS = (1.0, 2.0, 4.0, 8.0)
+
+
+def _final_save(path: Path, record: Dict[str, Any]) -> None:
+    """The ticket's last write, tried again; if it still fails, the log names the vote so its verdict can be found."""
+    for wait in (*FINAL_SAVE_WAITS, None):
+        try:
+            _save(path, record)
+            return
+        except OSError as error:
+            if wait is None:
+                _report_lost_write(path, record, error)
+                raise
+            time.sleep(wait)
+
+
+def _report_lost_write(path: Path, record: Dict[str, Any], error: OSError) -> None:
+    session = (record.get("result") or {}).get("session_id")
+    payload = {"ticket": path.stem, "status": record.get("status"), "session_id": session,
+               "note": ("the ticket's last write failed; the verdict is in the decision history under this session id"
+                        if session else "the ticket's last write failed")}
+    try:
+        from core.logging import log_error
+        log_error("tribunal_job_final_write_failed", error, payload)
+    except Exception:
+        pass
+    print(f"tribunal job {path.stem}: last write failed ({type(error).__name__}); status {record.get('status')}, "
+          f"session {session or 'none'}", file=sys.stderr)
 
 
 def guest_daily_count(jobs_dir: Path = JOBS_DIR, *, now: Optional[datetime] = None) -> int:

@@ -15,6 +15,10 @@ countdown comes back. Three looks, as in EVA-UI:
   alert      the verdict is ESCALATE or HUMAN REVIEW: orange-red field, black arrow tapes running inward, a black word
              that fades out while a caution bar takes its place.
 
+Proposal 76 of the 15 Dec review (owner 16 Dec 2026: "proceed with proposals 74 to 77"): the card's seconds start
+when the board is first on screen after the vote, not when the vote ends. A long vote often ends with the window
+minimised, and since 10.33.0 nothing is drawn then, so the card used to run out unseen.
+
 Every Japanese plate carries its English word under it. On the EMERGENCY plates (10.34.3, owner 16 Dec 2026: "make
 the EMERGENCY English word readable") the English has its own line under the kanji, larger and clear of it; before,
 it was 7.5 px and ran into the bottom of 非常事態. Blinking is at most 3 a second (EVA-UI's photosensitivity
@@ -26,7 +30,7 @@ evangelion-alert-flash.css (looks, colours, proportions, timings); full text in 
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import List, Optional, Tuple
 
 import flet as ft
@@ -50,7 +54,8 @@ class Flash:
     jp: str
     english: str          # the English under the Japanese plates
     tag: str
-    started: float        # time.monotonic()
+    started: float        # time.monotonic(); moved to the moment the board is first on screen (proposal 76)
+    seen: bool = False    # the board has been on screen since the card was raised
 
 
 DEFAULTS = {
@@ -77,6 +82,13 @@ def flash_for(verdict: str, critical: bool, failed: bool, now: float, *, incompl
     if verdict == "HUMAN_REVIEW_REQUIRED":
         return Flash("alert", "REVIEW", "警報", "ALERT", "HUMAN REVIEW", now)
     return None
+
+
+def first_seen(flash: Optional[Flash], now: float) -> Optional[Flash]:
+    """The card as the board first shows it: its FLASH_SECONDS start now (proposal 76). Seen cards stay as they are."""
+    if flash is None or flash.seen:
+        return flash
+    return replace(flash, started=now, seen=True)
 
 
 def showing(flash: Optional[Flash], now: float) -> bool:

@@ -1,5 +1,27 @@
 # Changelog
 
+## 10.35.0 - proposals 74 to 77 of the 15 Dec review (2026-12-16)
+
+The owner said: "proceed with proposals 74 to 77".
+
+- **74, a currency written before the amount counts.** "Cap the budget at $100" and "Cap the budget at €100" both read
+  as a bare 100 and could be listed as settled agreement. When no unit follows a number, a €, $, £ or ¥ written
+  directly before it (one space allowed) is now its unit. Money is still never converted.
+- **77, "1,500" is never guessed to be 1.5.** A comma was always read as a decimal point, so "1,500 seconds" and
+  "1.5 seconds" agreed. A number whose comma or point is followed by exactly three digits ("1,500", "1.500") may be a
+  thousands separator or a decimal one, depending on the language, so it is now compared as written: it agrees only
+  with the same number written the same way, and anything else goes to "for you to decide". Ordinary decimals
+  ("1,5" and "1.5") still agree.
+- **75, a background vote's result is not lost to one failed write.** The ticket's last write is tried again for
+  about 15 seconds more (a full disk, a program holding the file), and the vote's heartbeat keeps running meanwhile.
+  Before, one failed write after the heartbeat had stopped left "The deliberation stopped without reporting a result"
+  on the phone and in MCP although the verdict was saved. If the write still fails, the log names the vote's session,
+  so its verdict can be found. Cancelled votes get the same retries.
+- **76, the EVA and NERV alert card is not missed while the window is minimised.** The card's 4 seconds now start
+  when the board is first on screen after the vote, not when the vote ends; a vote that ends while the window is
+  minimised shows its card when the window comes back. A new vote ends any earlier card. On screen nothing changes.
+- Tests: 22 new.
+
 ## 10.34.3 - the EMERGENCY English word is readable (2026-12-16)
 
 The owner asked: "make the EMERGENCY English word readable". On the EMERGENCY card (EVA and NERV themes), the small
