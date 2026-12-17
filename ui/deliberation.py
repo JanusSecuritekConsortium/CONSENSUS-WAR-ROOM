@@ -49,6 +49,7 @@ def assessment_record(vote: Vote, round_number: int, phase: str, *, simulation: 
             "body": "\n\n".join(line for line in lines if line), "simulation": simulation,
             # 10.12.0: the same public text in labelled parts, so the card can show each part on its own.
             "parts": assessment_parts(vote),
+            "confidence": vote.confidence, "backend": public_text(vote.backend),
             # For the voice buttons (10.0.0): which exact answer to read, and whether it passed validation.
             "valid": not vote.validation_errors,
             "record_id": f"{round_number}-{phase}-{vote.node_key}-{vote.timestamp}"}
@@ -300,7 +301,7 @@ def build_speaking_line(theme, pending: Dict[str, Any], now: Optional[float] = N
                         data={"role": "deliberation_speaking"})
 
 
-def build_deliberation_header(theme, on_close, on_latest=None) -> ft.Container:
+def build_deliberation_header(theme, on_close, on_latest=None, on_inspect=None) -> ft.Container:
     """The window's title bar in the theme's style: its name, its tag line, LATEST and CLOSE."""
     style = style_for(theme)
     alert = style.header == "alert"
@@ -312,6 +313,9 @@ def build_deliberation_header(theme, on_close, on_latest=None) -> ft.Container:
         ft.Container(expand=True),
     ]
     button_style = ft.ButtonStyle(color=light if alert else theme.accent_color)
+    if on_inspect is not None:
+        row.append(ft.TextButton("INSPECT", icon=ft.Icons.ACCOUNT_TREE_OUTLINED, on_click=on_inspect,
+                                 style=button_style, tooltip="Evidence, replay and decision details"))
     if on_latest is not None:
         row.append(ft.TextButton("LATEST", icon=ft.Icons.ARROW_DOWNWARD, on_click=on_latest, style=button_style,
                                  tooltip="Scroll to the newest answer"))

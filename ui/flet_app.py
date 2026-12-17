@@ -31,6 +31,8 @@ from core.export.cable import export_cable, export_dispatch, render_cable, retri
 from ui.directorate import add_cable_controls, build_activity, build_boot, build_dispatch_desk, build_dispatch_roll, build_dispatch_actions
 from ui.deliberation import assessment_record, build_assessments, build_deliberation_header, build_speaking_line
 from ui.components.deliberation_style import stripe_gradient
+from ui.components.decision_explorer import build_explorer
+from ui.decision_inspection import records_from, decision_summary, text as inspection_text
 from ui.components.deliberation_board import (BOARD_SHARE, build_deliberation_board, motion_parts, motion_state,
                                               panel_state, voter_names)
 from ui.components import activity_clock, magi_alert_flash, magi_countdown, magi_look, magi_sync, magi_tones
@@ -178,6 +180,7 @@ COMMAND_PALETTE_ACTIONS = (
     "View Aeternum Market Feed",
     "Toggle Theme",
     "Open Decision Trace Viewer",
+    "Decision Explorer",
 )
 
 
@@ -297,6 +300,11 @@ class GuiState:
     watch_deliberation: bool = False
     proposal_only: bool = False  # 10.15.0: the next vote reads only the proposal; not saved between sessions
     deliberation_viewer_open: bool = False
+    explorer_open: bool = False
+    explorer_saved: dict | None = None
+    explorer_index: int = -1
+    explorer_selection: str = ""
+    explorer_tab: str = "EVIDENCE"
     deliberation_records: List[Dict[str, Any]] = field(default_factory=list)
     deliberation_pending: Dict[str, str] = field(default_factory=dict)
     deliberation_round: str = ""  # 10.10.0: the tribunal board's round line
@@ -802,6 +810,8 @@ def _run_window_vote(
     state.deliberation_pending = {}
     state.deliberation_repairs = {}
     state.sync_history = []
+    if state.explorer_saved is None:
+        state.explorer_index, state.explorer_selection = -1, ""
     state.monolith_feedback = {}
     state.monolith_vote_details = {}
     state.magi_flash = None  # an earlier vote's ALERT FLASH, even one never seen, ends with a new vote (proposal 76)
@@ -1413,6 +1423,12 @@ def execute_command_palette_action(state: GuiState, action: str) -> str:
             state.data_sources_viewer_mode = "aeternum"
             state.data_sources_viewer_open = True
             message = "Aeternum market feed opened"
+        elif action == "Decision Explorer":
+            state.explorer_open = True
+            state.explorer_saved = None
+            state.explorer_index = -1
+            state.explorer_selection = ""
+            message = "Decision explorer opened"
         elif action == "Toggle Theme":
             options = [theme.key for theme in get_gui_theme_options()]
             index = options.index(state.theme_key) if state.theme_key in options else -1
@@ -1679,6 +1695,7 @@ CLOSABLE_VIEWERS = (
     "branch_tree_viewer_open",
     "simulation_branch_expand_open",
     "data_sources_viewer_open",
+    "explorer_open",
 )
 
 
@@ -1762,10 +1779,52 @@ def build_data_sources_viewer(state: GuiState, status: Dict[str, Any] | None = N
     )
 
 
+def build_decision_explorer_view(state: GuiState, *, on_seek=None, on_select=None, on_tab=None,
+                                 on_close=None, on_history=None, on_checks=None, on_talk=None, on_speak=None, on_stop=None) -> ft.Control:
+    """Only public recorded fields and already-cached service observations enter the view."""
+    saved = state.explorer_saved
+    observations = {}
+    if saved is not None:
+        records, proposal, result = saved["records"], saved["proposal"], saved["result"]
+    else:
+        records = records_from(state.deliberation_records)
+        proposal = inspection_text(state.current_proposal)
+        result = {}
+        if state.current_result:
+            from core.voting.decision_points import decision_points
+            current = state.current_result
+            result = {"verdict": current.verdict.value, "confidence": current.confidence,
+                      "reason": inspection_text(current.reason), "decision_points": decision_points(current)}
+            trace = state.runtime_snapshot_cache.get("latest_decision_trace") or {}
+            if isinstance(trace, dict) and trace.get("session_id") == current.session_id:
+                result["next_steps"] = trace.get("next_steps", [])
+        provider = state.provider_status.get("provider", state.provider_status)
+        observations["PROVIDER"] = inspection_text(provider.get("status")) or "No cached status" if isinstance(provider, dict) else "No cached status"
+        observations["VOTERS"] = " · ".join(f"{key}: {state.monolith_statuses.get(key, 'unobserved')}" for key in TRIBUNAL_AGENT_IDS)
+        observations["MEMORY"] = inspection_text(state.memory_status) or "No cached status"
+        playback = {}
+        for record in records:
+            status = state.monolith_voice_status.get(record["record_id"])
+            if isinstance(status, (tuple, list)) and status:
+                playback[record["agent_id"]] = inspection_text(status[0])
+        if state.current_result:
+            status = state.monolith_voice_status.get(f"verdict-{state.current_result.session_id}")
+            if isinstance(status, (tuple, list)) and status:
+                playback["ARBITER"] = inspection_text(status[0])
+        observations["SPEECH"] = " · ".join(f"{agent}: {value}" for agent, value in playback.items()) or "No playback state for these assessments"
+    return build_explorer(state.theme, records, proposal=proposal, result=result,
+                          index=state.explorer_index, selection=state.explorer_selection, tab=state.explorer_tab,
+                          historical=saved is not None, observations=observations,
+                          on_seek=on_seek, on_select=on_select, on_tab=on_tab, on_close=on_close, on_history=on_history, on_checks=on_checks,
+                          on_talk=on_talk, on_speak=on_speak if saved is None else None, on_stop=on_stop,
+                          voice_status=state.monolith_voice_status)
+
+
 def build_decision_trace_viewer(
     state: GuiState,
     on_filter: Callable[[str], None] | None = None,
     traces: List[Dict[str, Any]] | None = None,
+    on_inspect=None,
 ) -> ft.Control:
     theme = state.theme
     recent = traces if traces is not None else list_recent_traces(limit=25)
@@ -1797,6 +1856,9 @@ def build_decision_trace_viewer(
                     [
                         text(f"PROPOSAL {proposal_id}", theme.accent_color, bold=True),
                         text(f"VERDICT {verdict} | TAXONOMY {taxonomy}", theme.panel_value or theme.text_color),
+                        *([ft.TextButton("INSPECT RECORD", on_click=lambda _, record=trace: on_inspect(record),
+                                              data={"role": "inspect_trace", "proposal": proposal_id})]
+                          if on_inspect else []),
                     ],
                     spacing=2,
                 ),
@@ -2468,6 +2530,12 @@ def _refresh_live_page(page: ft.Page, state: GuiState) -> None:
                 for old, new in zip(panel.controls[1:5], fresh.controls[1:5]):
                     old.content, old.border, old.animate, old.opacity = new.content, new.border, new.animate, new.opacity
                 panel.controls[-1] = fresh.controls[-1]
+            elif name == "decision_explorer":
+                # Keep the reading surface mounted across background vote/status updates.
+                body = panel.content.controls[-1]
+                body.controls = fresh.content.controls[-1].controls
+                fresh.content.controls[-1] = body
+                panel.content.controls = fresh.content.controls
             elif isinstance(panel, ft.Column):
                 panel.controls = fresh.controls
             elif name == "build_log_panel":
@@ -3114,6 +3182,54 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
         state.deliberation_viewer_open = False
         _render_page(page, state)
 
+    def open_explorer(_=None) -> None:
+        state.explorer_saved = None
+        state.explorer_index, state.explorer_selection = -1, ""
+        state.explorer_open = True
+        _render_page(page, state)
+
+    def inspect_trace(trace) -> None:
+        summary = decision_summary(trace)
+        state.explorer_saved = {"records": records_from(trace.get("deliberation_transcript")),
+            "proposal": inspection_text(trace.get("query") or trace.get("proposal_text")),
+            "result": {"verdict": summary["verdict"], "reason": summary["reason"],
+                       "confidence": summary["confidence"], "next_steps": summary["next_steps"],
+                       "decision_points": {key: summary[key] for key in ("settled", "decide", "suggestions")}}}
+        state.explorer_index, state.explorer_selection = -1, ""
+        state.trace_viewer_open = False
+        state.explorer_open = True
+        _render_page(page, state)
+
+    def explorer_history(_=None) -> None:
+        state.explorer_open = False
+        state.trace_viewer_open = True
+        _render_page(page, state)
+
+    def explorer_checks(_=None) -> None:
+        state.explorer_open = False
+        open_directorate_boot()
+
+    def seek_explorer(index) -> None:
+        state.explorer_index = int(index)
+        state.explorer_selection = ""
+        _refresh_live_page(page, state)
+
+    def select_explorer(value) -> None:
+        state.explorer_selection = value
+        _refresh_live_page(page, state)
+
+    def tab_explorer(value) -> None:
+        state.explorer_tab = value
+        _refresh_live_page(page, state)
+
+    def talk_from_explorer(agent) -> None:
+        if state.talk_busy:
+            return
+        state.talk_agent = agent
+        state.explorer_open = False
+        state.talk_open = True
+        _render_page(page, state)
+
     def latest_deliberation(_=None) -> None:
         """10.12.0: LATEST scrolls the answers to the newest one."""
         registered = state.live_panels.get("deliberation_assessments")
@@ -3674,6 +3790,7 @@ def _render_overlays(page: ft.Page, state: GuiState, h: SimpleNamespace) -> None
             "monolith_talk",
             "world_map",
             "online_voters",
+            "decision_explorer",
         }
         overlay[:] = [control for control in overlay if getattr(control, "data", None) not in operator_overlays]
         if state.deliberation_viewer_open:
@@ -3685,7 +3802,7 @@ def _render_overlays(page: ft.Page, state: GuiState, h: SimpleNamespace) -> None
             overlay.append(ft.Container(
                 ft.Container(
                     ft.Column([
-                        build_deliberation_header(state.theme, h.close_deliberation, h.latest_deliberation),
+                        build_deliberation_header(state.theme, h.close_deliberation, h.latest_deliberation, h.open_explorer),
                         # 10.10.0: the tribunal board, after the three-computer vote screen the owner sent.
                         _register_live_panel(state, "deliberation_board", lambda: build_deliberation_board(
                             state.theme, state.monolith_statuses, proposal=state.current_proposal,
@@ -3813,7 +3930,7 @@ def _render_overlays(page: ft.Page, state: GuiState, h: SimpleNamespace) -> None
         if state.trace_viewer_open:
             overlay.append(
                 ft.Container(
-                    content=with_close_bar(build_decision_trace_viewer(state, on_filter=h.handle_trace_filter), state.theme, h.close_viewer("trace_viewer_open")),
+                    content=with_close_bar(build_decision_trace_viewer(state, on_filter=h.handle_trace_filter, on_inspect=h.inspect_trace), state.theme, h.close_viewer("trace_viewer_open")),
                     alignment=ft.alignment.center_left,
                     padding=ft.padding.only(left=24),
                     data="decision_trace_viewer",
@@ -3887,6 +4004,13 @@ def _render_overlays(page: ft.Page, state: GuiState, h: SimpleNamespace) -> None
                     data="data_sources_viewer",
                 )
             )
+        if state.explorer_open:
+            overlay.append(ft.Container(
+                _register_live_panel(state, "decision_explorer", lambda: build_decision_explorer_view(
+                    state, on_seek=h.seek_explorer, on_select=h.select_explorer, on_tab=h.tab_explorer,
+                    on_close=h.close_viewer("explorer_open"), on_history=h.explorer_history, on_checks=h.explorer_checks, on_talk=h.talk_from_explorer,
+                    on_speak=h.speak_assessment, on_stop=h.stop_speaking)),
+                top=12, bottom=FOOTER_HEIGHT + 12, left=12, right=12, data="decision_explorer"))
         # Transparent full-page overlay containers still take part in hit
         # testing. Keep every operator viewer above the command bar.
         for control in overlay:

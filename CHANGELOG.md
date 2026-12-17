@@ -1,5 +1,24 @@
 # Changelog
 
+## 10.36.0 - evidence inspection and recorded assessment replay (2026-12-17)
+
+- Decision Explorer opens from the command palette, the live deliberation header or a saved decision trace. It
+  connects each voter's recorded citations to their latest assessment and shows reported peer responses. Selecting
+  a source shows its recorded detail/quote; selecting a voter shows public assessment parts, conditions, model and
+  stated confidence, with existing Talk and live Speak controls.
+- Manual replay steps or scrubs through completed assessments. Each snapshot uses only the answers available at
+  that point; later citations and the final verdict stay out of earlier snapshots. Vote changes retain their
+  recorded explanation, including across an intervening invalid answer. Follow Latest resumes the current view.
+- A dependency view shows recorded provider/voter/Arbiter routes and already-cached memory/speech observations,
+  with navigation to system checks. Archived decisions explicitly leave runtime health unavailable.
+- The decision view exposes all retained agreed conditions, owner decisions, optional suggestions and recorded
+  reassessment steps. Legacy records without assessment history still expose their available decision summary.
+- Every theme uses its own palette, labels and type. Status is carried in text as well as color, and the new
+  views are static with no added blinking or sound. Background refresh preserves the reading surface. New votes
+  reset live replay while an archived inspection stays fixed.
+- Inspection is read-only: it does not rerun models, retrieve source files/URLs, expose prompts/raw responses or
+  alter voting rules. Citation text is labeled as voter-reported; unavailable source freshness stays unavailable.
+
 ## 10.35.6 - outcomes, latest votes and dossiers (2026-12-17)
 
 The three minor fixes of the 16 Dec Codex review, made by the 17 Dec night run and parked while GitHub's checks
