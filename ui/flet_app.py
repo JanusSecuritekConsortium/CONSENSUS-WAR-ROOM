@@ -4246,11 +4246,19 @@ def _advance_harmonics(state: GuiState, now: float) -> None:
     state.harmonics_at = now
 
 
-def _redraw_harmonics(state: GuiState, waves: ft.Container, now: float) -> None:
-    """Draw the PHASE HARMONICS waves at their current phase and load into the board's waves control."""
+def _redraw_harmonics(state: GuiState, board: ft.Control, waves: ft.Container, now: float) -> List[ft.Control]:
+    """Draw the PHASE HARMONICS waves at their current phase and load, and (10.37.0) the pulses on the
+    synchronization lines; returns the controls to send."""
     result = magi_sync.reading(_sync_details(state), state.sync_history)
     fresh = magi_sync.build_harmonics(result, now, moving=True, load=state.harmonics_load, phase=state.harmonics_phase)
     waves.content, waves.data = fresh.content, fresh.data
+    changed: List[ft.Control] = [waves]
+    pulses = magi_sync.find_sync_pulses(board)
+    if pulses is not None:
+        fresh = magi_sync.build_sync_pulses(result, now)
+        pulses.content, pulses.data = fresh.content, fresh.data
+        changed.append(pulses)
+    return changed
 
 
 def _window_minimised(page: ft.Page) -> bool:
@@ -4280,7 +4288,8 @@ def _tick_board_motion(page: ft.Page, state: GuiState) -> None:
         try:
             if not state.deliberation_viewer_open or _window_minimised(page):
                 continue
-            # 10.36.1: with motion off only the PHASE HARMONICS waves run (owner: "always be moving").
+            # 10.36.1: with motion off only the PHASE HARMONICS waves run (owner: "always be moving"), and since
+            # 10.37.0 the synchronization lines' pulses (owner: "Move all the time").
             calm = state.reduced_motion or not state.directorate_animation
             with state.render_lock:
                 registered = state.live_panels.get("deliberation_board")
@@ -4291,8 +4300,7 @@ def _tick_board_motion(page: ft.Page, state: GuiState) -> None:
                 if calm:
                     if waves is not None:
                         _advance_harmonics(state, now)
-                        _redraw_harmonics(state, waves, now)
-                        page.update(waves)
+                        page.update(*_redraw_harmonics(state, board, waves, now))
                     continue
                 state.magi_flash = magi_alert_flash.first_seen(state.magi_flash, now)
                 for part in motion_parts(board):
@@ -4315,8 +4323,7 @@ def _tick_board_motion(page: ft.Page, state: GuiState) -> None:
                 # 10.34.0: at the speed and height the GPU load gives.
                 if waves is not None:
                     _advance_harmonics(state, now)
-                    _redraw_harmonics(state, waves, now)
-                    changed.append(waves)
+                    changed.extend(_redraw_harmonics(state, board, waves, now))
                 if changed:
                     page.update(*changed)
         except Exception as exc:

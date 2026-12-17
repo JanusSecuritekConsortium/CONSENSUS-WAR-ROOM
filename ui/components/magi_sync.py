@@ -40,6 +40,7 @@ from ui.components import magi_look
 WIDTH, HEIGHT = 330, 310
 ROLE = "magi_sync"
 HARMONICS_ROLE = "magi_harmonics"
+PULSES_ROLE = "magi_sync_pulses"  # 10.37.0: the pulses running along the synchronization lines
 CHANNELS = (AETERNUM, RATIONALIS, BELLATOR)
 LIMIT = 30.0          # degrees: past it a voter is out of phase; past half of it, drifting (EVA-UI's threshold)
 RANGE = 90.0          # the plot's scale runs from -90 to +90 degrees
@@ -73,6 +74,7 @@ RAIL = INK
 SPEED_IDLE, SPEED_FULL, FIXED_SPEED = 0.45, 3.6, 1.55
 HEIGHT_IDLE, HEIGHT_FULL, FIXED_HEIGHT = 0.12, 0.44, 0.36
 EASE_SECONDS = 1.2    # how quickly the shown load catches up with a new reading
+PULSE_SECONDS = 2.4  # 10.37.0: the time a pulse takes from a voter's name to its point on the scale
 
 APPROVING = {"APPROVE", "APPROVED", "CONDITIONAL", "CONDITIONAL_APPROVAL"}
 DENYING = {"DENY", "DENIED"}
@@ -222,12 +224,11 @@ def _plot(result: Reading, names: Dict[str, str]) -> List[cv.Shape]:
         colour = STATE_COLOUR[kind] if offset is not None else FRAME_SOFT
         shapes.append(_text(10, y - 6, names.get(agent, agent), OUT if kind == "out" and offset is not None else INK,
                             10, max_width=PLOT_LEAD - 14, data={"role": "sync_channel", "agent": agent}))
-        bend = 104 + k * 4
-        end = plot_x(offset if offset is not None else 0.0)
+        start, corner, (end, _axis) = _line_points(k, offset)
         width = {"lock": 1.3, "drift": 1.5, "out": 1.8}[kind] if offset is not None else 1.0
         paint = ft.Paint(color=colour, stroke_width=width, style=ft.PaintingStyle.STROKE,
                          stroke_join=ft.StrokeJoin.ROUND, stroke_cap=ft.StrokeCap.ROUND)
-        shapes.append(cv.Path([cv.Path.MoveTo(PLOT_LEAD, y), cv.Path.LineTo(bend, y), cv.Path.LineTo(end, PLOT_AXIS)],
+        shapes.append(cv.Path([cv.Path.MoveTo(*start), cv.Path.LineTo(*corner), cv.Path.LineTo(end, PLOT_AXIS)],
                               paint=paint, data={"role": "sync_line", "agent": agent, "state": kind,
                                                  "offset": offset}))
         if offset is not None:
@@ -272,6 +273,44 @@ def ease_load(shown: Optional[float], target: Optional[float], seconds: float) -
     if target is None or shown is None:
         return target
     return shown + (target - shown) * (1.0 - math.exp(-max(0.0, seconds) / EASE_SECONDS))
+
+
+def _line_points(k: int, offset: Optional[float]) -> List[Tuple[float, float]]:
+    """A synchronization line's corners: from the voter's name, along its row, then down to its point on the axis."""
+    y = PLOT_ROW0 + k * PLOT_PITCH
+    return [(PLOT_LEAD, y), (104 + k * 4, y), (plot_x(offset if offset is not None else 0.0), PLOT_AXIS)]
+
+
+def _along(points: Sequence[Tuple[float, float]], share: float) -> Tuple[float, float]:
+    """The point `share` (0 to 1) of the way along a line through `points`."""
+    lengths = [math.dist(a, b) for a, b in zip(points, points[1:])]
+    left = max(0.0, min(1.0, share)) * sum(lengths)
+    for (a, b), length in zip(zip(points, points[1:]), lengths):
+        if left <= length and length > 0:
+            t = left / length
+            return a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+        left -= length
+    return points[-1]
+
+
+def build_sync_pulses(result: Reading, now: float) -> ft.Container:
+    """10.37.0 (owner, 18 Dec 2026: "Move all the time"): a pulse runs along each synchronization line, from the
+    voter's name to its point on the scale, in the line's own colour. The lines stay where the reading puts them;
+    only the pulses move. A voter that has not answered gets a faint pulse on its grey line."""
+    shapes: List[cv.Shape] = []
+    shares = {}
+    for k, agent in enumerate(CHANNELS):
+        offset = result.offsets.get(agent)
+        colour = STATE_COLOUR[result.states.get(agent, "lock")] if offset is not None else FRAME_SOFT
+        share = (now / PULSE_SECONDS + k / len(CHANNELS)) % 1.0
+        shares[agent] = round(share, 3)
+        x, y = _along(_line_points(k, offset), share)
+        shapes += [cv.Circle(x, y, 5.0, ft.Paint(color=ft.Colors.with_opacity(0.28, colour))),
+                   cv.Circle(x, y, 2.2, ft.Paint(color=colour if offset is not None else FRAME_SOFT),
+                             data={"role": "sync_pulse", "agent": agent})]
+    canvas = cv.Canvas(shapes=shapes, width=WIDTH, height=PLOT_AXIS + 10)
+    return ft.Container(canvas, left=0, top=0, width=WIDTH, height=PLOT_AXIS + 10,
+                        data={"role": PULSES_ROLE, "shares": shares})
 
 
 def build_harmonics(result: Reading, now: float, *, moving: bool, load: Optional[float] = None,
@@ -351,7 +390,8 @@ def build_sync_panel(theme: Theme, result: Reading, names: Dict[str, str], now: 
         _text(98, 217, "同調波形", FRAME, 9),
     ]
     canvas = cv.Canvas(shapes=shapes, width=WIDTH, height=HEIGHT, data={"role": "magi_sync_canvas"})
-    panel = ft.Stack([canvas, build_harmonics(result, now, moving=moving, load=load, phase=phase)],
+    panel = ft.Stack([canvas, build_sync_pulses(result, now),
+                      build_harmonics(result, now, moving=moving, load=load, phase=phase)],
                      width=WIDTH, height=HEIGHT)
     return ft.Container(panel, left=left, top=top, width=WIDTH, height=HEIGHT,
                         data={"role": ROLE, "state": result.state, "ratio": result.ratio})
@@ -359,11 +399,20 @@ def build_sync_panel(theme: Theme, result: Reading, names: Dict[str, str], now: 
 
 def find_harmonics(control) -> Optional[ft.Container]:
     """The waves inside a built board, for the fast tick."""
+    return _find_role(control, HARMONICS_ROLE)
+
+
+def find_sync_pulses(control) -> Optional[ft.Container]:
+    """10.37.0: the synchronization lines' pulses inside a built board, for the fast tick."""
+    return _find_role(control, PULSES_ROLE)
+
+
+def _find_role(control, role: str) -> Optional[ft.Container]:
     stack, seen = [control], 0
     while stack and seen < 300:
         item = stack.pop()
         seen += 1
-        if isinstance(getattr(item, "data", None), dict) and item.data.get("role") == HARMONICS_ROLE:
+        if isinstance(getattr(item, "data", None), dict) and item.data.get("role") == role:
             return item
         content = getattr(item, "content", None)
         if content is not None:

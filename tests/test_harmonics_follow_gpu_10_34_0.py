@@ -150,9 +150,13 @@ def test_the_waves_keep_moving_with_motion_off(monkeypatch, reduced, animation):
     monkeypatch.setattr(gui.time, "monotonic", lambda: next(clock))
     waits = iter([False, False, False, True])
     monkeypatch.setattr(state.ui_stopped, "wait", lambda timeout=None: next(waits))
-    Page.updates.clear()
+    sent = []  # each frame's data as it is sent (the controls themselves are redrawn in place)
+    monkeypatch.setattr(page, "update", lambda *controls: sent.append([dict(c.data) for c in controls]))
     gui._tick_board_motion(page, state)
-    assert len(Page.updates) == 3 and all(len(controls) == 1 for controls in Page.updates)
-    assert all(controls[0].data.get("role") == ms.HARMONICS_ROLE for controls in Page.updates)
-    assert all(controls[0].data["moving"] is True for controls in Page.updates)
+    # 10.37.0: the waves and the synchronization lines' pulses, and nothing else
+    assert len(sent) == 3
+    assert all([data.get("role") for data in frame] == [ms.HARMONICS_ROLE, ms.PULSES_ROLE] for frame in sent)
+    assert all(frame[0]["moving"] is True for frame in sent)
+    shares = [frame[1]["shares"] for frame in sent]
+    assert shares[0] != shares[1] and shares[1] != shares[2]
     assert state.harmonics_phase == pytest.approx(ms.wave_speed(state.harmonics_load) * 1.0, rel=0.2)

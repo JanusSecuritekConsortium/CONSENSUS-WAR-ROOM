@@ -1,5 +1,12 @@
 # Changelog
 
+## 10.37.0 - the synchronization lines move all the time (2026-12-18)
+
+Owner, 18 Dec: "Move all the time". On the MAGI themes, a pulse now runs along each SYNCHRONIZATION line, from
+the voter's name to its point on the PHASE CONVERGENCE scale, in the line's own colour (faint grey for a voter
+that has not answered). The lines stay where the voters' answers put them; only the pulses move. Like the PHASE
+HARMONICS waves, they run with reduced motion or animation off and pause while the window is minimised.
+
 ## 10.36.3 - the PHASE HARMONICS waves always move (2026-12-17)
 
 Owner, 17 Dec: "the harmonic phase should always be moving". The MAGI SYNCHRONIZATION panel's waves stood still
