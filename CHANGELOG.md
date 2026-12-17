@@ -1,5 +1,16 @@
 # Changelog
 
+## 10.36.2 - Decision Explorer native layout and navigation fixes (2026-12-17)
+
+- SYSTEM keeps each recorded route, voter/model and Arbiter connection together. Route cells now have bounded,
+  responsive columns, and long model names wrap inside their voter button rather than detaching the arrows.
+- Selecting a source or voter brings its public details into view. Changing Explorer tabs returns to the top;
+  routine background refresh still preserves the reading surface. The reading pane has a visible scrollbar.
+- Unavailable navigation is dimmed, FIRST is disabled at the first assessment, and an empty live session says
+  no completed assessments exist instead of implying that an archived record lost its history or proposal.
+- Native visual review covered all six selectable themes, long sources/models, manual replay and long decision
+  lists in the full Flet interface with isolated, labelled sample records. No inference or voice playback ran.
+
 ## 10.36.0 - evidence inspection and recorded assessment replay (2026-12-17)
 
 - Decision Explorer opens from the command palette, the live deliberation header or a saved decision trace. It

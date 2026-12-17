@@ -3214,13 +3214,20 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
         state.explorer_selection = ""
         _refresh_live_page(page, state)
 
+    def scroll_explorer(**position) -> None:
+        panel = state.live_panels.get("decision_explorer")
+        if panel:
+            panel[0].content.controls[-1].scroll_to(duration=0, **position)
+
     def select_explorer(value) -> None:
         state.explorer_selection = value
         _refresh_live_page(page, state)
+        scroll_explorer(key="explorer_selection")
 
     def tab_explorer(value) -> None:
         state.explorer_tab = value
         _refresh_live_page(page, state)
+        scroll_explorer(offset=0)
 
     def talk_from_explorer(agent) -> None:
         if state.talk_busy:

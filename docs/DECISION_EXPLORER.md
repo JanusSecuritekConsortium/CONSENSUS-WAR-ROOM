@@ -6,7 +6,8 @@ Decision Trace Viewer. **SAVED RECORDS** opens that viewer when there is no curr
 ## Evidence and individual assessments
 
 Each voter lane contains only sources cited by that voter's latest recorded assessment at the selected point.
-Source buttons show the stored detail/quote and the citing voter. These are reported citations, not a fresh
+Source buttons show the stored detail/quote and the citing voter. Selecting a source or voter brings its
+public details into view; changing tabs returns to the top. The reading pane has a visible scrollbar. These are reported citations, not a fresh
 verification of the source; source freshness/full archived passages are marked unavailable here. No URL, file,
 private memory page or provider is opened by selecting a citation. Reported peer links identify their source and
 target voter without inferring an unrecorded influence relationship.
@@ -21,7 +22,8 @@ FIRST, PREVIOUS, NEXT, the slider and each voter track select a completed assess
 current live position. No timer or model is started. Earlier snapshots hide later evidence and final decisions;
 future track cells say LATER. Empty or older records say when assessment history was not retained. Missing
 confidence is unavailable, rather than zero. Invalid answers expose no assessment content or citation links.
-Source links show the latest selected assessments; older/superseded links can be inspected by stepping back.
+Unavailable navigation is visibly dimmed. A new live session says when no assessments have completed,
+while older archives separately report missing retained history. Source links show the latest selected assessments; older/superseded links can be inspected by stepping back.
 
 ## System and decision
 

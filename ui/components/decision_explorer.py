@@ -33,14 +33,17 @@ def build_explorer(theme, records, *, proposal="", result=None, index=-1, select
 
     def button(value, action, *, selected=False, disabled=False, data=None):
         return ft.OutlinedButton(value, on_click=action, disabled=disabled,
-            style=ft.ButtonStyle(color=theme.primary_color if selected else theme.text_color,
-                                 side=ft.BorderSide(2 if selected else 1, theme.primary_color if selected else muted),
-                                 shape=ft.RoundedRectangleBorder(radius=0)), data=data)
+            style=ft.ButtonStyle(
+                color={ft.ControlState.DISABLED: ft.Colors.with_opacity(0.45, muted),
+                       ft.ControlState.DEFAULT: theme.primary_color if selected else theme.text_color},
+                side={ft.ControlState.DISABLED: ft.BorderSide(1, ft.Colors.with_opacity(0.3, muted)),
+                      ft.ControlState.DEFAULT: ft.BorderSide(2 if selected else 1, theme.primary_color if selected else muted)},
+                shape=ft.RoundedRectangleBorder(radius=0)), data=data)
 
-    def box(controls, *, data=None, accent=None):
+    def box(controls, *, data=None, accent=None, key=None):
         return ft.Container(ft.Column(controls, spacing=8, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
                             padding=14, bgcolor=theme.background_color,
-                            border=ft.border.only(left=ft.BorderSide(3, accent or theme.primary_color)), data=data)
+                            border=ft.border.only(left=ft.BorderSide(3, accent or theme.primary_color)), data=data, key=key)
 
     def choose(value):
         return lambda _: on_select(value) if on_select else None
@@ -76,12 +79,12 @@ def build_explorer(theme, records, *, proposal="", result=None, index=-1, select
                                           (voice_status or {}).get(record["record_id"]), on_speak, on_stop))
         if actions:
             controls.append(ft.Row(actions, wrap=True))
-        return box(controls, data={"role": "explorer_assessment", "agent": record["agent_id"], "index": record["index"]})
+        return box(controls, data={"role": "explorer_assessment", "agent": record["agent_id"], "index": record["index"]}, key="explorer_selection")
 
     body = []
     if any(r["simulation"] for r in records):
         body.append(label("SIMULATION · RECORDED MOCK ASSESSMENTS", theme.warning_color, 12, True))
-    body.append(label(proposal or "Proposal text was not retained in this record.", size=15))
+    body.append(label(proposal or ("Proposal text was not retained in this record." if historical else "No proposal in this session."), size=15))
     if tab == "EVIDENCE":
         body += [label("PROPOSAL → CITED SOURCES → VOTERS → ARBITER", theme.primary_color, 11, True),
                  label("Links show citations reported by each voter. Select a source or voter to inspect the recorded text.", muted, 11)]
@@ -118,7 +121,7 @@ def build_explorer(theme, records, *, proposal="", result=None, index=-1, select
                 details += [label(citation["agent"], theme.primary_color, 11, True), label(citation["text"])]
                 if citation.get("quote") and citation["quote"] != citation["text"]:
                     details.append(label(citation["quote"], muted))
-            body.append(box(details, data={"role": "explorer_source_detail", "source": source}))
+            body.append(box(details, data={"role": "explorer_source_detail", "source": source}, key="explorer_selection"))
         else:
             agent = selection[6:] if selection.startswith("agent:") else (records[view["index"]]["agent_id"] if records else "")
             if agent in view["latest"]:
@@ -150,13 +153,20 @@ def build_explorer(theme, records, *, proposal="", result=None, index=-1, select
         for agent in TRIBUNAL_AGENT_IDS:
             record = view["latest"].get(agent)
             route = record["backend"] or "Route not retained" if record else "No recorded route"
-            body.append(ft.Row([
-                box([label(route, theme.accent_color, 11, True)]), label("→", theme.accent_color, 20),
-                button(agent + " · " + (record["model"] or "model unavailable" if record else "no recorded model"),
-                       choose("agent:" + agent), disabled=record is None,
-                       data={"role": "explorer_system_voter", "agent": agent}),
-                label("→", theme.accent_color, 20), label("ARBITER RULES", theme.primary_color, 11, True)
-            ], wrap=True, spacing=14, data={"role": "explorer_topology", "agent": agent}))
+            voter = button(agent + " · " + (record["model"] or "model unavailable" if record else "no recorded model"),
+                           choose("agent:" + agent), disabled=record is None,
+                           data={"role": "explorer_system_voter", "agent": agent})
+            voter.expand = True
+            # Keep each arrow beside its destination; unconstrained route boxes used to consume the entire row.
+            body.append(box([ft.ResponsiveRow([
+                ft.Container(label(route, theme.accent_color, 12, True), col={"xs": 12, "md": 3}),
+                ft.Container(ft.Row([label("→", theme.accent_color, 20), voter], spacing=10),
+                             col={"xs": 12, "md": 6}),
+                ft.Container(ft.Row([label("→", theme.accent_color, 20),
+                                     label("ARBITER RULES", theme.primary_color, 12, True)], spacing=10),
+                             col={"xs": 12, "md": 3}),
+            ], spacing=14, run_spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)],
+                data={"role": "explorer_topology", "agent": agent}))
         for service, value in (observations or {}).items() if not historical else []:
             body.append(box([label(service, theme.primary_color, 11, True), label(value)],
                             data={"role": "explorer_service", "service": service}))
@@ -179,12 +189,13 @@ def build_explorer(theme, records, *, proposal="", result=None, index=-1, select
                                  *([] if summary[key] else [label("No items retained in this record.", muted, 11)])],
                                 data={"role": "explorer_decision_section", "kind": key}))
     if not records:
-        body.insert(0, label("No assessment history was retained. Available decision details remain accessible.", theme.warning_color))
-    controls = ft.Row([button("FIRST", seek(0), disabled=not records),
+        body.insert(0, label("No assessment history was retained. Available decision details remain accessible." if historical
+                             else "No completed assessments in this session.", theme.warning_color))
+    controls = ft.Row([button("FIRST", seek(0), disabled=view["index"] <= 0),
                        button("PREVIOUS", seek(max(0, view["index"] - 1)), disabled=view["index"] <= 0),
                        label(f"{view['index'] + 1}/{len(records)} · " + ("FOLLOW LATEST" if index < 0 else "REPLAY PAUSED"), muted, 11),
                        button("NEXT", seek(view["index"] + 1), disabled=view["at_latest"]),
-                       button("FOLLOW LATEST", seek(-1), selected=index < 0)], wrap=True, spacing=8)
+                       button("FOLLOW LATEST", seek(-1), selected=index < 0, disabled=not records)], wrap=True, spacing=8)
     slider = ft.Slider(min=0, max=max(1, len(records) - 1), value=max(0, view["index"]),
                        divisions=max(1, len(records) - 1), disabled=len(records) < 2,
                        on_change_end=lambda event: on_seek(int(float(event.control.value))) if on_seek else None,
@@ -210,7 +221,7 @@ def build_explorer(theme, records, *, proposal="", result=None, index=-1, select
         ft.Row([button(name, lambda _, name=name: on_tab(name) if on_tab else None, selected=tab == name,
                        data={"role": "explorer_tab", "tab": name}) for name in TABS], wrap=True),
         controls, slider, ft.Divider(color=theme.primary_color, height=2),
-        ft.Column(body, expand=True, scroll=ft.ScrollMode.AUTO, spacing=12,
+        ft.Column(body, expand=True, scroll=ft.ScrollMode.ALWAYS, spacing=12,
                   horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
     ], expand=True, spacing=10), padding=18, bgcolor=theme.surface_color,
         border=frame, data={"role": "decision_explorer", "theme": theme.key})

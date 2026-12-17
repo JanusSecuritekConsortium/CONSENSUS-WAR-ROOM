@@ -261,3 +261,63 @@ def test_system_view_uses_recorded_routes_without_inventing_a_local_provider():
 def test_theme_motifs_are_preserved_in_shared_controls(theme, mark):
     control = build_explorer(THEMES[theme], records_from(entries()))
     assert find(control, 'explorer_theme_mark')[0].data['mark'] == mark
+
+
+def test_empty_live_session_is_distinguished_from_missing_archive_history():
+    live = build_explorer(THEMES['military'], [], historical=False)
+    assert 'No completed assessments in this session.' in words(live)
+    assert 'No proposal in this session.' in words(live)
+    assert 'was retained' not in words(live)
+    archived = build_explorer(THEMES['military'], [], historical=True)
+    assert 'No assessment history was retained' in words(archived)
+
+
+def test_unavailable_navigation_is_disabled_and_visually_distinct():
+    empty = build_explorer(THEMES['arasaka'], [])
+    buttons = {c.text: c for c in walk(empty) if isinstance(c, ft.OutlinedButton)}
+    assert all(buttons[name].disabled for name in ('FIRST', 'PREVIOUS', 'NEXT', 'FOLLOW LATEST'))
+    disabled = ft.ControlState.DISABLED
+    default = ft.ControlState.DEFAULT
+    assert buttons['FIRST'].style.color[disabled] != buttons['FIRST'].style.color[default]
+    assert buttons['FIRST'].style.side[disabled].color != buttons['FIRST'].style.side[default].color
+    first = build_explorer(THEMES['arasaka'], records_from(entries()), index=0)
+    buttons = {c.text: c for c in walk(first) if isinstance(c, ft.OutlinedButton)}
+    assert buttons['FIRST'].disabled and buttons['PREVIOUS'].disabled
+    assert not buttons['NEXT'].disabled and not buttons['FOLLOW LATEST'].disabled
+
+
+def test_topology_keeps_each_arrow_with_its_destination_and_bounds_the_route():
+    control = build_explorer(THEMES['eva'], records_from(entries()), tab='SYSTEM')
+    for lane in find(control, 'explorer_topology'):
+        rows = [c for c in walk(lane) if isinstance(c, ft.ResponsiveRow)]
+        assert len(rows) == 1
+        route, voter, arbiter = rows[0].controls
+        assert route.col == {'xs': 12, 'md': 3}
+        assert voter.col == {'xs': 12, 'md': 6}
+        assert arbiter.col == {'xs': 12, 'md': 3}
+        assert isinstance(voter.content, ft.Row) and not voter.content.wrap
+        assert voter.content.controls[0].value == '→'
+        assert voter.content.controls[1].expand
+        assert arbiter.content.controls[0].value == '→'
+    assert control.content.controls[-1].scroll == ft.ScrollMode.ALWAYS
+
+
+def test_explicit_selection_reveals_details_and_tab_change_returns_to_top(monkeypatch):
+    state = gui.create_gui_state('wh40k', RuntimeConfig(theme='wh40k', backend='mock'), initialize=False)
+    monkeypatch.setattr(gui, '_refresh_live_page', lambda *args: None)
+    moves = []
+    surface = SimpleNamespace(scroll_to=lambda **position: moves.append(position))
+    state.live_panels['decision_explorer'] = (SimpleNamespace(content=SimpleNamespace(controls=[surface])), None)
+    handlers = gui._page_handlers(SimpleNamespace(), state)
+    handlers.select_explorer('source:proposal')
+    assert moves == [{'duration': 0, 'key': 'explorer_selection'}]
+    handlers.tab_explorer('SYSTEM')
+    assert moves[-1] == {'duration': 0, 'offset': 0}
+
+
+def test_source_and_voter_details_have_a_scroll_target():
+    rows = records_from(entries())
+    source = build_explorer(THEMES['wh40k'], rows, index=0, selection='source:proposal')
+    assert find(source, 'explorer_source_detail')[0].key == 'explorer_selection'
+    voter = build_explorer(THEMES['wh40k'], rows, selection='agent:RATIONALIS')
+    assert find(voter, 'explorer_assessment')[0].key == 'explorer_selection'
