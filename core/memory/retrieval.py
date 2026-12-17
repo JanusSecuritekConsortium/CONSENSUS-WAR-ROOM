@@ -108,24 +108,34 @@ def retrieve_relevant_context(
     candidates = list(candidates_by_session.values())
     candidates.sort(key=lambda item: (item["score"], str(item.get("timestamp") or "")), reverse=True)
 
-    latest_items = []
-    latest_seen: set[str] = set()
-    for item in ([*sessions, *history][-latest:] if latest > 0 else []):
+    # The latest earlier votes, newest first, from both stores merged by session id (Codex review 2026-12-16): the tail
+    # of [*sessions, *history] is always the history's tail, so a newer vote held only in session memory (its history
+    # write failed) was left out of the fill-in.
+    merged: Dict[str, Dict[str, Any]] = {}
+    for index, item in enumerate([*sessions, *history]):
         if isinstance(item, dict):
             session_id = str(item.get("session_id") or "")
-            if session_id in latest_seen or session_id in excluded:
+            if session_id in excluded:
                 continue
-            latest_seen.add(session_id)
-            latest_items.append(
-                {
-                    "session_id": session_id,
-                    "proposal": str(item.get("proposal") or item.get("query") or ""),
-                    "verdict": item.get("verdict"),
-                    "summary": str(item.get("synthesis_summary") or item.get("reason") or ""),
-                    "theme": item.get("active_theme") or item.get("theme"),
-                    "timestamp": item.get("timestamp"),
-                }
-            )
+            merged.setdefault(session_id or f"\0anonymous-{index}", item)
+    newest_first = sorted(
+        merged.values(),
+        key=lambda item: (bool(item.get("timestamp")), str(item.get("timestamp") or "")),
+        reverse=True,
+    )
+    latest_items = []
+    for item in (newest_first[:latest] if latest > 0 else []):
+        session_id = str(item.get("session_id") or "")
+        latest_items.append(
+            {
+                "session_id": session_id,
+                "proposal": str(item.get("proposal") or item.get("query") or ""),
+                "verdict": item.get("verdict"),
+                "summary": str(item.get("synthesis_summary") or item.get("reason") or ""),
+                "theme": item.get("active_theme") or item.get("theme"),
+                "timestamp": item.get("timestamp"),
+            }
+        )
 
     selected = candidates[:limit]
     seen = {item.get("session_id") for item in selected}

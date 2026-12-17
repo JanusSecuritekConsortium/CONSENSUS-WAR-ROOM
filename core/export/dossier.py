@@ -7,7 +7,7 @@ from typing import Any, Dict
 
 from config.version import SYSTEM_VERSION
 from core.decision_trace import read_trace_by_proposal_id
-from core.export.verdict import deliberation_markdown
+from core.export.verdict import _decision_markdown, _next_steps_markdown, deliberation_markdown
 from core.paths import RECORDS_REPORTS_DIR, SYSTEM_LOG_PATH
 from core.proposals.store import PROPOSAL_HISTORY_PATH, get_proposal
 
@@ -80,6 +80,9 @@ def build_dossier_payload(
             "deliberation_transcript": source.get("deliberation_transcript", []),
             "deliberation_complete": source.get("deliberation_complete", False),
             "simulation": source.get("simulation", False),
+            # Kept as the verdict export keeps them (Codex review 2026-12-16): open choices and reassessment steps.
+            "next_steps": source.get("next_steps", []),
+            "decision_points": source.get("decision_points", {}),
         },
         "references": {
             "history_path": str(history_path),
@@ -119,8 +122,10 @@ def _markdown(payload: Dict[str, Any]) -> str:
         f"- Confidence: `{decision.get('confidence')}`\n"
         f"- Terminal branch: `{decision.get('terminal_branch')}`\n"
         f"- Review triggers: `{decision.get('review_triggers')}`\n"
-        f"- Decision timestamp: `{decision.get('decision_timestamp')}`\n\n"
-        "## Monolith Votes\n\n"
+        f"- Decision timestamp: `{decision.get('decision_timestamp')}`\n"
+        + _next_steps_markdown(decision.get("next_steps"))
+        + _decision_markdown(decision.get("decision_points") or {})
+        + "\n## Monolith Votes\n\n"
         + "\n".join(vote_lines)
         + deliberation_markdown(decision)
         + "\n\n## References\n\n"

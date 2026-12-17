@@ -96,6 +96,14 @@ def _decision_markdown(points: Dict[str, Any]) -> str:
             + "\n\nOnly what every approving voter required, in the same terms, is settled; nothing was merged.\n")
 
 
+def _next_steps_markdown(steps: Any) -> str:
+    """The proposed steps before a reassessment; empty when there are none (shared with the dossier, 2026-12-16)."""
+    if not steps:
+        return ""
+    return ("\n## Next steps before reassessment\n\n" + "\n".join(f"- {step}" for step in steps)
+            + "\n\nProposed steps only; no action has been scheduled.\n")
+
+
 def _left_out_markdown(counts: Any) -> str:
     """A line on what was kept from the voters as not about the proposal (10.17.0); empty when nothing was."""
     from core.voting.relevance import left_out_sentence
@@ -123,8 +131,7 @@ def _markdown(payload: Dict[str, Any]) -> str:
         + "\n## Votes\n\n"
         + "\n".join(vote_lines)
         + "\n"
-        + ("\n## Next steps before reassessment\n\n" + "\n".join(f"- {step}" for step in payload.get("next_steps", []))
-           + "\n\nProposed steps only; no action has been scheduled.\n" if payload.get("next_steps") else "")
+        + _next_steps_markdown(payload.get("next_steps"))
         + _decision_markdown(payload.get("decision_points") or {})
         + deliberation_markdown(payload)
     )

@@ -35,6 +35,28 @@ def load_outcomes(path: Path = OUTCOMES_PATH) -> Dict[str, Dict[str, Any]]:
     return payload if isinstance(payload, dict) else {}
 
 
+def _load_for_update(path: Path) -> Dict[str, Dict[str, Any]]:
+    """Read the store strictly before rewriting it (Codex review 2026-12-16).
+
+    `load_outcomes` reads a damaged or briefly unreadable file as empty, which is right for readers but would let one
+    new outcome wipe every earlier one. Only a missing file is an empty store here; anything else refuses, leaving
+    the file as it was, as the decision history does.
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return {}
+    except OSError as exc:
+        raise RuntimeError(f"Outcome store is unreadable: {path}") from exc
+    try:
+        payload = json.loads(text)
+    except ValueError as exc:
+        raise RuntimeError(f"Outcome store is unreadable: {path}") from exc
+    if not isinstance(payload, dict):
+        raise RuntimeError(f"Outcome store is unreadable: {path}")
+    return payload
+
+
 def _decisions(history_path: Path) -> List[Dict[str, Any]]:
     try:
         payload = json.loads(history_path.read_text(encoding="utf-8"))
@@ -57,7 +79,7 @@ def record_outcome(session_id: str, *, followed: bool, result: str, note: str = 
     lock_path = path.with_name(f"{path.name}.lock")
     lock = _acquire_lock(lock_path)
     try:
-        outcomes = load_outcomes(path)
+        outcomes = _load_for_update(path)
         outcomes[session_id] = outcome
         _write(path, outcomes)
     finally:

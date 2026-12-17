@@ -1,5 +1,19 @@
 # Changelog
 
+## 10.35.6 - outcomes, latest votes and dossiers (2026-12-17)
+
+The three minor fixes of the 16 Dec Codex review, made by the 17 Dec night run and parked while GitHub's checks
+were failing. Released after 10.35.4 and 10.35.5 at the owner's request ("Release them").
+
+- Saving an outcome no longer erases the earlier ones. If the outcome file is damaged or briefly cannot be read,
+  recording a new outcome now stops with "Outcome store is unreadable" and leaves the file exactly as it was. A
+  missing file still starts a new one. Reading outcomes for a vote stays lenient.
+- The "latest votes" the voters see as background now take the newest votes from both stores, merged and sorted by
+  time. Before, a newer vote held only in session memory (its history write had failed) could be left out.
+- Proposal dossiers now keep the "Settled / For you to decide" lists and the next steps before reassessment, as the
+  verdict export already did, in the JSON and in the Markdown.
+- Tests: 12 new.
+
 ## 10.35.5 - "5 amps" and "five amps" agree again (2026-12-17)
 
 - Since 10.35.1, a condition whose unit the program doesn't know ("amps", "analysts", "spare drives") needs the
