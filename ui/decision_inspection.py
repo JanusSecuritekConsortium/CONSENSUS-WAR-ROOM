@@ -81,7 +81,7 @@ def records_from(entries: Any) -> list[dict]:
                         "vote": text(raw.get("vote")) if valid else "INVALID", "valid": valid,
                         "model": text(raw.get("model")), "backend": text(raw.get("backend")),
                         "confidence": fraction(raw.get("confidence")),
-                        "timestamp": text(raw.get("timestamp")), "simulation": bool(raw.get("simulation")),
+                        "timestamp": text(raw.get("timestamp")), "simulation": bool(raw.get("simulation")) or raw.get("status") == "simulation",
                         "record_id": text(raw.get("record_id")), "index": len(records)})
     return records
 

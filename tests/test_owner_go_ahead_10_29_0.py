@@ -268,7 +268,7 @@ def test_61_an_outcome_is_saved_under_a_lock_that_is_released(tmp_path, monkeypa
     history = tmp_path / "history.json"
     history.write_text(json.dumps([{"session_id": "a1", "verdict": "APPROVE", "backend": "msty-runtime",
                                     "real_model": True, "query": "Label the cables?"}]), encoding="utf-8")
-    monkeypatch.setattr(outcomes, "_decisions", lambda path: [{"session_id": "a1"}, {"session_id": "b2"}])
+    monkeypatch.setattr(outcomes, "_decisions_strict", lambda path: [{"session_id": "a1"}, {"session_id": "b2"}])
     path = tmp_path / "outcomes.json"
     seen = []
     real_write = outcomes._write
@@ -285,7 +285,7 @@ def test_61_a_held_lock_makes_the_second_writer_wait_and_reread(tmp_path, monkey
     import threading
     import time as clock
     from core.memory import outcomes
-    monkeypatch.setattr(outcomes, "_decisions", lambda path: [{"session_id": "a1"}, {"session_id": "b2"}])
+    monkeypatch.setattr(outcomes, "_decisions_strict", lambda path: [{"session_id": "a1"}, {"session_id": "b2"}])
     path = tmp_path / "outcomes.json"
     lock_path = tmp_path / "outcomes.json.lock"
     held = outcomes._acquire_lock(lock_path)

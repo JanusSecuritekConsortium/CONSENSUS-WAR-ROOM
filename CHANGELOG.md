@@ -1,5 +1,20 @@
 # Changelog
 
+## 10.37.1 - five fixes from the 17 Dec review (2026-12-18)
+
+Night run, the five minor fixes of the 2026-12-17 Codex review:
+
+- A failure while ARBITER's voice is sent off (for example a log file held by another program) no longer turns a
+  saved verdict into SUBMISSION FAILED; it is logged as `arbiter_voice_dispatch_failed` and the verdict stays shown.
+- Inspecting a saved decision shows its proposal and summary reason again: when the trace lacks them, they come from
+  the decision history entry with the same session id. The trace format is unchanged.
+- Saved mock votes keep the SIMULATION banner (a turn marked `status: "simulation"`, or a trace marked as a
+  simulation, counts).
+- Recording an outcome while the decision history is locked or damaged now says "Decision history is unreadable"
+  instead of the false "No real decision with session id ...". A missing history still gives the old message.
+- The window reads only the last 256 KB of the system log for its 12 recent events, instead of the whole file
+  (up to 25 MB) every 30 seconds.
+
 ## 10.37.0 - the synchronization lines move all the time (2026-12-18)
 
 Owner, 18 Dec: "Move all the time". On the MAGI themes, a pulse now runs along each SYNCHRONIZATION line, from

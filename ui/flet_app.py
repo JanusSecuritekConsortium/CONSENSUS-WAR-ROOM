@@ -1212,9 +1212,19 @@ def _run_window_vote(
         _magi_tone(state, "alert" if result.verdict.value in {"ESCALATE", "HUMAN_REVIEW_REQUIRED"} else "confirm",
                    wait=True)
         if state.config.backend != "mock":
-            magi_tones.hold_for_voice()
-            dispatch_arbiter_verdict_voice(result, async_dispatch=True, enabled=True)
-            state.runtime_snapshot_cache["voice_status"] = voice_status_snapshot()
+            # Best effort (Codex review 2026-12-17): the verdict is saved; a locked log file inside the voice dispatch
+            # must not turn it into "SUBMISSION FAILED".
+            try:
+                magi_tones.hold_for_voice()
+                dispatch_arbiter_verdict_voice(result, async_dispatch=True, enabled=True)
+                state.runtime_snapshot_cache["voice_status"] = voice_status_snapshot()
+            except Exception as voice_exc:
+                try:
+                    log_event("arbiter_voice_dispatch_failed",
+                              {"session_id": result.session_id, "error": f"{type(voice_exc).__name__}: {voice_exc}"},
+                              level="WARN")
+                except OSError:
+                    pass
         _set_lifecycle(state, LIFECYCLE_VERDICT_ISSUED, on_update)
         # Best effort too (Codex review 2026-12-15): a log or history file held by another program, or one that cannot
         # be decoded, keeps the previous lists instead of turning a finished, saved vote into "SUBMISSION FAILED".
@@ -1252,10 +1262,27 @@ def _run_window_vote(
         raise
 
 
+LOG_TAIL_BYTES = 256 * 1024
+
+
+def _log_tail_lines(path: Path, limit: int) -> List[str]:
+    """The last `limit` lines of a log, reading only its end (Codex review 2026-12-17: the log reaches 25 MB)."""
+    with path.open("rb") as handle:
+        handle.seek(0, os.SEEK_END)
+        size = handle.tell()
+        start = max(0, size - LOG_TAIL_BYTES)
+        handle.seek(start)
+        text = handle.read().decode("utf-8", errors="replace")
+    lines = text.splitlines()
+    if start > 0 and lines:
+        lines = lines[1:]
+    return lines[-limit:]
+
+
 def read_recent_log_events(limit: int = 12) -> List[str]:
     if not SYSTEM_LOG_PATH.exists():
         return []
-    lines = SYSTEM_LOG_PATH.read_text(encoding="utf-8").splitlines()[-limit:]
+    lines = _log_tail_lines(SYSTEM_LOG_PATH, limit)
     events: List[str] = []
     for line in lines:
         try:
@@ -1281,6 +1308,46 @@ def read_recent_decisions(limit: int = 6) -> List[str]:
     for item in records[-limit:]:
         decisions.append(f"{item.get('verdict', 'UNKNOWN')} | {item.get('theme', '--')} | {item.get('session_id', '--')}")
     return decisions
+
+
+def _history_entry_for(session_id: Any, history_path: Optional[Path] = None) -> Dict[str, Any]:
+    """The decision history entry with this session id, read leniently: nothing found gives {}."""
+    if not isinstance(session_id, str) or not session_id:
+        return {}
+    path = history_path or HISTORY_PATH
+    try:
+        records = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(records, list):
+        return {}
+    for item in reversed(records):
+        if isinstance(item, dict) and item.get("session_id") == session_id:
+            return item
+    return {}
+
+
+def archived_inspection(trace: Dict[str, Any], history_path: Optional[Path] = None) -> Dict[str, Any]:
+    """Decision Explorer state for a saved decision trace (Codex review 2026-12-17).
+
+    A trace holds no proposal or summary reason; the history entry with the same session id does, so it fills them
+    in. The trace format is unchanged. A trace marked as a simulation marks every record as one.
+    """
+    summary = decision_summary(trace)
+    proposal = inspection_text(trace.get("query") or trace.get("proposal_text"))
+    reason = summary["reason"]
+    if not proposal or not reason:
+        entry = _history_entry_for(trace.get("session_id"), history_path)
+        proposal = proposal or inspection_text(entry.get("query") or entry.get("proposal_text"))
+        reason = reason or inspection_text(entry.get("reason") or entry.get("summary"))
+    records = records_from(trace.get("deliberation_transcript"))
+    if trace.get("simulation"):
+        for record in records:
+            record["simulation"] = True
+    return {"records": records, "proposal": proposal,
+            "result": {"verdict": summary["verdict"], "reason": reason,
+                       "confidence": summary["confidence"], "next_steps": summary["next_steps"],
+                       "decision_points": {key: summary[key] for key in ("settled", "decide", "suggestions")}}}
 
 
 def export_decision_history() -> Path:
@@ -3189,12 +3256,7 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
         _render_page(page, state)
 
     def inspect_trace(trace) -> None:
-        summary = decision_summary(trace)
-        state.explorer_saved = {"records": records_from(trace.get("deliberation_transcript")),
-            "proposal": inspection_text(trace.get("query") or trace.get("proposal_text")),
-            "result": {"verdict": summary["verdict"], "reason": summary["reason"],
-                       "confidence": summary["confidence"], "next_steps": summary["next_steps"],
-                       "decision_points": {key: summary[key] for key in ("settled", "decide", "suggestions")}}}
+        state.explorer_saved = archived_inspection(trace)
         state.explorer_index, state.explorer_selection = -1, ""
         state.trace_viewer_open = False
         state.explorer_open = True

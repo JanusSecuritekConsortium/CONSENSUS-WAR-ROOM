@@ -65,11 +65,32 @@ def _decisions(history_path: Path) -> List[Dict[str, Any]]:
     return [item for item in payload if isinstance(item, dict) and is_real_decision(item)] if isinstance(payload, list) else []
 
 
+def _decisions_strict(history_path: Path) -> List[Dict[str, Any]]:
+    """Real decisions, read strictly (Codex review 2026-12-17).
+
+    A history file held by another program or damaged must not read as "no such decision": only a missing file means
+    no decisions; anything else is reported as unreadable. `_decisions` stays lenient for other callers.
+    """
+    try:
+        text = history_path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return []
+    except OSError as exc:
+        raise RuntimeError(f"Decision history is unreadable: {history_path}") from exc
+    try:
+        payload = json.loads(text)
+    except ValueError as exc:
+        raise RuntimeError(f"Decision history is unreadable: {history_path}") from exc
+    if not isinstance(payload, list):
+        raise RuntimeError(f"Decision history is unreadable: {history_path}")
+    return [item for item in payload if isinstance(item, dict) and is_real_decision(item)]
+
+
 def record_outcome(session_id: str, *, followed: bool, result: str, note: str = "",
                    path: Path = OUTCOMES_PATH, history_path: Path = HISTORY_PATH, now: Optional[str] = None) -> Dict[str, Any]:
     if result not in RESULTS:
         raise ValueError(f"Result must be one of: {', '.join(RESULTS)}")
-    if not any(str(item.get("session_id")) == session_id for item in _decisions(history_path)):
+    if not any(str(item.get("session_id")) == session_id for item in _decisions_strict(history_path)):
         raise ValueError(f"No real decision with session id {session_id}")
     outcome = {"followed": bool(followed), "result": result, "note": " ".join(note.split())[:500], "recorded_at": now or _now()}
     path.parent.mkdir(parents=True, exist_ok=True)
