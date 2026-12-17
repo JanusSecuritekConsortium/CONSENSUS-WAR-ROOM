@@ -1,5 +1,12 @@
 # Changelog
 
+## 10.36.3 - the PHASE HARMONICS waves always move (2026-12-17)
+
+Owner, 17 Dec: "the harmonic phase should always be moving". The MAGI SYNCHRONIZATION panel's waves stood still
+when reduced motion or animation was off. They now move with those settings too, still following the GPU load;
+with motion off the board's fast tick redraws only the waves, so the cores, lock-on, 審議中 blink and alert flash
+stay still. They still pause while the window is minimised.
+
 ## 10.36.2 - Decision Explorer native layout and navigation fixes (2026-12-17)
 
 - SYSTEM keeps each recorded route, voter/model and Arbiter connection together. Route cells now have bounded,

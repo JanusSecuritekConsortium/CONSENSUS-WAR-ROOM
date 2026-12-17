@@ -286,11 +286,11 @@ def test_every_gradient_with_more_than_two_colours_names_its_stops():
         assert len(g.colors) == 2 or (g.color_stops and len(g.color_stops) == len(g.colors))
 
 
-def test_the_synchronization_waves_move_when_idle_and_stand_still_only_with_motion_off():
+def test_the_synchronization_waves_move_when_idle_and_with_motion_off():
     from tests.helpers.gui_harness import make_gui_state
     from ui import flet_app as gui
     state = make_gui_state("eva")
     state.reduced_motion, state.directorate_animation = False, True
     assert ms.find_harmonics(gui._board_sync(state)).data["moving"] is True
-    state.reduced_motion = True
-    assert ms.find_harmonics(gui._board_sync(state)).data["moving"] is False
+    state.reduced_motion = True  # 10.36.1: the owner wants them always moving
+    assert ms.find_harmonics(gui._board_sync(state)).data["moving"] is True

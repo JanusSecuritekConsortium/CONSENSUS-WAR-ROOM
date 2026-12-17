@@ -4224,15 +4224,14 @@ def _sync_details(state: GuiState) -> Dict[str, Dict[str, object]]:
 def _board_sync(state: GuiState) -> Optional[ft.Control]:
     """10.31.0: the MAGI themes' SYNCHRONIZATION panel with its PHASE HARMONICS, left of the board; None otherwise.
     10.32.1: the waves run all the time, idle too (owner: "Either when you submit a query or on idle, make it move"),
-    unless motion is off. 10.34.0: their speed and height follow the GPU load (_advance_harmonics)."""
+    unless motion is off. 10.34.0: their speed and height follow the GPU load (_advance_harmonics).
+    10.36.1 (owner, 17 Dec 2026: "the harmonic phase should always be moving"): they move with motion off too."""
     if state.theme.key not in magi_look.MAGI_THEMES:
         return None
     result = magi_sync.reading(_sync_details(state), state.sync_history)
-    moving = not (state.reduced_motion or not state.directorate_animation)
-    # Codex review 2026-12-15: with motion off the eased load is no longer advanced, so the still waves use the
-    # current reading, as 10.34.0 meant ("with motion off the waves stand still at the current load's height").
-    load = state.harmonics_load if moving and state.harmonics_at else magi_sync.gpu_load(state.telemetry_snapshot)
-    return magi_sync.build_sync_panel(state.theme, result, _sync_names(state), time.monotonic(), moving=moving,
+    # Before the first tick has eased a load, the waves start from the current reading.
+    load = state.harmonics_load if state.harmonics_at else magi_sync.gpu_load(state.telemetry_snapshot)
+    return magi_sync.build_sync_panel(state.theme, result, _sync_names(state), time.monotonic(), moving=True,
                                       load=load, phase=state.harmonics_phase)
 
 
@@ -4245,6 +4244,13 @@ def _advance_harmonics(state: GuiState, now: float) -> None:
     state.harmonics_phase = (state.harmonics_phase + seconds * magi_sync.wave_speed(state.harmonics_load)) \
         % (2 * math.pi)
     state.harmonics_at = now
+
+
+def _redraw_harmonics(state: GuiState, waves: ft.Container, now: float) -> None:
+    """Draw the PHASE HARMONICS waves at their current phase and load into the board's waves control."""
+    result = magi_sync.reading(_sync_details(state), state.sync_history)
+    fresh = magi_sync.build_harmonics(result, now, moving=True, load=state.harmonics_load, phase=state.harmonics_phase)
+    waves.content, waves.data = fresh.content, fresh.data
 
 
 def _window_minimised(page: ft.Page) -> bool:
@@ -4260,8 +4266,8 @@ def _tick_board_motion(page: ft.Page, state: GuiState) -> None:
 
     It redraws only the activity clock while it counts, so the hundredths run (the owner: "Same ticking with
     milliseconds"), and switches the board's moving parts on and off: a computing core's flicker, a vote's lock-on and
-    the 審議中 blink. Only the parts that changed are sent. With reduced motion nothing here runs; the board's usual
-    refresh keeps it current.
+    the 審議中 blink. Only the parts that changed are sent. With reduced motion only the PHASE HARMONICS waves run
+    (10.36.1); the board's usual refresh keeps the rest current.
 
     10.33.0 (proposal 73 of the 14 Dec review, owner 15 Dec: "proceed"): nothing here runs while the window is
     minimised, so the PHASE HARMONICS waves and the rest stop costing CPU when nobody can see them; the first tick
@@ -4272,15 +4278,22 @@ def _tick_board_motion(page: ft.Page, state: GuiState) -> None:
     minimised (or the board is closed) still shows its card when the owner comes back."""
     while not state.ui_stopped.wait(activity_clock.TICK_SECONDS):
         try:
-            if not state.deliberation_viewer_open or state.reduced_motion or not state.directorate_animation:
+            if not state.deliberation_viewer_open or _window_minimised(page):
                 continue
-            if _window_minimised(page):
-                continue
+            # 10.36.1: with motion off only the PHASE HARMONICS waves run (owner: "always be moving").
+            calm = state.reduced_motion or not state.directorate_animation
             with state.render_lock:
                 registered = state.live_panels.get("deliberation_board")
                 if not registered:
                     continue
                 board, now, changed = registered[0], time.monotonic(), []
+                waves = magi_sync.find_harmonics(board) if state.theme.key in magi_look.MAGI_THEMES else None
+                if calm:
+                    if waves is not None:
+                        _advance_harmonics(state, now)
+                        _redraw_harmonics(state, waves, now)
+                        page.update(waves)
+                    continue
                 state.magi_flash = magi_alert_flash.first_seen(state.magi_flash, now)
                 for part in motion_parts(board):
                     visible, opacity = motion_state(part.data, now)
@@ -4300,13 +4313,9 @@ def _tick_board_motion(page: ft.Page, state: GuiState) -> None:
                         changed.append(shown)
                 # 10.31.0: the MAGI PHASE HARMONICS waves run; 10.32.1: always, idle too, not only during a vote;
                 # 10.34.0: at the speed and height the GPU load gives.
-                waves = magi_sync.find_harmonics(board) if state.theme.key in magi_look.MAGI_THEMES else None
                 if waves is not None:
                     _advance_harmonics(state, now)
-                    result = magi_sync.reading(_sync_details(state), state.sync_history)
-                    fresh = magi_sync.build_harmonics(result, now, moving=True, load=state.harmonics_load,
-                                                      phase=state.harmonics_phase)
-                    waves.content, waves.data = fresh.content, fresh.data
+                    _redraw_harmonics(state, waves, now)
                     changed.append(waves)
                 if changed:
                     page.update(*changed)

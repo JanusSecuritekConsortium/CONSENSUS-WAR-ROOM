@@ -134,7 +134,25 @@ def test_the_fast_tick_draws_the_waves_at_the_gpu_load(monkeypatch, usage, expec
 def test_the_board_draws_the_gpu_load_before_the_tick_has_run():
     state = make_gui_state("eva")
     state.telemetry_snapshot = snapshot(60)
-    state.reduced_motion, state.directorate_animation = True, True  # motion off: the waves stand, still at the load
+    state.reduced_motion, state.directorate_animation = True, True  # 10.36.1: motion off, the waves still move
     waves = ms.find_harmonics(gui._board_sync(state))
-    assert waves.data["moving"] is False
+    assert waves.data["moving"] is True
     assert waves.data["load"] == pytest.approx(0.6)
+
+
+@pytest.mark.parametrize("reduced, animation", [(True, True), (False, False)])
+def test_the_waves_keep_moving_with_motion_off(monkeypatch, reduced, animation):
+    """10.36.1 (owner, 17 Dec 2026: "the harmonic phase should always be moving"): with motion off the fast tick
+    still advances and redraws the waves, and only them."""
+    Page, page, state = _ticking_board(50)
+    state.reduced_motion, state.directorate_animation = reduced, animation
+    clock = iter([10.0, 10.5, 11.0])
+    monkeypatch.setattr(gui.time, "monotonic", lambda: next(clock))
+    waits = iter([False, False, False, True])
+    monkeypatch.setattr(state.ui_stopped, "wait", lambda timeout=None: next(waits))
+    Page.updates.clear()
+    gui._tick_board_motion(page, state)
+    assert len(Page.updates) == 3 and all(len(controls) == 1 for controls in Page.updates)
+    assert all(controls[0].data.get("role") == ms.HARMONICS_ROLE for controls in Page.updates)
+    assert all(controls[0].data["moving"] is True for controls in Page.updates)
+    assert state.harmonics_phase == pytest.approx(ms.wave_speed(state.harmonics_load) * 1.0, rel=0.2)

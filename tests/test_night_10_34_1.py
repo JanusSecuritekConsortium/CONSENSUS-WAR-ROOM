@@ -95,10 +95,17 @@ def _state_after_the_waves_ran(reduced_motion: bool):
     return state
 
 
-def test_motion_off_draws_the_current_load_not_an_old_eased_one() -> None:
+def test_motion_off_still_moves_at_the_eased_load() -> None:
+    """10.36.1: the waves move with motion off too (owner: "always be moving"), so they keep the eased load."""
     waves = ms.find_harmonics(gui._board_sync(_state_after_the_waves_ran(reduced_motion=True)))
-    assert waves.data["moving"] is False
-    assert waves.data["load"] == pytest.approx(0.9)
+    assert waves.data["moving"] is True
+    assert waves.data["load"] == pytest.approx(0.1)
+
+
+def test_before_the_first_tick_the_waves_use_the_current_load() -> None:
+    state = _state_after_the_waves_ran(reduced_motion=True)
+    state.harmonics_at = 0.0
+    assert ms.find_harmonics(gui._board_sync(state)).data["load"] == pytest.approx(0.9)
 
 
 def test_motion_on_still_draws_the_eased_load() -> None:
