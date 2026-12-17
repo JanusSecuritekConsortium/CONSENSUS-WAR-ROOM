@@ -347,7 +347,7 @@ def decision_points(result: TribunalResult) -> Dict[str, List[str]]:
     for key, vote in approving:
         for full in dict.fromkeys(_full(item) for item in vote.conditions if _full(item) and not _empty(item)):
             conditions.append((key, _short(full), key_words(full), _numbers(full), _negations(full), _wording(full),
-                               _comparisons(full), _units(full), _amounts(full)))
+                               _comparisons(full), _units(full), _amounts(full), _wording(_with_digits(full))))
     voters = {key for key, _ in approving}
     for group in _groups(conditions):
         named = {member[0] for member in group}
@@ -355,8 +355,10 @@ def decision_points(result: TribunalResult) -> Dict[str, List[str]]:
         same_terms = all(len({member[field] for member in group}) == 1 for field in (4, 6, 8))
         # A literal unit is deliberately unsupported. Do not infer equivalence from
         # its leading word when the rest of the condition differs (e.g. fluid ounces).
+        # 10.35.5: that wording is compared with numbers written as digits (Codex's 10.35.4 idea), so "5 amps" and
+        # "five amps", or "3 analysts" and "three analysts", agree; "3 analysts" and "3 engineers" still differ.
         if any("literal:" in unit for member in group for unit in member[7]):
-            same_terms = same_terms and len({member[5] for member in group}) == 1
+            same_terms = same_terms and len({member[9] for member in group}) == 1
         if named == voters and same_terms:
             if len({member[5] for member in group}) == 1:
                 points["settled"].append(group[0][1] + ("" if len(voters) == 1 else " (every approving voter)"))

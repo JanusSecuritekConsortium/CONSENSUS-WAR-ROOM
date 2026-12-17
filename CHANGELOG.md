@@ -1,5 +1,15 @@
 # Changelog
 
+## 10.35.5 - "5 amps" and "five amps" agree again (2026-12-17)
+
+- Since 10.35.1, a condition whose unit the program doesn't know ("amps", "analysts", "spare drives") needs the
+  same wording from every voter. A number written as a word broke that, so "5 amps" and "five amps" went to the
+  owner although they say the same. Found after 10.35.4 was published; Codex's unpublished 10.35.4 already
+  handled it, and the night run pointed it out.
+- That wording is now compared with numbers written as digits, as Codex's version did. "3 analysts" and
+  "3 engineers", or "5 amps" and "5 milliamps", still go to the owner.
+- Tests: 8 new.
+
 ## 10.35.4 - "5%" and "five percent" agree again (2026-12-16)
 
 The owner asked to fix the two tests that 10.35.1 broke ("Fix it here"). GitHub's checks had failed since 10.35.2.
