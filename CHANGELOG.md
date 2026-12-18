@@ -1,5 +1,19 @@
 # Changelog
 
+## 10.37.3 - three fixes from the 18 Dec review (2026-12-19)
+
+Night run, the three minor fixes of the 2026-12-18 Codex review:
+
+- The Decision Explorer's "before reassessment" list is no longer empty right after a NO_CONSENSUS, ESCALATE or
+  CAUTION verdict. It took the steps only from the saved trace, which the status refresh had not yet picked up;
+  now it works them out from the verdict itself until the saved trace matches. Display only.
+- INSPECT RECORD finds an older vote by its exact 12-character session id, though only the 25 newest traces are
+  listed. A partial id still searches only the recent list, so typing never scans the whole log.
+- A system log or history file held by another program no longer breaks the status refresh: the previous lists
+  are kept, the boot PROVIDER check no longer fails for it, and the 30-second refresh no longer skips a tick.
+
+Nothing changes how votes are decided.
+
 ## 10.37.2 - the pictures retaken, with the Decision Explorer (2026-12-18)
 
 Owner: retake the pictures of the new things for GitHub. Every picture in `docs/screenshots/` is retaken at

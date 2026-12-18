@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -593,8 +594,16 @@ def refresh_gui_status(state: GuiState, preserve_monolith_state: bool = True) ->
         if previous is None or previous.status != status:
             state.directorate.emit("PROVIDER", "PROVIDER_STATUS_CHANGED", status, summary, check=True)
     state.runtime_snapshot_cache = runtime_snapshot_from_gui_state(state)
-    state.logs = read_recent_log_events()
-    state.recent_decisions = read_recent_decisions()
+    # Best effort (Codex review 2026-12-18): a log or history file held by another program, or one that cannot be
+    # decoded, keeps the previous lists instead of failing the boot PROVIDER check or skipping a poll tick.
+    try:
+        state.logs = read_recent_log_events()
+    except (OSError, ValueError):
+        pass
+    try:
+        state.recent_decisions = read_recent_decisions()
+    except (OSError, ValueError):
+        pass
     refresh_bellator_intelligence_status(state)
 
 
@@ -1865,6 +1874,11 @@ def build_decision_explorer_view(state: GuiState, *, on_seek=None, on_select=Non
             trace = state.runtime_snapshot_cache.get("latest_decision_trace") or {}
             if isinstance(trace, dict) and trace.get("session_id") == current.session_id:
                 result["next_steps"] = trace.get("next_steps", [])
+            else:
+                # Codex review 2026-12-18: right after a vote the cached trace is still the previous one (or the trace
+                # save failed); the trace's steps are exactly these, so derive them from the result itself.
+                from core.voting.follow_up import unresolved_next_steps
+                result["next_steps"] = unresolved_next_steps(current)
         provider = state.provider_status.get("provider", state.provider_status)
         observations["PROVIDER"] = inspection_text(provider.get("status")) or "No cached status" if isinstance(provider, dict) else "No cached status"
         observations["VOTERS"] = " · ".join(f"{key}: {state.monolith_statuses.get(key, 'unobserved')}" for key in TRIBUNAL_AGENT_IDS)
@@ -1896,6 +1910,13 @@ def build_decision_trace_viewer(
     theme = state.theme
     recent = traces if traces is not None else list_recent_traces(limit=25)
     visible_traces = list(reversed(filter_decision_traces(recent, state.trace_filter)))[:12]
+    needle = state.trace_filter.strip().lower()
+    if traces is None and not visible_traces and re.fullmatch(r"[0-9a-f]{12}", needle):
+        # Codex review 2026-12-18: an exact id of an older vote is looked up in the whole log; partial ids are not,
+        # so typing never scans the log on every keystroke.
+        older = read_trace_by_proposal_id(needle)
+        if older is not None:
+            visible_traces = [older]
 
     def update_filter(event: ft.ControlEvent) -> None:
         state.trace_filter = str(event.control.value or "")
