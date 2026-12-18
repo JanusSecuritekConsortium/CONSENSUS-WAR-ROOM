@@ -90,6 +90,12 @@ reasons, with the conditions the voters set.
 
 ## 3. Other screens
 
+**Decision Explorer.** The evidence behind the latest verdict: each voter's assessment, the sources it used, a
+replay of the vote and the system's state. Opened from the command palette or with **INSPECT** in LIVE
+DELIBERATION. More in [DECISION_EXPLORER.md](../DECISION_EXPLORER.md).
+
+![Decision Explorer](screen-decision-explorer.png)
+
 **DIRECTORATE (Ctrl+P).** The roll of decision reports, newest last, with search, copy and export.
 
 ![DIRECTORATE](screen-directorate.png)

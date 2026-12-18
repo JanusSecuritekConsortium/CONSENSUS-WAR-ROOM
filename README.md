@@ -49,14 +49,14 @@ status, the latest report and the log on the right.
 
 | | |
 |---|---|
-| ![DIRECTORATE](docs/screenshots/screen-directorate.png) | ![System checks](docs/screenshots/screen-system-checks.png) |
-| DIRECTORATE (Ctrl+P): the roll of decision reports | System checks: configuration, models, memory, AURELIUS, scheduled jobs |
+| ![Decision Explorer](docs/screenshots/screen-decision-explorer.png) | ![DIRECTORATE](docs/screenshots/screen-directorate.png) |
+| Decision Explorer: the evidence and assessments behind a verdict | DIRECTORATE (Ctrl+P): the roll of decision reports |
+| ![System checks](docs/screenshots/screen-system-checks.png) | <img src="docs/screenshots/screen-diagnostics.png" alt="Diagnostics" height="420"> |
+| System checks: configuration, models, memory, AURELIUS, scheduled jobs | Diagnostics (Ctrl+D): models, last verdict, exports, voice |
 | ![World map](docs/screenshots/screen-world-map.png) | ![TALK TO A MONOLITH](docs/screenshots/screen-talk.png) |
 | World map (Ctrl+M): BELLATOR's feed and news events | TALK TO A MONOLITH: a conversation with one voter outside a vote |
 | ![Online voters](docs/screenshots/screen-online-voters.png) | <img src="docs/screenshots/screen-command-palette.png" alt="Command palette" height="360"> |
 | Online voters (Ctrl+O): which online model each voter uses | Command palette (Ctrl+K): every command in one place |
-| <img src="docs/screenshots/screen-diagnostics.png" alt="Diagnostics" height="420"> |  |
-| Diagnostics (Ctrl+D): models, last verdict, exports, voice |  |
 
 
 Each voter runs on a local model by default, or online on Claude, ChatGPT or Grok through

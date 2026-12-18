@@ -1,5 +1,13 @@
 # Changelog
 
+## 10.37.2 - the pictures retaken, with the Decision Explorer (2026-12-18)
+
+Owner: retake the pictures of the new things for GitHub. Every picture in `docs/screenshots/` is retaken at
+10.37.2 from the example data, so they show the MAGI board's moving synchronization lines and PHASE HARMONICS
+waves (10.36.3, 10.37.0) and the other changes since 10.30.1. A new picture shows the Decision Explorer
+(10.36.0) with one voter's assessment open; `tools/capture_doc_screenshots.py` has its scene, and the README and
+the picture page show it. No change to the program.
+
 ## 10.37.1 - five fixes from the 17 Dec review (2026-12-18)
 
 Night run, the five minor fixes of the 2026-12-17 Codex review:

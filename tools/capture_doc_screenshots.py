@@ -324,6 +324,16 @@ def scene_verdict():
     return state
 
 
+def scene_explorer():
+    """Decision Explorer (10.36.0) on the example vote: the evidence pane, with one voter's assessment open."""
+    state = scene_board_verdict()
+    state.deliberation_viewer_open = False
+    state.explorer_open = True
+    state.explorer_tab = "EVIDENCE"
+    state.explorer_selection = "agent:RATIONALIS"
+    return state
+
+
 def scene_cable():
     state = with_history(base_state("military"))
     state.directorate_cable = True
@@ -418,6 +428,11 @@ def world_map_box(width: int, height: int) -> tuple[int, int, int, int]:
     return 6, 6, width - 6, height - _footer() - 6
 
 
+def explorer_box(width: int, height: int) -> tuple[int, int, int, int]:
+    """Decision Explorer: 12 px in from the window, above the command bar."""
+    return 12, 12, width - 12, height - _footer() - 12
+
+
 def diagnostics_box(width: int, height: int) -> tuple[int, int, int, int]:
     return width - 8 - 380, 8, width - 8, height - _footer() - 8
 
@@ -474,6 +489,7 @@ SCENES: List[Scene] = [
     Scene("vote-4-board-verdict", scene_board_verdict, "LIVE DELIBERATION after the verdict", overlay_box),
     Scene("vote-5-verdict", scene_verdict, "The verdict on the main screen"),
     Scene("vote-6-report", scene_cable, "The verdict as a report (cable)"),
+    Scene("screen-decision-explorer", scene_explorer, "Decision Explorer: evidence and assessments", explorer_box),
     Scene("screen-directorate", scene_directorate, "DIRECTORATE: the decision reports", overlay_box),
     Scene("screen-system-checks", scene_system_checks, "System checks at start-up", overlay_box),
     Scene("screen-world-map", scene_world_map, "BELLATOR world map", world_map_box),
