@@ -7,7 +7,7 @@ only the recorded branch; it never recomputes a verdict.
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterable, List
 
 # The checks in the order the engine makes them: (key, title, what the check asks).
 STAGES = (
@@ -42,18 +42,44 @@ BRANCHES: Dict[str, tuple] = {
 }
 
 PASSED, DECIDED, NOT_REACHED = "passed", "decided", "not_reached"
+# A denying majority never runs REVIEW AND RISK or EVIDENCE (`engine.py`: `if decided != VoteValue.DENY`), and a
+# low-stakes approval can have the evidence gate waived (trigger `low_stakes_evidence_gate_waived`). Codex review
+# 19 Dec 2026: such checks must not be shown as passed.
+SKIPPED, WAIVED = "skipped", "waived"
+DENIAL_SKIPS = ("review", "evidence")
+DENIAL_NOTE = "A denial skips REVIEW AND RISK and EVIDENCE."
 
 
-def rule_flow(branch: Any) -> Dict[str, Any] | None:
-    """The checks for a recorded `terminal_branch`, or None when the record has no known branch (older records)."""
+def rule_flow(branch: Any, verdict: Any = "", triggers: Iterable[Any] = ()) -> Dict[str, Any] | None:
+    """The checks for a recorded `terminal_branch`, or None when the record has no known branch (older records).
+
+    `verdict` and `triggers` (the recorded `review_triggers`) are optional; without them the result is as before."""
     found = BRANCHES.get(str(branch or "").strip().lower())
     if found is None:
         return None
     decided, words = found
+    branch_key = str(branch).strip().lower()
+    denied = branch_key == "majority" and str(verdict or "").strip().upper() == "DENY"
+    waived = "low_stakes_evidence_gate_waived" in {str(t).strip().lower() for t in (triggers or ())}
     order = [key for key, _title, _asks in STAGES]
     at = order.index(decided)
+
+    def state(index: int, key: str) -> str:
+        if index > at:
+            return NOT_REACHED
+        if index == at:
+            return DECIDED
+        if denied and key in DENIAL_SKIPS:
+            return SKIPPED
+        if waived and key == "evidence":
+            return WAIVED
+        return PASSED
+
     stages: List[Dict[str, str]] = [
-        {"key": key, "title": title, "asks": asks,
-         "state": PASSED if index < at else DECIDED if index == at else NOT_REACHED}
+        {"key": key, "title": title, "asks": asks, "state": state(index, key)}
         for index, (key, title, asks) in enumerate(STAGES)]
-    return {"branch": str(branch).strip().lower(), "decided": decided, "words": words, "stages": stages}
+    flow = {"branch": branch_key, "decided": decided, "words": words, "stages": stages}
+    if branch_key == "confidence_threshold_final":
+        # The record does not say which side the majority took, so the checks a denial skips cannot be marked.
+        flow["note"] = DENIAL_NOTE
+    return flow

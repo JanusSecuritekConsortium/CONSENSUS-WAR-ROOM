@@ -1357,6 +1357,7 @@ def archived_inspection(trace: Dict[str, Any], history_path: Optional[Path] = No
             "result": {"verdict": summary["verdict"], "reason": reason,
                        "confidence": summary["confidence"], "next_steps": summary["next_steps"],
                        "terminal_branch": summary["terminal_branch"],
+                       "review_triggers": summary["review_triggers"],
                        "decision_points": {key: summary[key] for key in ("settled", "decide", "suggestions")}}}
 
 
@@ -1872,7 +1873,8 @@ def build_decision_explorer_view(state: GuiState, *, on_seek=None, on_select=Non
             current = state.current_result
             result = {"verdict": current.verdict.value, "confidence": current.confidence,
                       "reason": inspection_text(current.reason), "decision_points": decision_points(current),
-                      "terminal_branch": current.terminal_branch}
+                      "terminal_branch": current.terminal_branch,
+                      "review_triggers": list(current.review_triggers or [])}
             trace = state.runtime_snapshot_cache.get("latest_decision_trace") or {}
             if isinstance(trace, dict) and trace.get("session_id") == current.session_id:
                 result["next_steps"] = trace.get("next_steps", [])

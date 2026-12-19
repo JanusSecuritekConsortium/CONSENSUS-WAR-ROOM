@@ -1,5 +1,15 @@
 # Changelog
 
+## 10.38.1 - two fixes from the 19 Dec review (2026-12-20)
+
+- **A lost system-log line no longer stops a vote.** If the system log could not be written (held by another program,
+  or the disk full), the error left the vote and threw it away before ARBITER decided. The system log is now
+  best-effort: the line is dropped and the vote goes on. The verdict save keeps its own error reporting.
+- **ARBITER RULE FLOW no longer marks skipped checks as passed.** A denial by majority never runs REVIEW AND RISK or
+  EVIDENCE; they now show "– (skipped)" instead of "✓". A low-stakes approval whose evidence gate was waived shows
+  "~ EVIDENCE (waived)". When a majority was not confident enough (its side is not recorded), a muted line says that
+  a denial skips those two checks. Display only; nothing changes how votes are decided.
+
 ## 10.38.0 - ARBITER rule flow, a taller TRIBUNAL VECTOR and stricter long briefs (2026-12-19)
 
 Three choices of the owner on 19 Dec 2026:

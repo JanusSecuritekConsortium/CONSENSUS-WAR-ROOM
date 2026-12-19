@@ -64,8 +64,12 @@ def log_event(
         "event_type": event_type,
         "payload": payload or {},
     }
-    with SYSTEM_LOG_PATH.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(record, ensure_ascii=True, default=str) + "\n")
+    try:
+        with SYSTEM_LOG_PATH.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, ensure_ascii=True, default=str) + "\n")
+    except OSError:
+        # The system log is best-effort: a lost line (log held by another program, disk full) must never stop a vote.
+        return
 
 
 def log_error(event_type: str, error: Exception, payload: Optional[Dict[str, Any]] = None) -> None:

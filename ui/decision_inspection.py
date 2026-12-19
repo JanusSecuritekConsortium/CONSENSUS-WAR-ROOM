@@ -125,4 +125,5 @@ def decision_summary(payload: Any) -> dict:
             **{key: [text(x) for x in sequence(points.get(key)) if text(x)]
                for key in ("settled", "decide", "suggestions")},
             "next_steps": [text(x) for x in sequence(payload.get("next_steps")) if text(x)],
-            "terminal_branch": text(payload.get("terminal_branch"))}
+            "terminal_branch": text(payload.get("terminal_branch")),
+            "review_triggers": [text(x) for x in sequence(payload.get("review_triggers")) if text(x)]}

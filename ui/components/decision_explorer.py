@@ -4,7 +4,7 @@ from __future__ import annotations
 import flet as ft
 
 from config.names import TRIBUNAL_AGENT_IDS
-from core.voting.rule_flow import DECIDED, PASSED, rule_flow
+from core.voting.rule_flow import DECIDED, PASSED, SKIPPED, WAIVED, rule_flow
 from ui.decision_inspection import decision_summary, snapshot
 from ui.deliberation import node_title, voice_controls
 from ui.components.deliberation_style import style_for, stripe_strip, JANUS_COLD
@@ -56,18 +56,23 @@ def build_explorer(theme, records, *, proposal="", result=None, index=-1, select
         for stage in flow["stages"]:
             state = stage["state"]
             colour = theme.accent_color if state == DECIDED else theme.primary_color if state == PASSED else muted
-            mark = "✓ " if state == PASSED else "▶ " if state == DECIDED else ""
+            mark = {PASSED: "✓ ", DECIDED: "▶ ", SKIPPED: "– ", WAIVED: "~ "}.get(state, "")
+            after = {SKIPPED: " (skipped)", WAIVED: " (waived)"}.get(state, "")
+            tooltip = {SKIPPED: "Not checked: a denial skips this check",
+                       WAIVED: "Waived: the evidence gate does not apply to this low-stakes approval"}.get(state, stage["asks"])
             chips.append(ft.Container(
-                label(mark + stage["title"], colour, 11, state == DECIDED),
+                label(mark + stage["title"] + after, colour, 11, state == DECIDED),
                 padding=ft.padding.symmetric(horizontal=8, vertical=4),
                 border=ft.border.all(2 if state == DECIDED else 1, colour),
                 opacity=1.0 if state != "not_reached" else 0.45,
-                tooltip=stage["asks"],
+                tooltip=tooltip,
                 data={"role": "explorer_rule_stage", "stage": stage["key"], "state": state}))
         decided = next(stage for stage in flow["stages"] if stage["state"] == DECIDED)
+        notes = [label(flow["note"], muted, 11, data={"role": "explorer_rule_note"})] if flow.get("note") else []
         return box([heading,
                     ft.Row(chips, wrap=True, spacing=6, run_spacing=6),
                     label(f"Decided at {decided['title']}: {flow['words']}.", theme.text_color, 12),
+                    *notes,
                     label("Checks after it were not reached. Read from the recorded result; nothing is recomputed.", muted, 11)],
                    data={"role": "explorer_rule_flow", "decided": flow["decided"]}, accent=theme.accent_color)
 
@@ -208,7 +213,8 @@ def build_explorer(theme, records, *, proposal="", result=None, index=-1, select
         else:
             body.append(box([label("ARBITER · " + summary["verdict"], theme.primary_color, 24, True),
                              label(summary["reason"] or "No summary was retained.")], data={"role": "explorer_final"}))
-            body.append(rule_flow_box(rule_flow(summary["terminal_branch"])))
+            body.append(rule_flow_box(rule_flow(summary["terminal_branch"], summary["verdict"],
+                                                summary["review_triggers"])))
             for key, heading in (("settled", "SETTLED"), ("decide", "YOUR DECISION"),
                                  ("next_steps", "BEFORE REASSESSMENT"), ("suggestions", "OPTIONAL SUGGESTIONS")):
                 body.append(box([label(f"{heading} · {len(summary[key])}", theme.primary_color, 13, True),
