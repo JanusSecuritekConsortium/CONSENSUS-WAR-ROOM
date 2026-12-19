@@ -32,7 +32,7 @@ def test_the_guard_finds_private_words_and_emails():
 
 
 def test_overlay_screens_are_cut_out_on_their_own():
-    overlays = {"vote-2-deliberating", "vote-3-deliberating-magi", "vote-4-board-verdict", "screen-decision-explorer", "screen-directorate",
+    overlays = {"vote-2-deliberating", "vote-3-deliberating-magi", "vote-4-board-verdict", "screen-decision-explorer", "screen-decision-rule-flow", "screen-directorate",
                 "screen-system-checks", "screen-world-map", "screen-talk", "screen-online-voters",
                 "screen-diagnostics", "screen-command-palette"}
     for scene in shots.SCENES:

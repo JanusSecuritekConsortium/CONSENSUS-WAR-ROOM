@@ -11,7 +11,12 @@ from ui.war_room_runtime import lifecycle_banner_label
 VERDICT_PANEL_PADDING = 10
 VERDICT_PANEL_SPACING = 1
 VERDICT_TIMELINE_HEIGHT = 18
-VERDICT_VECTOR_HEIGHT = 20
+# TRIBUNAL VECTOR: one row per voter (proposal 67; owner, 19 Dec 2026: "Taller box"). It was 20 px, so only the
+# first voter's vote showed. Three rows fit the panel's budget at 864 px high without taking room from other parts.
+VERDICT_VECTOR_ROW_HEIGHT = 15
+VERDICT_VECTOR_ROW_SPACING = 2
+VERDICT_VECTOR_ROWS = 3
+VERDICT_VECTOR_HEIGHT = VERDICT_VECTOR_ROWS * VERDICT_VECTOR_ROW_HEIGHT + (VERDICT_VECTOR_ROWS - 1) * VERDICT_VECTOR_ROW_SPACING
 VERDICT_SYNTHESIS_MAX_LINES = 2
 VERDICT_REASONING_HEIGHT = 26
 VERDICT_HEADLINE_SIZE = 30
@@ -71,16 +76,21 @@ def _vote_breakdown(theme: Theme, result: TribunalResult) -> ft.Control:
     for key, vote in result.votes.items():
         labels = theme.monolith_labels.get(key, {"node": key})
         rows.append(
-            ft.Row(
-                [
-                    ft.Text(labels["node"], color=name_color, width=190, size=11),
-                    ft.Text(vote.vote.value, color=theme.accent_color, width=90, weight=ft.FontWeight.BOLD, size=11),
-                    ft.Text(f"{vote.confidence:.0%}", color=theme.text_color, size=11),
-                ],
-                spacing=8,
+            ft.Container(
+                ft.Row(
+                    [
+                        ft.Text(labels["node"], color=name_color, width=190, size=11, max_lines=1, no_wrap=True),
+                        ft.Text(vote.vote.value, color=theme.accent_color, width=90, weight=ft.FontWeight.BOLD, size=11),
+                        ft.Text(f"{vote.confidence:.0%}", color=theme.text_color, size=11),
+                    ],
+                    spacing=8,
+                    vertical_alignment=ft.CrossAxisAlignment.CENTER,
+                ),
+                height=VERDICT_VECTOR_ROW_HEIGHT,
+                data={"role": "verdict_vote_row", "agent": key},
             )
         )
-    return ft.Column(rows, spacing=2)
+    return ft.Column(rows, spacing=VERDICT_VECTOR_ROW_SPACING)
 
 
 def build_verdict_panel(

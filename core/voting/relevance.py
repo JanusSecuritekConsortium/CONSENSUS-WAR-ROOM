@@ -100,13 +100,47 @@ def material_threshold(query: str) -> int:
     return min(count, max(MATERIAL_MIN, min(MATERIAL_MAX, math.ceil(count * MATERIAL_SHARE))))
 
 
+# 4 Dec 2026 proposal, owner's choice of 19 Dec 2026 ("Three, but phrases count"): a long archive brief has so many
+# words that two shared ones are often chance ("worthy of note", "a good reminder" kept two briefs for a question about
+# a weekly reminder to tidy the shared notes folder). A long brief now needs three shared key words, unless two of the
+# shared words stand side by side in both the proposal and the brief, as a name does ("North Korea"); without that,
+# four of five briefs about North Korean sanctions would have been left out.
+LONG_BRIEF_KEY_WORDS = 60
+LONG_BRIEF_MIN = 3
+
+
+def _key_word_pairs(text: Any) -> Set[tuple]:
+    """Pairs of key words that stand side by side in the text (no other word between them), in key-word form."""
+    plain = unicodedata.normalize("NFKD", str(text or "")).encode("ascii", "ignore").decode()
+    pairs: Set[tuple] = set()
+    previous = None
+    for word in re.findall(r"[A-Za-z]+", plain):
+        if re.fullmatch(r"[A-Z]{2,3}", word) and word not in COMMON_SHORT:
+            current = word
+        elif len(word) >= 4 and word.lower() not in COMMON:
+            current = _stem(word.lower())
+        else:
+            current = None
+        if previous is not None and current is not None:
+            pairs.add((previous, current))
+        previous = current
+    return pairs
+
+
 def materially_related(passage: Dict[str, Any], query: str) -> bool:
     """True when the reference (its title, text or excerpt) is about the proposal, not merely sharing a word."""
     proposal = key_words(query)
     if not proposal:
         return True  # nothing to compare with: keep it
     text = " ".join(str(passage.get(field) or "") for field in ("title", "text", "excerpt"))
-    return len(proposal & key_words(text)) >= material_threshold(query)
+    passage_words = key_words(text)
+    shared = proposal & passage_words
+    needed = material_threshold(query)
+    if len(shared) < needed:
+        return False
+    if len(passage_words) < LONG_BRIEF_KEY_WORDS or len(shared) >= min(len(proposal), max(needed, LONG_BRIEF_MIN)):
+        return True
+    return any(first in shared and second in shared for first, second in _key_word_pairs(query) & _key_word_pairs(text))
 
 
 def left_out_sentence(counts: Dict[str, Any] | None) -> str:

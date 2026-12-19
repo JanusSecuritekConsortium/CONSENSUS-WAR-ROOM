@@ -20,6 +20,8 @@ def _texts(control):
         if getattr(item, "value", None) is not None and hasattr(item, "color"):
             found.append(item)
         stack.extend(getattr(item, "controls", None) or [])
+        if getattr(item, "content", None) is not None:  # 10.38.0: each voter row sits in a box of fixed height
+            stack.append(item.content)
     return found
 
 

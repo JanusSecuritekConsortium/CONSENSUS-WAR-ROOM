@@ -334,6 +334,16 @@ def scene_explorer():
     return state
 
 
+def scene_explorer_decision():
+    """The DECISION tab (10.38.0): the verdict and ARBITER RULE FLOW. The example vote is three approvals, which the
+    engine records as decided by the majority."""
+    state = scene_explorer()
+    state.explorer_tab = "DECISION"
+    state.explorer_selection = ""
+    state.current_result.terminal_branch = state.current_result.terminal_branch or "majority"
+    return state
+
+
 def scene_cable():
     state = with_history(base_state("military"))
     state.directorate_cable = True
@@ -490,6 +500,8 @@ SCENES: List[Scene] = [
     Scene("vote-5-verdict", scene_verdict, "The verdict on the main screen"),
     Scene("vote-6-report", scene_cable, "The verdict as a report (cable)"),
     Scene("screen-decision-explorer", scene_explorer, "Decision Explorer: evidence and assessments", explorer_box),
+    Scene("screen-decision-rule-flow", scene_explorer_decision, "Decision Explorer: the verdict and ARBITER RULE FLOW",
+          explorer_box),
     Scene("screen-directorate", scene_directorate, "DIRECTORATE: the decision reports", overlay_box),
     Scene("screen-system-checks", scene_system_checks, "System checks at start-up", overlay_box),
     Scene("screen-world-map", scene_world_map, "BELLATOR world map", world_map_box),

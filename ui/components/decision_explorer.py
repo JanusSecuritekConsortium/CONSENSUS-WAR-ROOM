@@ -4,6 +4,7 @@ from __future__ import annotations
 import flet as ft
 
 from config.names import TRIBUNAL_AGENT_IDS
+from core.voting.rule_flow import DECIDED, PASSED, rule_flow
 from ui.decision_inspection import decision_summary, snapshot
 from ui.deliberation import node_title, voice_controls
 from ui.components.deliberation_style import style_for, stripe_strip, JANUS_COLD
@@ -44,6 +45,31 @@ def build_explorer(theme, records, *, proposal="", result=None, index=-1, select
         return ft.Container(ft.Column(controls, spacing=8, horizontal_alignment=ft.CrossAxisAlignment.STRETCH),
                             padding=14, bgcolor=theme.background_color,
                             border=ft.border.only(left=ft.BorderSide(3, accent or theme.primary_color)), data=data, key=key)
+
+    def rule_flow_box(flow):
+        """ARBITER RULE FLOW (MAGI idea 8, owner 19 Dec 2026): the fixed checks in order, from the recorded branch."""
+        heading = label("ARBITER RULE FLOW", theme.primary_color, 13, True)
+        if flow is None:
+            return box([heading, label("This record does not say which rule decided.", muted, 11)],
+                       data={"role": "explorer_rule_flow", "decided": ""})
+        chips = []
+        for stage in flow["stages"]:
+            state = stage["state"]
+            colour = theme.accent_color if state == DECIDED else theme.primary_color if state == PASSED else muted
+            mark = "✓ " if state == PASSED else "▶ " if state == DECIDED else ""
+            chips.append(ft.Container(
+                label(mark + stage["title"], colour, 11, state == DECIDED),
+                padding=ft.padding.symmetric(horizontal=8, vertical=4),
+                border=ft.border.all(2 if state == DECIDED else 1, colour),
+                opacity=1.0 if state != "not_reached" else 0.45,
+                tooltip=stage["asks"],
+                data={"role": "explorer_rule_stage", "stage": stage["key"], "state": state}))
+        decided = next(stage for stage in flow["stages"] if stage["state"] == DECIDED)
+        return box([heading,
+                    ft.Row(chips, wrap=True, spacing=6, run_spacing=6),
+                    label(f"Decided at {decided['title']}: {flow['words']}.", theme.text_color, 12),
+                    label("Checks after it were not reached. Read from the recorded result; nothing is recomputed.", muted, 11)],
+                   data={"role": "explorer_rule_flow", "decided": flow["decided"]}, accent=theme.accent_color)
 
     def choose(value):
         return lambda _: on_select(value) if on_select else None
@@ -182,6 +208,7 @@ def build_explorer(theme, records, *, proposal="", result=None, index=-1, select
         else:
             body.append(box([label("ARBITER · " + summary["verdict"], theme.primary_color, 24, True),
                              label(summary["reason"] or "No summary was retained.")], data={"role": "explorer_final"}))
+            body.append(rule_flow_box(rule_flow(summary["terminal_branch"])))
             for key, heading in (("settled", "SETTLED"), ("decide", "YOUR DECISION"),
                                  ("next_steps", "BEFORE REASSESSMENT"), ("suggestions", "OPTIONAL SUGGESTIONS")):
                 body.append(box([label(f"{heading} · {len(summary[key])}", theme.primary_color, 13, True),

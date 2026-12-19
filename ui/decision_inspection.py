@@ -124,4 +124,5 @@ def decision_summary(payload: Any) -> dict:
             "confidence": fraction(payload.get("confidence")),
             **{key: [text(x) for x in sequence(points.get(key)) if text(x)]
                for key in ("settled", "decide", "suggestions")},
-            "next_steps": [text(x) for x in sequence(payload.get("next_steps")) if text(x)]}
+            "next_steps": [text(x) for x in sequence(payload.get("next_steps")) if text(x)],
+            "terminal_branch": text(payload.get("terminal_branch"))}

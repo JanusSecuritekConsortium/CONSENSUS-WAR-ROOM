@@ -96,6 +96,11 @@ DELIBERATION. More in [DECISION_EXPLORER.md](../DECISION_EXPLORER.md).
 
 ![Decision Explorer](screen-decision-explorer.png)
 
+Its **DECISION** tab shows the verdict and **ARBITER RULE FLOW**: ARBITER's seven fixed checks in order, which ones
+the vote passed, the one that decided it and the ones never reached, read from the recorded result.
+
+![ARBITER rule flow](screen-decision-rule-flow.png)
+
 **DIRECTORATE (Ctrl+P).** The roll of decision reports, newest last, with search, copy and export.
 
 ![DIRECTORATE](screen-directorate.png)

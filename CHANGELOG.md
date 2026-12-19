@@ -1,5 +1,22 @@
 # Changelog
 
+## 10.38.0 - ARBITER rule flow, a taller TRIBUNAL VECTOR and stricter long briefs (2026-12-19)
+
+Three choices of the owner on 19 Dec 2026:
+
+- **ARBITER RULE FLOW** (MAGI idea 8). The Decision Explorer's DECISION tab shows ARBITER's seven fixed checks in
+  order (answers, classification, quorum, review and risk, evidence, majority, tie-break): the ones the vote passed,
+  the one that decided, in plain words, and the ones never reached. It reads the branch the vote recorded
+  (`terminal_branch`); nothing is recomputed. Older records without a branch say so. New `core/voting/rule_flow.py`.
+- **TRIBUNAL VECTOR, one row per voter** (proposal 67, "Taller box"). The box on the verdict panel was 20 px high, so
+  only the first voter's vote showed; it now has a row for each of the three voters and still fits the panel at
+  864 px high.
+- **Long archive briefs need three shared words** (4 Dec proposal, "Three, but phrases count"). A brief with 60 or
+  more key words needs three key words in common with the proposal, unless two of them stand side by side in both
+  texts, as a name does ("North Korea"). Short briefs and news items keep the old rule. On five sample questions
+  this drops the brief that matched only "note" and "reminder" and keeps all eight North Korea briefs; long briefs
+  sharing only two loose words with a Spain defence or a Red Sea shipping question are left out too.
+
 ## 10.37.3 - three fixes from the 18 Dec review (2026-12-19)
 
 Night run, the three minor fixes of the 2026-12-18 Codex review:
