@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core.voting.rule_flow import BRANCHES, DECIDED, NOT_REACHED, PASSED, STAGES, rule_flow
+from core.voting.rule_flow import BRANCHES, DECIDED, NONE_FOUND, NO_MAJORITY_BRANCHES, NOT_REACHED, PASSED, STAGES, rule_flow
 from ui.components.decision_explorer import build_explorer
 from ui.decision_inspection import decision_summary
 from ui.themes.catalog import THEMES
@@ -55,7 +55,10 @@ def test_one_check_decides_and_the_order_holds(branch) -> None:
     assert [stage["key"] for stage in flow["stages"]] == [key for key, _title, _asks in STAGES]
     at = states.index(DECIDED)
     assert states.count(DECIDED) == 1
-    assert all(state == PASSED for state in states[:at])
+    # 10.38.2: on the tie-break branches no majority was found, so MAJORITY shows "none" instead of passed.
+    expected = [NONE_FOUND if key == "majority" and branch in NO_MAJORITY_BRANCHES else PASSED
+                for key, _title, _asks in STAGES[:at]]
+    assert states[:at] == expected
     assert all(state == NOT_REACHED for state in states[at + 1:])
 
 

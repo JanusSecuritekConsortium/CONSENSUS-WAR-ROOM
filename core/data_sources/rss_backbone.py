@@ -131,7 +131,8 @@ class RssIntelligenceBackbone:
         # Only news about the question (10.15.0, owner, 4 Dec 2026): the search matches any word of it, so the
         # freshest items sharing "app" or "send" used to fill the packet. The freshest material items are kept.
         candidates = self.store.search(query, taxonomy_tags=taxonomy_tags, limit=NEWS_CANDIDATES)
-        material = [item for item in candidates if materially_related(item, query)]
+        # News keeps the old rule; the stricter long-brief rule is for archive briefs only (10.38.2).
+        material = [item for item in candidates if materially_related(item, query, long_rule=False)]
         items = material[:min(limit, 12)]
         fallback = bool(live and poll_summary and poll_summary["failed"] and items)
         mode = "CACHE_FALLBACK" if fallback else ("LIVE" if live else "CACHE_ONLY")

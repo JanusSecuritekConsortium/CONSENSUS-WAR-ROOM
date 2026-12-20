@@ -4,7 +4,7 @@ from __future__ import annotations
 import flet as ft
 
 from config.names import TRIBUNAL_AGENT_IDS
-from core.voting.rule_flow import DECIDED, PASSED, SKIPPED, WAIVED, rule_flow
+from core.voting.rule_flow import DECIDED, NONE_FOUND, PASSED, SKIPPED, WAIVED, rule_flow
 from ui.decision_inspection import decision_summary, snapshot
 from ui.deliberation import node_title, voice_controls
 from ui.components.deliberation_style import style_for, stripe_strip, JANUS_COLD
@@ -56,10 +56,11 @@ def build_explorer(theme, records, *, proposal="", result=None, index=-1, select
         for stage in flow["stages"]:
             state = stage["state"]
             colour = theme.accent_color if state == DECIDED else theme.primary_color if state == PASSED else muted
-            mark = {PASSED: "✓ ", DECIDED: "▶ ", SKIPPED: "– ", WAIVED: "~ "}.get(state, "")
-            after = {SKIPPED: " (skipped)", WAIVED: " (waived)"}.get(state, "")
+            mark = {PASSED: "✓ ", DECIDED: "▶ ", SKIPPED: "– ", WAIVED: "~ ", NONE_FOUND: "✗ "}.get(state, "")
+            after = {SKIPPED: " (skipped)", WAIVED: " (waived)", NONE_FOUND: " (none)"}.get(state, "")
             tooltip = {SKIPPED: "Not checked: a denial skips this check",
-                       WAIVED: "Waived: the evidence gate does not apply to this low-stakes approval"}.get(state, stage["asks"])
+                       WAIVED: "Waived: the evidence gate does not apply to this low-stakes approval",
+                       NONE_FOUND: "No majority: the vote went to the tie-break"}.get(state, stage["asks"])
             chips.append(ft.Container(
                 label(mark + stage["title"] + after, colour, 11, state == DECIDED),
                 padding=ft.padding.symmetric(horizontal=8, vertical=4),

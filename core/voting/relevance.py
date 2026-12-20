@@ -127,8 +127,11 @@ def _key_word_pairs(text: Any) -> Set[tuple]:
     return pairs
 
 
-def materially_related(passage: Dict[str, Any], query: str) -> bool:
-    """True when the reference (its title, text or excerpt) is about the proposal, not merely sharing a word."""
+def materially_related(passage: Dict[str, Any], query: str, *, long_rule: bool = True) -> bool:
+    """True when the reference (its title, text or excerpt) is about the proposal, not merely sharing a word.
+
+    `long_rule=False` skips the stricter rule for long briefs: it was chosen for archive briefs only, and news items
+    keep the old rule (CHANGELOG 10.38.0; Codex review 20 Dec 2026)."""
     proposal = key_words(query)
     if not proposal:
         return True  # nothing to compare with: keep it
@@ -138,6 +141,8 @@ def materially_related(passage: Dict[str, Any], query: str) -> bool:
     needed = material_threshold(query)
     if len(shared) < needed:
         return False
+    if not long_rule:
+        return True
     if len(passage_words) < LONG_BRIEF_KEY_WORDS or len(shared) >= min(len(proposal), max(needed, LONG_BRIEF_MIN)):
         return True
     return any(first in shared and second in shared for first, second in _key_word_pairs(query) & _key_word_pairs(text))

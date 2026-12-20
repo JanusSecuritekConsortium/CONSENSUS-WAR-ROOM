@@ -1,5 +1,19 @@
 # Changelog
 
+## 10.38.2 - three fixes from the 20 Dec review (2026-12-21)
+
+- **A lost desktop runtime-log line no longer stops a vote.** The desktop window writes a second log when a voter's
+  state changes, also after every voter has answered and before ARBITER decides. If that log could not be written
+  (held by another program, or the disk full), the error threw the vote away. It is now best-effort, like the system
+  log in 10.38.1: the line is dropped and the vote goes on.
+- **ARBITER RULE FLOW no longer shows "✓ MAJORITY" when no majority was found.** When the vote went to the tie-break
+  (the priority voter decided, or every voter abstained), MAJORITY now shows "✗ MAJORITY (none)", muted, with the
+  tooltip "No majority: the vote went to the tie-break". Display only; nothing changes how votes are decided.
+- **News items keep the old relevance rule.** The stricter rule of 10.38.0 (a long passage needs three shared key
+  words, or two side by side) was meant for long archive briefs only, but it also filtered current news, so a long
+  news item sharing two separated words with the question was withheld from the voters. News now keeps the old rule,
+  as the 10.38.0 entry said; archive briefs keep the new one.
+
 ## 10.38.1 - two fixes from the 19 Dec review (2026-12-20)
 
 - **A lost system-log line no longer stops a vote.** If the system log could not be written (held by another program,

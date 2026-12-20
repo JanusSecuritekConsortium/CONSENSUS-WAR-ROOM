@@ -253,15 +253,20 @@ def build_runtime_details(
 
 
 def log_war_room_runtime(event_type: str, payload: Dict[str, object] | None = None, level: str = "INFO") -> None:
-    WAR_ROOM_RUNTIME_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
     record = {
         "timestamp": datetime.now().isoformat(timespec="seconds"),
         "level": level.upper(),
         "event_type": event_type,
         "payload": payload or {},
     }
-    with WAR_ROOM_RUNTIME_LOG_PATH.open("a", encoding="utf-8") as handle:
-        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    # The runtime log is best-effort (Codex review 20 Dec 2026): a log held by another program or a full disk must
+    # never stop a vote whose voters have already answered, so a lost line is dropped.
+    try:
+        WAR_ROOM_RUNTIME_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        with WAR_ROOM_RUNTIME_LOG_PATH.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except OSError:
+        return
 
 
 def detect_proposal_file_change(last_mtime: float | None, path: Path | None = None) -> tuple[bool, float | None]:

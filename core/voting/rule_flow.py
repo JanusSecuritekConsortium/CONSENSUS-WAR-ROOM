@@ -48,6 +48,10 @@ PASSED, DECIDED, NOT_REACHED = "passed", "decided", "not_reached"
 SKIPPED, WAIVED = "skipped", "waived"
 DENIAL_SKIPS = ("review", "evidence")
 DENIAL_NOTE = "A denial skips REVIEW AND RISK and EVIDENCE."
+# The tie-break branches are reached only when no majority was found (`engine.py`: `majority_result(...)` is None), so
+# MAJORITY must not show as passed there (Codex review 20 Dec 2026). Display only.
+NONE_FOUND = "none"
+NO_MAJORITY_BRANCHES = ("tie_break_priority", "tie_break_all_abstain")
 
 
 def rule_flow(branch: Any, verdict: Any = "", triggers: Iterable[Any] = ()) -> Dict[str, Any] | None:
@@ -69,6 +73,8 @@ def rule_flow(branch: Any, verdict: Any = "", triggers: Iterable[Any] = ()) -> D
             return NOT_REACHED
         if index == at:
             return DECIDED
+        if key == "majority" and branch_key in NO_MAJORITY_BRANCHES:
+            return NONE_FOUND
         if denied and key in DENIAL_SKIPS:
             return SKIPPED
         if waived and key == "evidence":
