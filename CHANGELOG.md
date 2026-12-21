@@ -1,5 +1,15 @@
 # Changelog
 
+## 10.38.3 - two fixes from the 21 Dec review (2026-12-22)
+
+- **A condition with a comma stays whole when a voter answers in JSON.** The conditions, risks and suggestions of a
+  JSON answer were joined and then split again at commas and semicolons, so "If the backup fails, stop deployment"
+  became two items, the second an unconditional "stop deployment". Each item of a JSON list is now kept as written.
+  Lists separated by commas in a text answer are read as before; votes and confidence do not change.
+- **A damaged session-memory list is backed up before it is replaced.** When the file was valid JSON but its
+  `sessions` was not a list, the next vote's save overwrote it. The file is now first moved to a
+  `.corrupt.<time>.json.bak` file, like the other two kinds of damage.
+
 ## 10.38.2 - three fixes from the 20 Dec review (2026-12-21)
 
 - **A lost desktop runtime-log line no longer stops a vote.** The desktop window writes a second log when a voter's

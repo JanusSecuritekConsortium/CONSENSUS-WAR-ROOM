@@ -69,7 +69,7 @@ def _from_json_answer(raw: str) -> str:
         elif isinstance(item, bool):
             text = "true" if item else "false"
         elif isinstance(item, list) and name in {"RISKS", "CONDITIONS", "SUGGESTIONS"}:
-            text = "; ".join(" ".join(str(part).split()) for part in item)
+            text = json.dumps([" ".join(str(part).split()) for part in item])  # read back whole by list_items
         else:
             text = " ".join(str(item).split()) if item is not None else ""
         lines.append(f"{name}: {text}")
@@ -141,12 +141,12 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
         elif active_field in {"RATIONALE", "REASONING"}:
             reasoning_lines.append(value)
         elif active_field == "RISKS":
-            risks.extend(split_list(value))
+            risks.extend(list_items(value))
         elif active_field == "CONDITIONS":
             # "CONDITIONS: none" is no condition (10.20.0; on 5 Dec it was listed as one for the owner to decide)
-            conditions.extend(item for item in split_list(value) if not is_empty_item(item))
+            conditions.extend(item for item in list_items(value) if not is_empty_item(item))
         elif active_field == "SUGGESTIONS":
-            suggestions.extend(item for item in split_list(value) if not is_empty_item(item))
+            suggestions.extend(item for item in list_items(value) if not is_empty_item(item))
         elif active_field in json_fields:
             try:
                 parsed = json.loads(value)
@@ -268,6 +268,22 @@ EMPTY_ITEMS = {"none", "n/a", "na", "empty", "nothing", "no conditions", "no con
 def is_empty_item(item: str) -> bool:
     """A list item that only says the list is empty ("none", "N/A.", "Ninguna")."""
     return " ".join(str(item).lower().strip(" .;:-\t").split()) in EMPTY_ITEMS
+
+
+def list_items(value: str) -> List[str]:
+    """The items of a RISKS, CONDITIONS or SUGGESTIONS value.
+
+    A JSON array keeps each item whole: "If the backup fails, stop deployment" was cut at its comma into an
+    unconditional "stop deployment" (10.38.3). Anything else is a list separated by commas or semicolons.
+    """
+    try:
+        parsed = json.loads(value)
+    except ValueError:
+        return split_list(value)
+    if not isinstance(parsed, list) or any(isinstance(item, bool) or not isinstance(item, (str, int, float)) for item in parsed):
+        return split_list(value)
+    items = (" ".join(str(item).split()).strip(" -;\t") for item in parsed)
+    return [item for item in items if item]
 
 
 def split_list(value: str) -> List[str]:

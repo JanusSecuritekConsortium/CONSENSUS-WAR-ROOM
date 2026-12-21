@@ -78,6 +78,10 @@ def load_session_memory(path: Path = SESSION_MEMORY_PATH, *, strict: bool = Fals
     payload = _load_json_object(path, _empty_sessions(), strict=strict)
     sessions = payload.get("sessions")
     if not isinstance(sessions, list):
+        if "sessions" in payload:
+            # Damaged like the two shapes above: keep the old contents, the next save overwrites this file (10.38.3).
+            backup = _backup_corrupt(path)
+            log_event("session_memory_invalid_shape", {"path": str(path), "backup": str(backup)}, level="WARN")
         sessions = []
     payload["version"] = payload.get("version", 1)
     payload["sessions"] = sessions
