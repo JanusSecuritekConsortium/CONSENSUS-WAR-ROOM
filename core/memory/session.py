@@ -32,13 +32,27 @@ def _backup_corrupt(path: Path) -> Path:
     return backup
 
 
+def _set_aside_damaged(path: Path, *, strict: bool) -> Path | None:
+    """Back up a damaged file; None when it cannot be moved (held by another program), which leaves it in place.
+
+    With `strict` (a save) that raises instead, so the save never replaces the old contents (10.38.4)."""
+    try:
+        return _backup_corrupt(path)
+    except OSError as exc:
+        log_event("session_memory_backup_failed", {"path": str(path), "error": type(exc).__name__}, level="WARN")
+        if strict:
+            raise SessionMemoryError(
+                f"Session memory is damaged and could not be backed up ({type(exc).__name__}); not saved.") from None
+        return None
+
+
 def _load_json_object(path: Path, empty: Dict[str, Any], *, strict: bool = False) -> Dict[str, Any]:
     if not path.exists():
         return dict(empty)
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
-        backup = _backup_corrupt(path)
+        backup = _set_aside_damaged(path, strict=strict)
         log_error("session_memory_corruption", exc, {"path": str(path), "backup": str(backup)})
         return dict(empty)
     except (OSError, UnicodeDecodeError) as exc:
@@ -49,7 +63,7 @@ def _load_json_object(path: Path, empty: Dict[str, Any], *, strict: bool = False
             raise SessionMemoryError(f"Session memory could not be read ({type(exc).__name__}); not saved.") from None
         return dict(empty)
     if not isinstance(payload, dict):
-        backup = _backup_corrupt(path)
+        backup = _set_aside_damaged(path, strict=strict)
         log_event("session_memory_invalid_shape", {"path": str(path), "backup": str(backup)}, level="WARN")
         return dict(empty)
     return payload
@@ -74,13 +88,14 @@ def _atomic_write(path: Path, payload: Dict[str, Any]) -> None:
 
 
 def load_session_memory(path: Path = SESSION_MEMORY_PATH, *, strict: bool = False) -> Dict[str, Any]:
-    """Read session memory. With `strict`, a file that exists but cannot be read raises SessionMemoryError."""
+    """Read session memory. With `strict`, a file that exists but cannot be read, or is damaged and cannot be
+    backed up, raises SessionMemoryError."""
     payload = _load_json_object(path, _empty_sessions(), strict=strict)
     sessions = payload.get("sessions")
     if not isinstance(sessions, list):
         if "sessions" in payload:
             # Damaged like the two shapes above: keep the old contents, the next save overwrites this file (10.38.3).
-            backup = _backup_corrupt(path)
+            backup = _set_aside_damaged(path, strict=strict)
             log_event("session_memory_invalid_shape", {"path": str(path), "backup": str(backup)}, level="WARN")
         sessions = []
     payload["version"] = payload.get("version", 1)

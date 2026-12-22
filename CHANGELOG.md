@@ -1,5 +1,18 @@
 # Changelog
 
+## 10.38.4 - three fixes from the 22 Dec review (2026-12-23)
+
+- **"Answered by" no longer calls a voter's own model a backup.** The line in Proposal History said "(backup)",
+  "(online failed)" or "(fallback)" when a backup had answered in any earlier round, even when the voter's final answer
+  came from its own model. It now looks at the voter's last round only, as the phone page already did. Display only.
+- **The phone page keeps an answer being typed.** The Refresh button, a refused new proposal and cancelling another
+  vote redrew the list and deleted a typed, unsent answer to the voters' questions. The text is now put back in the
+  same vote's answer box; if the list cannot be loaded, it stays as it is. An answer already sent does not come back,
+  and Sign out empties the list.
+- **A damaged session memory that cannot be moved no longer stops a vote from starting.** When the damaged file was
+  held by another program, the backup failed and so did every vote. The vote now goes on without earlier sessions, a
+  warning is logged, and the file is left in place: a save refuses to replace it.
+
 ## 10.38.3 - two fixes from the 21 Dec review (2026-12-22)
 
 - **A condition with a comma stays whole when a voter answers in JSON.** The conditions, risks and suggestions of a

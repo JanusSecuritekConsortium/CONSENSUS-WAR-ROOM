@@ -28,7 +28,9 @@ def _source(vote: Dict[str, Any], turns: List[Dict[str, Any]]) -> str:
         return "simulation"
     if backend == "failed" or (vote.get("validation_errors") and not backend.startswith("online:")):
         return "failed"
-    online_failed = any(turn.get("model_fallback_reason") == "online_model_failed" for turn in turns)
+    # Only the voter's last turn gave this vote: a backup used in an earlier round did not (10.38.4).
+    last = turns[-1] if turns else {}
+    online_failed = last.get("model_fallback_reason") == "online_model_failed"
     if backend.startswith("online:"):
         provider = online.PROVIDERS.get(backend.split(":", 1)[1])
         name = online.SHORT_NAMES.get(provider.name, provider.name) if provider else backend.split(":", 1)[1]
@@ -37,7 +39,7 @@ def _source(vote: Dict[str, Any], turns: List[Dict[str, Any]]) -> str:
     label = f"local {_local_name(model)}"
     if online_failed:
         return label + " (online failed)"
-    if any(turn.get("model_fallback") for turn in turns):
+    if last.get("model_fallback"):
         return label + " (fallback)"
     return label
 

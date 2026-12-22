@@ -165,7 +165,7 @@ function answerForm(item) {
     send.disabled = stop.disabled = true;
     const {ok, status: code, data} = await api('/proposals/' + item.ticket + '/answer', {method: 'POST', body: JSON.stringify(body)});
     if (code === 401) return showLogin();
-    if (ok) return loadTickets();
+    if (ok) { text.value = ''; return loadTickets(); }  // sent: the redraw must not bring it back
     send.disabled = stop.disabled = false; status.textContent = data.detail || 'Could not send.'; status.className = 'note bad';
   };
   send.onclick = () => text.value.trim() ? reply({answer: text.value.trim()}) : (status.textContent = 'Write an answer first.');
@@ -179,10 +179,20 @@ async function loadTickets(auto) {
   if (status === 401) return showLogin();
   // An answer may have been started while the automatic refresh was under way: keep it.
   if (auto === true && writingAnswer()) return;
-  const list = $('tickets'); list.textContent = '';
+  // 10.38.4: a manual refresh, a refused proposal or a cancel redraws the list too: keep each typed, unsent answer.
+  const list = $('tickets'), typed = {};
+  list.querySelectorAll('.ticket').forEach(box => {
+    const answer = box.querySelector('textarea');
+    if (answer && answer.value.trim()) typed[box.dataset.ticket] = answer.value;
+  });
+  if (!ok && Object.keys(typed).length) return note('submitNote', 'Could not load.', 'bad');
+  list.textContent = '';
   if (!ok) { list.textContent = 'Could not load.'; return; }
   if (!data.proposals.length) { list.textContent = 'Nothing submitted from the phone yet.'; return; }
-  data.proposals.forEach(item => list.appendChild(ticketView(item)));
+  data.proposals.forEach(item => {
+    const box = list.appendChild(ticketView(item)), answer = box.querySelector('textarea');
+    if (answer && typed[item.ticket]) answer.value = typed[item.ticket];
+  });
 }
 
 async function showLogin() {
@@ -204,7 +214,7 @@ $('signin').onclick = async () => {
   if (ok) { note('loginNote', ''); showDesk(data.name); } else { note('loginNote', data.detail || 'Sign-in failed.', 'bad'); $('pin').value = ''; }
 };
 $('pin').addEventListener('keydown', event => { if (event.key === 'Enter') $('signin').click(); });
-$('signout').onclick = async () => { await api('/logout', {method: 'POST'}); showLogin(); };
+$('signout').onclick = async () => { await api('/logout', {method: 'POST'}); $('tickets').textContent = ''; showLogin(); };
 $('refresh').onclick = () => loadTickets();
 $('submit').onclick = async () => {
   const question = $('question').value.trim();
