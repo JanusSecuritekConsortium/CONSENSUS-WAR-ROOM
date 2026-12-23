@@ -1,5 +1,19 @@
 # Changelog
 
+## 10.41.0 - daily report of a shared company mailbox (2026-12-23)
+
+Owner, 23 Dec: "Build and test it", "Build and send test", "Turn it on".
+
+- **A daily email lists every new message in a shared mailbox**, inbox and spam, sorted by fixed sender rules
+  (`integrations/info_mail/`). No language model is used: in a test on one month of real mail, four local models each
+  left out or invented emails. A sender no rule covers is listed under "Unsorted".
+- **It only reads.** Folders are opened read-only and only sender, subject and arrival time are fetched. The mailbox is
+  kept out of the shared account list, so the mail sorter never moves its email.
+- **A failure is never a short list.** If anything cannot be read, a "NOT CHECKED" warning is sent instead, and the next
+  report covers the same period again. A day with the computer off is covered by the next report.
+- **It goes only to the recipients in the private settings**, from the assistant's own mailbox, and only while the
+  private setting "daily" is on. Addresses, servers and rules stay in the private store.
+
 ## 10.40.0 - three approved proposals: earlier votes and the track record (2026-12-23)
 
 Owner, 23 Dec: "proceed with proposals 90, 97 and 84 too".
