@@ -61,9 +61,10 @@ class DecisionOutcomesTest(unittest.TestCase):
         outcomes.record_outcome("backup", followed=True, result="good", **self.paths)
         outcomes.record_outcome("gpu", followed=True, result="bad", **self.paths)
         record = outcomes.track_record(**self.paths)
-        self.assertEqual(record["RATIONALIS"], {"right": 1, "wrong": 1})
-        self.assertEqual(record["BELLATOR"], {"right": 1, "wrong": 1})
-        self.assertIn("RATIONALIS 1 right, 1 wrong", outcomes.track_record_line(record))
+        # "gpu" was a DENY that turned out bad: RATIONALIS voted against it, BELLATOR with it (proposal 84, 10.40.0).
+        self.assertEqual(record["RATIONALIS"], {"right": 2, "wrong": 0})
+        self.assertEqual(record["BELLATOR"], {"right": 0, "wrong": 2})
+        self.assertIn("RATIONALIS 2 right, 0 wrong", outcomes.track_record_line(record))
 
     def test_past_decisions_carry_their_outcome(self):
         outcomes.record_outcome("backup", followed=True, result="good", note="copied fine", **self.paths)

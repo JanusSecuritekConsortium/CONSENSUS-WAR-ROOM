@@ -16,10 +16,38 @@ DECISION_SOURCE = "decision:"  # an earlier vote's source id, as in a rerun's lo
 # quoting its later words was refused. The passage now holds a whole summary and is the only copy the voter reads.
 DECISION_PASSAGE_CHARS = 1000
 DECISION_PROPOSAL_CHARS = 300  # of an earlier proposal inside its passage, so the verdict and summary fit (proposal 60)
+DECISION_CONDITIONS_CHARS = 450  # of an earlier approval's conditions inside its passage (proposal 97)
+
+
+def _earlier_conditions(points: Any) -> str:
+    """An earlier approval's saved conditions as one sentence or two, "" when it had none (proposal 97 of the 21 Dec
+    review, owner 23 Dec 2026). The voters read only the vote counts, so "approved, if there is a 30-day pilot first"
+    reached a later vote as a plain APPROVE. Whole conditions only, and how many did not fit is said."""
+    if not isinstance(points, dict):
+        return ""
+    labelled = [(label, " ".join(str(item).split())) for kind, label in
+                (("settled", "Conditions agreed"), ("decide", "Conditions left for the owner to decide"))
+                for item in (points.get(kind) if isinstance(points.get(kind), list) else []) if str(item).strip()]
+    parts: List[str] = []
+    used, previous = 0, ""
+    for index, (label, text) in enumerate(labelled):
+        room = DECISION_CONDITIONS_CHARS - used - (len(label) + 2 if label != previous else 2)
+        if len(text) > room and index:
+            left = len(labelled) - index
+            parts.append(f" (and {left} more condition{'' if left == 1 else 's'} not shown)")
+            break
+        if len(text) > room:
+            text = text[:room].rsplit(" ", 1)[0] + " [...]"
+        piece = f"; {text}" if label == previous else f"{'. ' if previous else ''}{label}: {text}"
+        parts.append(piece)
+        used += len(piece)
+        previous = label
+    return "".join(parts).rstrip(".") + "." if parts else ""
 
 
 def decision_passage(item: Dict[str, Any]) -> str:
-    """An earlier vote as a short citable passage: its recorded outcome first, then the proposal, verdict and summary.
+    """An earlier vote as a short citable passage: its recorded outcome first, then the proposal, verdict, conditions
+    (10.40.0) and summary.
     Proposal 40 of the 4 Dec review (owner's yes, 7 Dec): in the first rounds the earlier votes came only under their
     session id, which is not a citable source, so a voter citing one was refused and spent its correction (24.8 of
     113 minutes in the night vote of 5 Dec)."""
@@ -30,7 +58,7 @@ def decision_passage(item: Dict[str, Any]) -> str:
     if len(proposal) > DECISION_PROPOSAL_CHARS:
         proposal = proposal[:DECISION_PROPOSAL_CHARS].rsplit(" ", 1)[0] + " [...]"
     text = " ".join(f"{outcome}Earlier vote: {proposal} Verdict: {item.get('verdict', '')}. "
-                    f"{item.get('summary', '')}".split())
+                    f"{_earlier_conditions(item.get('decision_points'))} {item.get('summary', '')}".split())
     if len(text) <= DECISION_PASSAGE_CHARS:
         return text
     return text[:DECISION_PASSAGE_CHARS].rsplit(" ", 1)[0]
@@ -145,11 +173,15 @@ def retrieve_relevant_context(
         if item.get("session_id") not in seen:
             selected.append({**item, "score": 0, "matched_keywords": [], "matched_tags": []})
     outcomes = load_outcomes(outcomes_path)
+    # By session id from both stores: a session record from before 10.40.0 has no conditions, its history entry does.
+    points = {str(item.get("session_id")): item["decision_points"] for item in [*sessions, *history]
+              if item.get("session_id") and isinstance(item.get("decision_points"), dict)}
     for item in selected:
         item["outcome"] = outcomes.get(str(item.get("session_id")))
         # Citable by its source id with a quote from its text, like a rerun's looked-up earlier vote (proposal 40).
         item["source"] = f"{DECISION_SOURCE}{item.get('session_id')}"
-        item["text"] = decision_passage(item)
+        # The conditions are only in the passage: beside it as well they would be printed twice in every prompt.
+        item["text"] = decision_passage({**item, "decision_points": points.get(str(item.get("session_id")))})
     record = track_record(path=outcomes_path, history_path=history_path) if outcomes else {}
 
     return {

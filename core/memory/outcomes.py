@@ -2,7 +2,8 @@
 
 The owner records an outcome per decision; retrieval shows it beside the past decision, so later deliberations
 cite a track record rather than only what was decided. A member's track record counts only decisions that were
-followed and turned out clearly good or bad: approving a good result or denying a bad one is right.
+followed and turned out clearly good or bad: voting with a verdict that turned out good, or against one that turned
+out bad, is right (proposal 84 of the 18 Dec review, 10.40.0).
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ from core.paths import DECISION_STORE_DIR, HISTORY_PATH
 OUTCOMES_PATH = DECISION_STORE_DIR / "memory" / "outcomes.json"
 RESULTS = ("good", "mixed", "bad")
 DECIDED = ("APPROVE", "APPROVED", "CONDITIONAL_APPROVAL", "CAUTION", "DENY", "DENIED")
+DENIED = ("DENY", "DENIED")
 
 
 def _now() -> str:
@@ -157,17 +159,27 @@ def pending_outcomes(min_age_days: int = 7, *, path: Path = OUTCOMES_PATH, histo
 
 
 def track_record(*, path: Path = OUTCOMES_PATH, history_path: Path = HISTORY_PATH) -> Dict[str, Dict[str, int]]:
+    """Each member's right and wrong votes on followed decisions with a clear good or bad result.
+
+    Proposal 84 (owner, 23 Dec 2026): "good" was read as "approving was right", so after a followed DENY that turned
+    out good the members who had voted DENY were counted wrong. The result is about the verdict that was followed, so
+    a member is right when it voted with a verdict that turned out good or against one that turned out bad. A verdict
+    that decided neither way (no consensus, escalated) has no side to be right about and is not counted."""
     outcomes = load_outcomes(path)
     record: Dict[str, Dict[str, int]] = {}
     for item in _decisions(history_path):
         outcome = outcomes.get(str(item.get("session_id")))
-        if not outcome or not outcome.get("followed") or outcome.get("result") == "mixed":
+        if not outcome or not outcome.get("followed") or outcome.get("result") not in ("good", "bad"):
+            continue
+        verdict = str(item.get("verdict") or "").upper()
+        if verdict not in DECIDED:
             continue
         for agent, vote in (item.get("votes") or {}).items():
             value = str((vote or {}).get("vote") or "").upper()
             if value not in ("APPROVE", "DENY"):
                 continue
-            right = (value == "APPROVE") == (outcome["result"] == "good")
+            with_verdict = (value == "DENY") == (verdict in DENIED)
+            right = with_verdict == (outcome["result"] == "good")
             counts = record.setdefault(agent, {"right": 0, "wrong": 0})
             counts["right" if right else "wrong"] += 1
     return record

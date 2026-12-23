@@ -389,14 +389,32 @@ def test_setting(agent_id: str, raw: str, timeout: float = 120.0) -> tuple[bool,
     return True, f"Answered in {time.monotonic() - started:.0f} s."
 
 
+EARLIER_VOTES_WITHHELD = "Earlier votes are not shared with online models."
+
+
+def without_earlier_votes(memory: Dict[str, Any]) -> Dict[str, Any]:
+    """A copy of a vote's memory without the earlier votes: their questions, verdicts, summaries and track record."""
+    kept = {key: value for key, value in memory.items() if key != "track_record"}
+    return {**kept, "items": [], "prior_decisions_used": 0, "summary": EARLIER_VOTES_WITHHELD}
+
+
 def strip_personal_context(context: Dict[str, Any]) -> bool:
-    """Remove the owner's vault brief from a voter context before it is sent online."""
+    """Remove the owner's vault brief and earlier votes from a voter context before it is sent online.
+
+    The earlier votes since 10.40.0 (proposal 90 of the 19 Dec review, option b, owner 23 Dec 2026): a private
+    question could reach an online model in a later, unrelated vote."""
     memory = context.get("memory_context")
-    if not isinstance(memory, dict) or "second_brain" not in memory:
+    if not isinstance(memory, dict):
         return False
-    memory.pop("second_brain", None)
-    memory["second_brain_withheld"] = "Personal context is not shared with online models."
-    return True
+    stripped = False
+    if "second_brain" in memory:
+        memory.pop("second_brain", None)
+        memory["second_brain_withheld"] = "Personal context is not shared with online models."
+        stripped = True
+    if memory.get("items"):
+        context["memory_context"] = without_earlier_votes(memory)
+        stripped = True
+    return stripped
 
 
 # ---- requests ---------------------------------------------------------------------------------
@@ -845,7 +863,7 @@ def main() -> int:
     backup = setting(BACKUP_ENV)
     if backup:
         print(f"{'BACKUP':<11} {setting_state('BACKUP', backup)[1]:<28} {backup}")
-    print(f"Personal context sent online: {'yes' if share_personal_context() else 'no'}; "
+    print(f"Personal brief and earlier votes sent online: {'yes' if share_personal_context() else 'no'}; "
           f"token budget per deliberation: {token_budget()}")
     if "--ping" not in sys.argv[1:]:
         return 0

@@ -746,7 +746,7 @@ TOOLS = [
     },
     {
         'name': 'tribunal_track_record',
-        'description': 'Show recent CONSENSUS tribunal decisions with how each turned out, decisions at least a week old still awaiting an outcome, and each member\'s track record (approving what turned out good or denying what turned out bad counts as right). Reads only. Not part of AURELIUS.',
+        'description': 'Show recent CONSENSUS tribunal decisions with how each turned out, decisions at least a week old still awaiting an outcome, and each member\'s track record (on verdicts that were followed: voting with one that turned out good, or against one that turned out bad, counts as right). Reads only. Not part of AURELIUS.',
         'annotations': {'readOnlyHint': True, 'destructiveHint': False, 'openWorldHint': False},
         'inputSchema': {'type': 'object', 'properties': {'limit': {'type': 'integer', 'minimum': 1, 'maximum': 50}}, 'additionalProperties': False},
     },

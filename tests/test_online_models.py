@@ -122,6 +122,7 @@ def test_errors_never_contain_the_key_and_temperature_is_retried(monkeypatch):
 
 def _local_provider(monkeypatch, calls):
     monkeypatch.setattr(api, "loaded_models", lambda _: [])
+    monkeypatch.setattr(api, "model_file_sizes", lambda *a, **kw: {})  # what the unreachable address gives, 2 s sooner
     monkeypatch.setattr(api, "health_check", lambda *a, **kw: {
         "status": "ready", "models": ["base:latest"], "base_url": "http://localhost:1", "active_backend": "local-test"})
 

@@ -79,10 +79,12 @@ falling back to its local model. Voters without an online model never use the ba
   tries the shared backup model, if one is set, and otherwise answers with its local model.
   The transcript records every attempt.
 - **Privacy.** When any voter can go online, every voter leaves out the vault brief
-  (`50 Agents/Shared Context.md`) so private facts cannot pass between voters in later rounds.
-  A deliberation that uses the brief locally stays local if a route becomes available mid-run.
-  The proposal, prior CONSENSUS decisions, public references and the BELLATOR and AETERNUM
-  data packets are still sent online. Set `CONSENSUS_ONLINE_SHARE_PERSONAL=1` to share the brief.
+  (`50 Agents/Shared Context.md`) and, since 10.40.0, the earlier CONSENSUS votes (their questions,
+  verdicts, summaries and track record, also those a rerun looks up), so private facts cannot pass
+  between voters in later rounds. A deliberation that uses either locally stays local if a route
+  becomes available mid-run. The proposal, public references and the BELLATOR and AETERNUM data
+  packets are still sent online. Set `CONSENSUS_ONLINE_SHARE_PERSONAL=1` to share the brief and the
+  earlier votes.
 - **Token budget.** `CONSENSUS_ONLINE_TOKEN_BUDGET` (default 250000) uses reported usage where
   available, including usage reported by the Codex CLI. Codex and Grok subscription calls
   reserve a conservative estimate before starting, based on the prompt's UTF-8 size and the

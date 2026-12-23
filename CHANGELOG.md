@@ -1,5 +1,23 @@
 # Changelog
 
+## 10.40.0 - three approved proposals: earlier votes and the track record (2026-12-23)
+
+Owner, 23 Dec: "proceed with proposals 90, 97 and 84 too".
+
+- **Earlier votes stay away from online models (90).** With personal sharing off, only the vault brief was kept from
+  online voters; the questions and summaries of earlier votes were still sent. Now a vote in which any voter can go
+  online gives no voter the earlier votes, their track record, or an earlier vote found before an extra round. This is
+  how the brief already worked, because local voters repeat things in later rounds. Public references still go. A vote
+  that uses earlier votes locally stays local if an online model is switched on halfway. The online voters screen says
+  so, and "Context used" and the saved record show that no earlier votes were given.
+- **An earlier approval keeps its conditions (97).** The voters read an earlier vote's question, verdict and vote
+  counts, so "approved, if there is a pilot first" came back as a plain APPROVE. Its passage now also holds the
+  conditions all approving voters agreed on and those left for the owner to decide. When they do not all fit, the
+  passage says how many are not shown. The same goes for an earlier vote found before an extra round.
+- **The track record no longer counts a right DENY as wrong (84).** "Turned out good" was read as "approving was
+  right". A voter is now right when it voted with a followed verdict that turned out good, or against one that turned
+  out bad. Verdicts that decided neither way are not counted. No outcome had been recorded yet, so no past score changes.
+
 ## 10.39.0 - four approved proposals of the 22 Dec review (2026-12-23)
 
 Owner, 23 Dec: "Yes, do 104", "and all of the above" (proposals 101 to 104).

@@ -5,12 +5,14 @@ import uuid
 from typing import Any, Callable, Dict, Optional
 
 from core.history import record_result
+from core.llm.online import without_earlier_votes
 from core.logging import log_decision_trace, log_event
 from core.memory.context import build_context_packet
 from core.memory.session import upsert_session_record
 from core.models import NodeIdentity, TribunalResult
 from core.themes import THEMES
 from core.verdict_save import save_verdict_safely
+from core.voting.decision_points import decision_points
 from core.voting.engine import ConsensusEngine
 from core.voting.orchestrator import AgentRuntime, VotingOrchestrator
 from core.voting.rules import ConsensusRules
@@ -30,8 +32,7 @@ def look_up_questions(questions: list, memory_context: Optional[Dict[str, Any]] 
     and an earlier vote's recorded outcome comes first in its passage (proposal 22), so a decision that went badly
     is not repeated for want of the 700 characters the voters read."""
     from core.knowledge.ghostnotes import search as search_ghostnotes
-    from core.memory.outcomes import describe
-    from core.memory.retrieval import retrieve_relevant_context
+    from core.memory.retrieval import decision_passage, retrieve_relevant_context
 
     text = " ".join(" ".join(str(ask) for ask in question.get("asks", [])) for question in questions
                     if isinstance(question, dict))[:2000].strip()
@@ -46,10 +47,9 @@ def look_up_questions(questions: list, memory_context: Optional[Dict[str, Any]] 
     passages = []
     for item in retrieve_relevant_context(text, limit=3, exclude=known).get("items", []):
         if item.get("score") and str(item.get("session_id")) not in known:
-            outcome = f"Recorded outcome: {describe(item['outcome'])}. " if item.get("outcome") else ""
+            # The memory's own passage, so an earlier approval keeps its conditions here too (10.40.0, proposal 97).
             passages.append({"source": f"{DECISION_SOURCE}{item.get('session_id')}",
-                             "text": f"{outcome}Earlier vote: {item.get('proposal', '')} "
-                                     f"Verdict: {item.get('verdict', '')}. {item.get('summary', '')}"})
+                             "text": item.get("text") or decision_passage(item)})
     for match in search_ghostnotes(text, limit=2).get("matches", []):
         passages.append({"source": match.get("source_url") or match.get("local_path") or "ghostnotes",
                          "text": match.get("excerpt", ""), "title": match.get("title", ""),
@@ -163,6 +163,8 @@ class Tribunal:
                                              (lambda questions: look_up_questions(
                                                  questions, memory_context,
                                                  getattr(self.orchestrator, "lookup_answers", None))))
+        if getattr(self.orchestrator, "earlier_votes_withheld", False):
+            memory_context = without_earlier_votes(memory_context)  # the record says what the voters were given
         result = self.consensus_engine.calculate_result(query, votes, session_id)
         if proposal_only:
             result.review_triggers.append("proposal_only")  # a marker in the record, not a request for review
@@ -265,6 +267,7 @@ class Tribunal:
             "arbiter_verdict": result.verdict.value,
             "verdict": result.verdict.value,
             "synthesis_summary": result.reason,
+            "decision_points": decision_points(result),
             "deliberation_transcript": result.deliberation_transcript,
             "deliberation_complete": result.deliberation_complete,
             "simulation": result.simulation,

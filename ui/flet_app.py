@@ -27,6 +27,7 @@ from config.runtime import RuntimeConfig
 from config.version import SYSTEM_VERSION
 from core.history import record_result
 from core.llm.generation import GenerationControl, SubmissionCancelled
+from core.llm.online import without_earlier_votes
 from core.directorate import Directorate, STARTUP_COMPONENTS, DISPATCH_ARCHIVE_PATH, provider_observation, read_preferences, write_preferences
 from core.export.cable import export_cable, export_dispatch, render_cable, retrieved_sources
 from ui.directorate import add_cable_controls, build_activity, build_boot, build_dispatch_desk, build_dispatch_roll, build_dispatch_actions
@@ -86,6 +87,7 @@ from core.tribunal_events import (
     theme_reasoning_phrase,
 )
 from core import vote_lock
+from core.voting.decision_points import decision_points
 from core.voting.engine import ConsensusEngine
 from core.voting.orchestrator import VotingOrchestrator
 from core.voting.rules import ConsensusRules
@@ -1055,6 +1057,12 @@ def _run_window_vote(
             extra_rounds=0 if simulated else rules.consensus_reruns,
             ask_owner=None if simulated else ask_owner,
         )
+        if getattr(orchestrator, "earlier_votes_withheld", False):
+            # An online voter took part, so nobody was given the earlier votes (10.40.0): show and save that.
+            memory_context = without_earlier_votes(memory_context)
+            state.prior_decisions_used = 0
+            state.context_retrieval_status = context_status(memory_context)
+            state.context_summary = str(memory_context["summary"])
         if state.lifecycle_state != LIFECYCLE_DELIBERATING:
             _set_lifecycle(state, LIFECYCLE_DELIBERATING, on_update)
         state.monolith_statuses[ARBITER] = "THINKING"
@@ -1175,6 +1183,7 @@ def _run_window_vote(
                     "arbiter_verdict": result.verdict.value,
                     "verdict": result.verdict.value,
                     "synthesis_summary": result.reason,
+                    "decision_points": decision_points(result),
                     "deliberation_transcript": result.deliberation_transcript,
                     "deliberation_complete": result.deliberation_complete,
                     "simulation": result.simulation,

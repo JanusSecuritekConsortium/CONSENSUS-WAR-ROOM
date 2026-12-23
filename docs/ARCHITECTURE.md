@@ -289,8 +289,9 @@ the desktop program in `dist` uses the repository's folder, so desktop, phone, M
 the same earlier votes and outcomes. Settings (`genesis_config.json`) stay beside each program.
 
 An earlier vote reaches the voters once, as a citable passage (`decision:<session id>`) of up to 1000 characters that
-holds its outcome, proposal, verdict and summary; its proposal and summary are not printed a second time beside it, so
-any quote a voter takes from it can be checked (10.24.0).
+holds its outcome, proposal, verdict, an approval's conditions (10.40.0) and summary; its proposal and summary are not
+printed a second time beside it, so any quote a voter takes from it can be checked (10.24.0). A vote with an online voter
+gets no earlier votes unless personal sharing is on (10.40.0, `docs/ONLINE_MODELS.md`).
 
 Session memory writes use atomic temporary-file replacement. If a session memory file is malformed, it is moved to a `.bak` corruption backup and a clean empty memory object is used. Memory failures are logged as WARN in GUI flows rather than crashing the War Room.
 

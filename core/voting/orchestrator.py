@@ -15,7 +15,7 @@ from core.llm.generation import SubmissionCancelled
 from core.logging import log_error, log_event
 from core.models import NOT_ASKED, NodeIdentity, Vote, VoteValue
 from core.voting.parser import KEEP_WITHOUT_BAD_PEER_RESPONSES, parse_vote
-from core.voting.arguments import evidence_source_ids
+from core.voting.arguments import DECISION_SOURCE, evidence_source_ids
 from core.voting.evidence import collection_members, supplied_passages
 from core.voting.relevance import LEFT_OUT_LOGGED, about_the_proposal, left_out_record
 
@@ -29,6 +29,10 @@ MAX_LOOKUP_CHARS = 700
 
 def _words(text: Any) -> str:
     return " ".join(str(text or "").split())
+
+
+def _is_earlier_vote(passage: Any) -> bool:
+    return isinstance(passage, dict) and str(passage.get("source") or "").startswith(DECISION_SOURCE)
 
 
 def new_passages(found: list, query: str, context: Dict[str, Any],
@@ -173,6 +177,7 @@ class VotingOrchestrator:
         self.owner_answers: list[Dict[str, Any]] = []
         self.lookup_answers: list[Dict[str, Any]] = []
         self.left_out: Dict[str, int] = {}  # 10.17.0: unrelated references and news kept from the voters
+        self.earlier_votes_withheld = False  # 10.40.0: an online voter took part, so nobody was given earlier votes
         self.simulation = getattr(getattr(runtime, "config", None), "backend", None) == "mock"
 
     def cast_votes(
@@ -206,14 +211,20 @@ class VotingOrchestrator:
             "require_real_model": not self.simulation,
             "require_traceable_argument": True,
         }
-        if not self.simulation and not online_models.share_personal_context():
-            # Local turns can repeat private facts in peer responses sent in later rounds.
-            if any(online_models.routes_for(agent) for agent in agents):
-                base_context["memory_context"] = deepcopy(base_context["memory_context"])
-                online_models.strip_personal_context(base_context)
-            elif "second_brain" in base_context["memory_context"]:
-                # A route enabled mid-run must not receive turns that used the private brief.
-                base_context["local_only"] = True
+        # Local turns can repeat private facts in peer responses sent in later rounds, so one online voter is enough
+        # to keep the personal brief and the earlier votes (10.40.0, proposal 90) from all of them.
+        keep_private = not self.simulation and not online_models.share_personal_context()
+        withhold = keep_private and any(online_models.routes_for(agent) for agent in agents)
+        self.earlier_votes_withheld = withhold and bool(base_context["memory_context"].get("items"))
+        if withhold:
+            base_context["memory_context"] = deepcopy(base_context["memory_context"])
+            online_models.strip_personal_context(base_context)
+            if self.earlier_votes_withheld:
+                log_event("earlier_votes_withheld", {"session_id": session_id, "reason": "online_voter"})
+        elif keep_private and ("second_brain" in base_context["memory_context"]
+                               or base_context["memory_context"].get("items")):
+            # A route enabled mid-run must not receive turns that used the private brief or the earlier votes.
+            base_context["local_only"] = True
         packets = {
             BELLATOR: {"bellator_context_packet": self._build_bellator_context_packet(query)},
             AETERNUM: {"aeternum_data_packet": build_aeternum_data_enrichment(query, live=False)},
@@ -261,7 +272,10 @@ class VotingOrchestrator:
                     if questions:
                         unrelated: list = []
                         try:
-                            found = new_passages(look_up(questions), query, base_context, unrelated)
+                            looked_up = look_up(questions)
+                            if withhold:  # the archive's passages are public; an earlier vote is the owner's own
+                                looked_up = [item for item in looked_up or [] if not _is_earlier_vote(item)]
+                            found = new_passages(looked_up, query, base_context, unrelated)
                         except Exception as exc:
                             log_error("rerun_lookup_error", exc, {"session_id": session_id})
                             found = []
@@ -273,6 +287,8 @@ class VotingOrchestrator:
                                                                         "unrelated": len(unrelated),
                                                                         "left_out": left_out})
                             return
+                        if keep_private and any(_is_earlier_vote(item) for item in found):
+                            base_context["local_only"] = True  # as above, for an earlier vote found on the way
                         self.lookup_answers.append({"after_round": len(previous_rounds), "questions": deepcopy(questions),
                                                     "passages": found})
                         base_context["lookup_answers"] = deepcopy(self.lookup_answers)

@@ -98,7 +98,7 @@ def build_online_voters_overlay(theme: Theme, rows: List[Dict[str, Any]], *, tes
             ft.Text(message, color=theme.warning_color, size=11, visible=bool(message),
                     data={"role": "online_voters_message"}),
             ft.Text("Subscriptions need their app signed in once (claude, codex login, grok login). Paid APIs need "
-                    "their key in the .env file. Your personal vault brief is "
+                    "their key in the .env file. Your personal vault brief and earlier votes are "
                     f"{'sent' if online.share_personal_context() else 'never sent'} to online models. Up to "
                     f"{online.token_budget():,} online tokens per deliberation.",
                     color=theme.text_color, size=10, italic=True),
