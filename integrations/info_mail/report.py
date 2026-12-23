@@ -46,7 +46,8 @@ def counts(emails: list[dict]) -> str:
     return f'{len(emails)} email{"" if len(emails) == 1 else "s"}: {len(emails) - spam} in the inbox, {spam} in spam'
 
 
-def build(emails: list[dict], settings: dict, since: datetime, now: datetime) -> dict:
+def build(emails: list[dict], settings: dict, since: datetime, now: datetime, *, unchecked: datetime | None = None) -> dict:
+    """The email. `unchecked` is where the period should have started when it was cut short at the longest one."""
     groups = sort(emails, settings['rules'])
     day = now.astimezone(TZ).toordinal()
     period = f'{since.astimezone(TZ):%d/%m/%Y %H:%M} to {now.astimezone(TZ):%d/%m/%Y %H:%M}'
@@ -55,6 +56,10 @@ def build(emails: list[dict], settings: dict, since: datetime, now: datetime) ->
     note = 'Sorted by sender only. The emails were not opened. Subjects are copied exactly, and dates are when each email arrived.'
     text = [opening, '', f'{mailbox}, {period}', counts(emails), '']
     page = [f'<p><em>{escape(opening)}</em></p>', f'<p><strong>{escape(mailbox)}</strong>, {period}<br>{counts(emails)}</p>']
+    if unchecked:
+        gap = f'Email from {unchecked.astimezone(TZ):%d/%m/%Y} to {since.astimezone(TZ):%d/%m/%Y} was not checked.'
+        text += [gap, '']
+        page.append(f'<p><strong>{gap}</strong></p>')
     cell = 'style="border:1px solid #ccc;padding:6px;text-align:left;vertical-align:top"'
     for name, advice, found in groups:
         text.append(f'{name.upper()} ({len(found)}) - {advice}' if advice else f'{name.upper()} ({len(found)})')

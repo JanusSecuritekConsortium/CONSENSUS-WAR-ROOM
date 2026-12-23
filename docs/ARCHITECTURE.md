@@ -295,7 +295,7 @@ gets no earlier votes unless personal sharing is on (10.40.0, `docs/ONLINE_MODEL
 
 Session memory writes use atomic temporary-file replacement. If a session memory file is malformed, it is moved to a `.bak` corruption backup and a clean empty memory object is used. Memory failures are logged as WARN in GUI flows rather than crashing the War Room.
 
-Context retrieval is intentionally simple in v7.5.0: keyword overlap, tag overlap, and latest prior decisions. There is no vector database yet. Retrieved context is inserted into monolith prompts as a short packet and displayed in the verdict panel as `Context used: N prior decisions`.
+Context retrieval is intentionally simple in v7.5.0: keyword overlap, tag overlap, and latest prior decisions. There is no vector database yet. Since 10.42.0 the voters get only earlier votes about the proposal (`core/voting/relevance.py`), with no fill-in by the latest ones. Retrieved context is inserted into monolith prompts as a short packet and displayed in the verdict panel as `Context used: N prior decisions`.
 
 Doctrinal behavior lives under `monoliths/profiles/`:
 

@@ -93,12 +93,20 @@ def retrieve_relevant_context(
     history_path: Path = HISTORY_PATH,
     outcomes_path: Path = OUTCOMES_PATH,
     exclude: Iterable[str] = (),
+    related_only: bool = False,
 ) -> Dict[str, Any]:
     """The earlier real votes that share the most words with `query`, filled up with the latest ones.
 
     `exclude` names session ids left out before the best are taken (proposal 23 of the 1 Dec review, owner: "Yes,
     all of them", 4 Dec 2026): a rerun's look-up took the 3 best and only then removed the votes the voters
-    already had, so a relevant fourth was never seen."""
+    already had, so a relevant fourth was never seen.
+
+    `related_only` (the voters' packet; proposal 105, owner 23 Dec 2026: "Yes, both parts") keeps only earlier
+    votes about the query, by the rule for references, before the best are taken, with no fill-in: fewer or none
+    when fewer are related. Half of the earlier votes the voters got shared only words such as "should" or "team"."""
+    from core.voting.relevance import key_words, materially_related  # here: core.voting imports this package
+
+    comparable = related_only and bool(key_words(query))  # without key words every vote would count as related
     excluded = {str(item) for item in exclude}
     query_terms = keywords(query)
     tag_terms = {tag.lower() for tag in (tags or []) if tag}
@@ -115,7 +123,8 @@ def retrieve_relevant_context(
         overlap = query_terms & keywords(f"{proposal} {summary}")
         tag_overlap = tag_terms & item_tags
         score = len(overlap) + (2 * len(tag_overlap))
-        if score:
+        related = comparable and materially_related({"text": f"{proposal} {summary}"}, query)
+        if related or (score and not comparable):
             session_id = str(item.get("session_id") or f"anonymous-{len(candidates_by_session)}")
             if session_id in excluded:
                 continue
@@ -166,6 +175,8 @@ def retrieve_relevant_context(
         )
 
     selected = candidates[:limit]
+    if related_only:
+        latest_items = []
     seen = {item.get("session_id") for item in selected}
     for item in latest_items:
         if len(selected) >= limit:

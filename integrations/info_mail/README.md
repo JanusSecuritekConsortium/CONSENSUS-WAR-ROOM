@@ -10,6 +10,10 @@ It uses no language model: in a test on one month of real mail, four local model
 - **Fixed recipients.** It is sent from the assistant's mailbox, never from the watched one, and only to the recipients
   in the private settings.
 - **No gaps.** Each report starts where the last sent one ended, at most 60 days back, and at most one is sent a day.
+  Each folder's last message number is remembered, so an email is listed once even when the mail server's clock differs
+  from this computer's. The first report, and one after the server renumbers a folder, goes by arrival time. When more
+  than 60 days were missed, the report names the dates that were not checked.
+- **Nobody is skipped.** A recipient the mail server refused gets their own report next time, covering the missed period.
 
 The settings (addresses, servers, recipients, rules, and `daily`, which turns the daily email on) are in
 `info-mail.json` in the private store, with the same shape as `EXAMPLE` in `settings.py`. Passwords are stored there

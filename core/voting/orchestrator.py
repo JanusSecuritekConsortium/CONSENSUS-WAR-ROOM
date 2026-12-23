@@ -416,6 +416,10 @@ class VotingOrchestrator:
                 }
                 if execution.get("peer_responses_dropped") and not vote.validation_errors:
                     entry["peer_responses_dropped"] = list(execution["peer_responses_dropped"])
+                dropped = [audit["source"] for audit in vote.evidence_audit if audit.get("dropped")]
+                if dropped and not vote.validation_errors:
+                    log_event("earlier_vote_citation_dropped", {"session_id": session_id, "agent_id": agent_id,
+                                                                "round": number, "sources": dropped})
                 self.transcript.append(entry)
                 log_event("deliberation_turn", {"session_id": session_id, **entry}, level="ERROR" if vote.validation_errors else "INFO")
                 if phase == "revision":
@@ -446,7 +450,8 @@ class VotingOrchestrator:
             "vote": vote.vote.value, "confidence": vote.confidence, "evidence_quality": vote.evidence_quality,
             "model": vote.model, "backend": vote.backend,
             "argument": argument, "review_required": vote.review_required, "review_reason": vote.review_reason[:240],
-            "evidence_audit": deepcopy(vote.evidence_audit[:2]),
+            # A dropped citation is not shown to the others, who would take it for a source (proposal 105).
+            "evidence_audit": deepcopy([audit for audit in vote.evidence_audit if not audit.get("dropped")][:2]),
             "peer_responses": peers,
             "vote_change_reason": vote.vote_change_reason[:240],
             "unresolved_disagreements": [item[:120] for item in vote.unresolved_disagreements[:2]],

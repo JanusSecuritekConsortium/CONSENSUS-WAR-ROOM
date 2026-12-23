@@ -133,7 +133,7 @@ function ticketView(item) {
     if (item.result.left_out) add('meta', item.result.left_out);
   }
   if (item.error) add('reason bad', item.error);
-  if (item.voter_questions) box.appendChild(answerForm(item));
+  if (item.voter_questions) { box.dataset.questionSet = item.question_set || ''; box.appendChild(answerForm(item)); }
   if (item.cancelling) add('reason', 'Cancelling: it stops within seconds.');
   else if (RUNNING.includes(item.status)) box.appendChild(cancelButton(item));
   return box;
@@ -163,7 +163,7 @@ function answerForm(item) {
   const status = document.createElement('div'); status.className = 'note';
   const reply = async body => {
     send.disabled = stop.disabled = true;
-    const {ok, status: code, data} = await api('/proposals/' + item.ticket + '/answer', {method: 'POST', body: JSON.stringify(body)});
+    const {ok, status: code, data} = await api('/proposals/' + item.ticket + '/answer', {method: 'POST', body: JSON.stringify({...body, question_set: item.question_set})});
     if (code === 401) return showLogin();
     if (ok) { text.value = ''; return loadTickets(); }  // sent: the redraw must not bring it back
     send.disabled = stop.disabled = false; status.textContent = data.detail || 'Could not send.'; status.className = 'note bad';
@@ -180,10 +180,13 @@ async function loadTickets(auto) {
   // An answer may have been started while the automatic refresh was under way: keep it.
   if (auto === true && writingAnswer()) return;
   // 10.38.4: a manual refresh, a refused proposal or a cancel redraws the list too: keep each typed, unsent answer.
-  const list = $('tickets'), typed = {};
+  // A vote can ask twice: the text comes back only under the same questions (proposal 106).
+  const list = $('tickets'), typed = {}, asked = {};
   list.querySelectorAll('.ticket').forEach(box => {
     const answer = box.querySelector('textarea');
-    if (answer && answer.value.trim()) typed[box.dataset.ticket] = answer.value;
+    if (answer && answer.value.trim()) {
+      typed[box.dataset.ticket] = answer.value; asked[box.dataset.ticket] = box.dataset.questionSet || '';
+    }
   });
   if (!ok && Object.keys(typed).length) return note('submitNote', 'Could not load.', 'bad');
   list.textContent = '';
@@ -191,7 +194,7 @@ async function loadTickets(auto) {
   if (!data.proposals.length) { list.textContent = 'Nothing submitted from the phone yet.'; return; }
   data.proposals.forEach(item => {
     const box = list.appendChild(ticketView(item)), answer = box.querySelector('textarea');
-    if (answer && typed[item.ticket]) answer.value = typed[item.ticket];
+    if (answer && typed[item.ticket] && asked[item.ticket] === (item.question_set || '')) answer.value = typed[item.ticket];
   });
 }
 

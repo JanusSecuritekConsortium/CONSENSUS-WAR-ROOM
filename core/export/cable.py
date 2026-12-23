@@ -71,6 +71,7 @@ def render_cable(result: TribunalResult | None, sources: list[dict[str, str]] | 
     if not result.votes:
         lines.append("Not available")
     audits = [f"- {key}: {audit.get('source', 'Unavailable')} / quote {audit.get('anchor', 'unavailable')}"
+              f"{' (citation dropped)' if audit.get('dropped') else ''}"
               f" / claim support {audit.get('support', 'unreviewed')} / freshness {audit.get('freshness', 'not_required')}"
               for key, vote in result.votes.items() for audit in vote.evidence_audit]
     if audits:

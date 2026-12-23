@@ -176,7 +176,7 @@ OFFLINE: mock all monoliths when fallback is enabled.
 STRICT: fail instead of falling back.
 ```
 
-Proposal prompts now include a lightweight memory context packet before they are sent to provider models. The packet is built from `_ARBITER/memory/session_memory.json`, `_ARBITER/memory/context_index.json`, and `_ARBITER/decision_history.json` using keyword/tag overlap and latest prior decisions. This is local JSON memory only; there is no vector database in v7.5.0.
+Proposal prompts now include a lightweight memory context packet before they are sent to provider models. The packet is built from `_ARBITER/memory/session_memory.json`, `_ARBITER/memory/context_index.json`, and `_ARBITER/decision_history.json` using keyword/tag overlap; since 10.42.0 only earlier votes about the proposal are included. This is local JSON memory only; there is no vector database in v7.5.0.
 
 Config options:
 

@@ -429,7 +429,9 @@ class MstyRuntime:
         system_prompt = str(context.get("system_prompt") or (configured_node.prompt if configured_node else session.profile.system_prompt))
         last_error: Optional[Exception] = None
         queue: list[tuple[str, str]] = [(model, "") for model in candidates]
-        corrected = False
+        # Each model gets its own one correction (proposal 100 (b), owner 23 Dec 2026: "Backup gets a retry"): in the
+        # votes of 22 and 23 Dec BELLATOR's own model had used it, and its backup was refused for one forgotten quote.
+        corrected: set[str] = set()
         while queue:
             model, correction = queue.pop(0)
             self._check_stop()
@@ -496,15 +498,15 @@ class MstyRuntime:
                     break  # the provider is busy or still loading; starting another model would only add to the load
                 if "context window" in str(exc):
                     break  # every model on the server shares the same window; a backup would be refused too
-                if vote_answer and not corrected and str(exc).startswith("Invalid deliberation response: "):
+                if vote_answer and model not in corrected and str(exc).startswith("Invalid deliberation response: "):
                     # One second chance on the same, already loaded model, told exactly what was wrong.
-                    corrected = True
+                    corrected.add(model)
                     problems = str(exc).split(": ", 1)[1]
                     queue.insert(0, (model, correction_request(problems)))
-                elif vote_answer and not corrected and _cut_off(exc):
+                elif vote_answer and model not in corrected and _cut_off(exc):
                     # A cut-off answer gets the same one second chance, asked to be brief (owner, 28 Nov 2026):
                     # in the 9.23.0 test vote BELLATOR's long first answer stopped the whole vote.
-                    corrected = True
+                    corrected.add(model)
                     queue.insert(0, (model, cut_off_request()))
         assert last_error is not None
         raise last_error

@@ -40,7 +40,7 @@ def build_context_packet(query: str, tags: List[str] | None = None, limit: int =
                          proposal_only: bool = False) -> Dict[str, Any]:
     if proposal_only:
         return proposal_only_context()
-    packet = retrieve_relevant_context(query, tags=tags, limit=limit)
+    packet = retrieve_relevant_context(query, tags=tags, limit=limit, related_only=True)
     packet["second_brain"] = shared_brain_context()
     if isinstance(query, str) and query.strip():
         references, left_out = _reference_search(query)

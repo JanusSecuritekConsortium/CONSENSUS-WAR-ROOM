@@ -295,7 +295,8 @@ Primary API routes:
   own settings (its settings file, command-line options and the request's `backend`). It returns the verdict if the
   vote ends within about 30 seconds; otherwise `202` with the ticket (and the voters' questions when they wait for
   the owner).
-- `POST /consensus/<ticket>/answer` (`{"answer": "..."}` or `{"stop": true}`) answers them; `GET /consensus/<ticket>`
+- `POST /consensus/<ticket>/answer` (`{"answer": "..."}` or `{"stop": true}`) answers them (send the
+  `question_set` shown with the questions too, and an answer to earlier questions is refused); `GET /consensus/<ticket>`
   shows the vote's status, progress and verdict; `POST /consensus/<ticket>/cancel` stops a running vote within
   seconds, with no verdict.
 - `GET /analytics/summary` returns bounded aggregate metrics.

@@ -98,18 +98,21 @@ def test_a_real_api_vote_runs_as_a_ticket_and_returns_its_verdict(monkeypatch):
 
 
 def test_a_real_api_vote_waiting_for_the_owner_says_how_to_answer(monkeypatch):
-    records = [{"ticket": "abc123", "status": "awaiting_answers", "questions": [{"agent": "BELLATOR", "asks": ["Budget?"]}]}]
+    records = [{"ticket": "abc123", "status": "awaiting_answers", "question_set": "q1",
+                "questions": [{"agent": "BELLATOR", "asks": ["Budget?"]}]}]
     client, _ = _api_client(monkeypatch, records)
     reply = client.post("/consensus", json={"query": "Should the library open on Sundays?"})
     assert reply.status_code == 202
     body = reply.json()
     assert body["status"] == "awaiting_answers" and body["questions"][0]["asks"] == ["Budget?"]
-    assert "/consensus/abc123/answer" in body["detail"]
+    assert "/consensus/abc123/answer" in body["detail"] and body["question_set"] == "q1"
     answers = []
-    monkeypatch.setattr(job, "answer", lambda ticket, text, stop=False: answers.append((ticket, text, stop)) or
+    monkeypatch.setattr(job, "answer", lambda ticket, text, stop=False, question_set=None:
+                        answers.append((ticket, text, stop, question_set)) or
                         {"ticket": ticket, "status": "answered"})
     assert client.post("/consensus/abc123/answer", json={"answer": "Budget is 2,000 euros."}).json()["status"] == "answered"
-    assert answers == [("abc123", "Budget is 2,000 euros.", False)]
+    client.post("/consensus/abc123/answer", json={"stop": True, "question_set": "q1"})
+    assert answers == [("abc123", "Budget is 2,000 euros.", False, None), ("abc123", "", True, "q1")]
 
 
 def test_a_busy_tribunal_refuses_an_api_vote(monkeypatch):

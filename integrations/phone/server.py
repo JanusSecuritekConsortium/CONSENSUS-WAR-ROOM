@@ -60,6 +60,7 @@ class Proposal(BaseModel):
 class Answer(BaseModel):
     answer: str = Field("", max_length=tribunal_job.MAX_ANSWER_CHARS)
     stop: bool = False
+    question_set: Optional[str] = Field(None, max_length=64)  # which questions the phone was showing (proposal 106)
 
 
 class Sessions:
@@ -105,6 +106,8 @@ def _view(record: Dict[str, Any]) -> Dict[str, Any]:
     if record.get("status") == "awaiting_answers":
         view["voter_questions"] = [{"agent": str(item.get("agent", "")), "asks": [str(ask) for ask in item.get("asks", [])]}
                                    for item in record.get("questions", []) if isinstance(item, dict)]
+        if record.get("question_set"):
+            view["question_set"] = str(record["question_set"])
     result = record.get("result")
     if isinstance(result, dict):
         view["result"] = {key: result.get(key) for key in ("verdict", "confidence", "reason", "next_steps")}
@@ -256,7 +259,7 @@ def create_app(*, jobs_dir: Path = tribunal_job.JOBS_DIR,
     def answer_questions(ticket: str, body: Answer, name: str = Depends(signed_in)) -> Dict[str, Any]:
         phone_ticket(ticket)
         try:
-            return answer(ticket, body.answer, stop=body.stop, jobs_dir=jobs_dir)
+            return answer(ticket, body.answer, stop=body.stop, question_set=body.question_set, jobs_dir=jobs_dir)
         except ValueError as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
 

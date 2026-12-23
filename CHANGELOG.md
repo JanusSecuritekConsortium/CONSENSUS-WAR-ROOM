@@ -1,5 +1,26 @@
 # Changelog
 
+## 10.42.0 - six approved proposals and two fixes of the 23 Dec review (2026-12-24)
+
+Owner, 23 Dec: "Backup gets a retry" (100), "Yes, both parts" (105), "All four" (106 to 109).
+
+- **A backup model gets its own correction (100).** A voter had one correction in all, shared by its models, so a backup
+  that forgot one quote ended the vote. Now each model may correct its answer once.
+- **Voters get only earlier votes about the proposal (105).** Votes that shared only words such as "should" or "team"
+  took the places of related ones, and unrelated latest votes filled the rest. The rule for references now chooses them,
+  before the best three are taken; there may be fewer, or none. The owner's own search and the look-up before an extra
+  round are unchanged.
+- **An earlier vote cited without a quote no longer costs the answer (105).** The citation is dropped, marked in the
+  record and the cable, and not shown to the other voters. This needs another sound source in the answer (the proposal
+  counts). A made-up quote, or a missing quote from any other source, is still refused.
+- **An answer belongs to its questions (106).** A vote can ask the owner more than once. Each set of questions has an id
+  (`question_set`); an answer sent with an old id is refused, and the phone puts typed text back only under the same
+  questions. Callers that send no id work as before.
+- **CAUTION counts for nobody in the track record.** It decides neither way, but was read as an approval.
+- **Shared mailbox report:** an email arriving while the report is made is listed once; each folder's last message number
+  is remembered, so a mail server with a slow clock hides nothing (108); a recipient the server refused gets the missed
+  period in their next report (107); a stretch beyond 60 days is named as not checked (109).
+
 ## 10.41.0 - daily report of a shared company mailbox (2026-12-23)
 
 Owner, 23 Dec: "Build and test it", "Build and send test", "Turn it on".

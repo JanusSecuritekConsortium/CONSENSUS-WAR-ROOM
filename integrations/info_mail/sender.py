@@ -42,13 +42,16 @@ def save_state(state: dict) -> None:
     temp.replace(state_path())
 
 
+def warning(chosen: dict, error: Exception) -> dict:
+    return report.warning(chosen, str(error) if isinstance(error, reader.Incomplete) else public_reason(error))
+
+
 def collect(chosen: dict, since: datetime, now: datetime) -> tuple[dict, bool]:
     """The finished report, or a plain warning when the mailbox could not be read in full."""
     try:
-        return report.build(reader.read(chosen['account'], since), chosen, since, now), True
+        return report.build(reader.read(chosen['account'], since, now), chosen, since, now), True
     except Exception as error:
-        reason = str(error) if isinstance(error, reader.Incomplete) else public_reason(error)
-        return report.warning(chosen, reason), False
+        return warning(chosen, error), False
 
 
 def deliver(built: dict, chosen: dict, recipients: list[str], *, test=False, connect=smtp_connection) -> list[str]:
@@ -77,19 +80,58 @@ def deliver(built: dict, chosen: dict, recipients: list[str], *, test=False, con
 
 
 def daily(now: datetime | None = None, *, connect=smtp_connection) -> str:
+    """Send today's report, once a day.
+
+    Someone the mail server refused gets their own report next time, from the start of the first period they missed;
+    the others get the normal one. The state is saved after every accepted email, so a failure later on neither loses
+    nor repeats anyone's report."""
     chosen = settings.load()
     if chosen.get('daily') is not True:
         return 'off'
-    now = now or datetime.now(timezone.utc)
+    now = (now or datetime.now(timezone.utc)).replace(microsecond=0)  # arrival times have whole seconds
     state = load_state()
     last = datetime.fromisoformat(state['reported_until']) if state.get('reported_until') else None
     if last and last.astimezone(report.TZ).date() == now.astimezone(report.TZ).date():
         return 'already sent today'
-    since = max(last or now - timedelta(days=chosen.get('days', 1)), now - LONGEST)
-    built, complete = collect(chosen, since, now)
-    refused = deliver(built, chosen, chosen['recipients'], connect=connect)
-    if complete:  # after a warning, the next report starts at the same point again
-        save_state({'reported_until': now.isoformat()})
-    if refused:
-        return f'sent, but {len(refused)} recipient(s) were refused'
-    return 'sent' if complete else 'warning sent: the mailbox could not be read'
+    usual, limit = last or now - timedelta(days=chosen.get('days', 1)), now - LONGEST
+    missed = {address: datetime.fromisoformat(start) for address, start in state.get('missed', {}).items()}
+    # Everyone's own start, by address; whoever is no longer a recipient is forgotten.
+    waiting = {address.casefold(): missed.get(address.casefold(), usual) for address in chosen['recipients']}
+    late = {address: start for address, start in waiting.items() if address in missed}
+    seen: dict = {}
+    try:
+        # Past the longest period the numbers would bring back email older than the limit: go by time then.
+        emails = reader.read(chosen['account'], max(usual, limit), now, seen=seen,
+                             marks=state.get('folders') if usual >= limit else None,
+                             earlier=max(min(late.values()), limit) if late else None)
+        reports = []
+        for start in [None, *sorted(set(late.values()))]:  # the usual report first
+            people = [a for a in chosen['recipients'] if late.get(a.casefold()) == start]
+            begins = max(start or usual, limit)
+            mine = [e for e in emails
+                    if not e.get('reported') or (start and datetime.fromisoformat(e['date']) >= begins)]
+            if people:
+                reports.append((people, report.build(mine, chosen, begins, now,
+                                                     unchecked=(start or usual) if (start or usual) < limit else None)))
+    except Exception as error:  # after a warning, the next report starts at the same point again
+        deliver(warning(chosen, error), chosen, chosen['recipients'], connect=connect)
+        return 'warning sent: the mailbox could not be read'
+    failure, sent = None, False
+    for people, built in reports:
+        try:
+            refused = {address.casefold() for address in deliver(built, chosen, people, connect=connect)}
+        except Exception as error:  # smtplib also raises when every recipient is refused
+            failure = error
+            continue
+        accepted = {address.casefold() for address in people} - refused
+        if not accepted:
+            continue
+        sent = True
+        waiting = {address: start for address, start in waiting.items() if address not in accepted}
+        save_state({'reported_until': now.isoformat(), 'folders': seen,
+                    'missed': {address: start.isoformat() for address, start in waiting.items()}})
+    if not sent:  # nobody has it: nothing is saved, and the next run covers the same period
+        raise failure or RuntimeError('Every recipient was refused')
+    if waiting:
+        return f'sent, but {len(waiting)} recipient(s) were not reached; their next report covers this period too'
+    return 'sent'

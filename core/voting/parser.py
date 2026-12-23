@@ -76,6 +76,34 @@ def _from_json_answer(raw: str) -> str:
     return "\n".join(lines)
 
 
+def drop_unquoted_earlier_votes(argument: Any, audits: List[Dict[str, Any]], context: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Take an earlier vote cited without a quote out of the argument and mark its audit `dropped`; returns the audits.
+
+    Proposal 105 (owner, 23 Dec 2026: "Yes, both parts"): 51 of the 76 failed answers since 10 Dec had this fault, and
+    the last three votes without a verdict ended on it. Only when another evidence entry passes every check on its own
+    (the proposal counts); otherwise nothing changes and the answer is refused as before. A made-up quote, a missing
+    quote from any other source and every other fault are still refused."""
+    from core.voting.arguments import DECISION_SOURCE, evidence_source_ids
+
+    evidence = argument.get("evidence") if isinstance(argument, dict) else None
+    if not isinstance(evidence, list):
+        return audits
+    if not any(audit["anchor"] == "missing_quote" for audit in audits):
+        return audits
+    allowed = set(evidence_source_ids(context))
+    entries = [item for item in evidence if isinstance(item, dict)]  # audit_evidence audits exactly these, in order
+    sound = {index for index, item in enumerate(entries)
+             if isinstance(item.get("detail"), str) and item["detail"].strip()
+             and isinstance(item.get("source"), str) and item["source"] in allowed}
+    unquoted = {index for index in sound if audits[index]["anchor"] == "missing_quote"
+                and entries[index]["source"].startswith(DECISION_SOURCE)}  # the missing quote is its only fault
+    if not unquoted or not any(audits[index]["anchor"] in ("matched", "not_quoted") for index in sound):
+        return audits
+    removed = {id(entries[index]) for index in unquoted}
+    argument["evidence"] = [item for item in evidence if id(item) not in removed]
+    return [{**audit, "dropped": True} if index in unquoted else audit for index, audit in enumerate(audits)]
+
+
 def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, context: Optional[Dict[str, Any]] = None) -> Vote:
     vote = VoteValue.ABSTAIN
     confidence = 0.5
@@ -189,17 +217,20 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
     if context:  # an earlier vote cited by its bare number is read as decision:<id> (10.20.0, proposal 40)
         from core.voting.arguments import name_earlier_votes
         name_earlier_votes(argument_fields["argument"], context)
+    from core.voting.evidence import audit_evidence, passage_start
+    evidence_audit = audit_evidence(argument_fields["argument"], context or {})
     if (context or {}).get("require_traceable_argument"):
+        evidence_audit = drop_unquoted_earlier_votes(argument_fields["argument"], evidence_audit, context or {})
         from core.voting.arguments import validate_argument
         for field in ("ARGUMENT", "PEER_RESPONSES", "REVIEW_REQUIRED", "REVIEW_REASON", "VOTE_CHANGE_REASON", "UNRESOLVED_DISAGREEMENTS"):
             if field not in structured:
                 validation_errors.append(f"missing {field.lower()}")
         draft = Vote(node.codename, node.role, vote, confidence, " ".join(reasoning_lines), evidence_quality=evidence_quality or 0.0, critical_risk=bool(critical_risk), **argument_fields)
         validation_errors.extend(validate_argument(draft, context or {}))
-    from core.voting.evidence import audit_evidence, passage_start
-    evidence_audit = audit_evidence(argument_fields["argument"], context or {})
     if (context or {}).get("require_traceable_argument"):
         for audit in evidence_audit:
+            if audit.get("dropped"):
+                continue
             if audit["anchor"] == "mismatch":
                 validation_errors.append("evidence quote does not match supplied passage")
             elif audit["anchor"] == "missing_quote":

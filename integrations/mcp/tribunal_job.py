@@ -405,6 +405,7 @@ def _admit(query, jobs_dir, launch, check_memory, free_local_ai, guest, guest_li
             return {"status": "busy", "detail": "The tribunal is busy with another deliberation; try again later."}
         if busy.get("status") == "awaiting_answers":
             return {"status": "busy", "ticket": busy["ticket"], "questions": busy.get("questions", []),
+                    **({"question_set": busy["question_set"]} if busy.get("question_set") else {}),
                     "detail": "The tribunal is waiting for the owner's answers to its voters' questions on this ticket; "
                               "answer them (or stop the questions) with tribunal_answer first."}
         return {"status": "busy", "ticket": busy["ticket"],
@@ -507,12 +508,16 @@ def status(ticket: str, *, jobs_dir: Path = JOBS_DIR) -> Dict[str, Any]:
     return record
 
 
-def answer(ticket: str, text: str = "", *, stop: bool = False, jobs_dir: Path = JOBS_DIR) -> Dict[str, Any]:
+def answer(ticket: str, text: str = "", *, stop: bool = False, question_set: Optional[str] = None,
+           jobs_dir: Path = JOBS_DIR) -> Dict[str, Any]:
     """Give the owner's answer to the voters' questions on a paused vote, or stop asking (the vote then
     ends with its current result). Only a vote waiting for answers accepts one.
 
     The check and the write happen under the ticket's lock, and the worker settles its wait under the same
     lock, so "received" always means the vote reruns with the answer (10.1.0).
+
+    A vote can ask more than once. `question_set` is the id of the questions the caller was shown; an answer to an
+    earlier set is refused (proposal 106, owner 23 Dec 2026). A caller that sends none is not checked.
     """
     path = _path(ticket, jobs_dir)
     if not path.exists():
@@ -523,6 +528,8 @@ def answer(ticket: str, text: str = "", *, stop: bool = False, jobs_dir: Path = 
             raise ValueError("This ticket is not waiting for answers")
         if record.get("cancel_requested"):
             raise ValueError("This vote is being cancelled")
+        if question_set is not None and question_set != record.get("question_set"):
+            raise ValueError("These questions were already answered; press Refresh to see the new ones.")
         text = " ".join(str(text or "").split())
         if not stop and not text:
             raise ValueError("An answer is required (or stop the questions)")
@@ -579,7 +586,8 @@ def _asker(path: Path, record: Dict[str, Any], *, wait: timedelta = ANSWER_WAIT,
             _keep_owner_fields(path, record)
             if record.get("cancel_requested"):
                 raise SubmissionCancelled(CANCELLED_DETAIL)
-            record.update(status="awaiting_answers", questions=questions, asked_at=_now().isoformat(timespec="seconds"))
+            record.update(status="awaiting_answers", questions=questions, question_set=uuid.uuid4().hex[:12],
+                          asked_at=_now().isoformat(timespec="seconds"))
             record.pop("answer", None)
             _write(path, record)
         from core.notify import questions_alert
@@ -616,7 +624,7 @@ def _asker(path: Path, record: Dict[str, Any], *, wait: timedelta = ANSWER_WAIT,
             record.setdefault("owner_rounds", []).append({
                 "questions": questions, "asked_at": record.get("asked_at"), "outcome": outcome,
                 "answer": reply or "", "answered_at": _now().isoformat(timespec="seconds")})
-            for key in ("questions", "asked_at", "answer", "answer_given_at"):
+            for key in ("questions", "question_set", "asked_at", "answer", "answer_given_at"):
                 record.pop(key, None)
             record["status"] = "running"
             _write(path, record)

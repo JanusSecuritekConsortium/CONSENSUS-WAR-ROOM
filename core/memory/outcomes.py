@@ -164,7 +164,7 @@ def track_record(*, path: Path = OUTCOMES_PATH, history_path: Path = HISTORY_PAT
     Proposal 84 (owner, 23 Dec 2026): "good" was read as "approving was right", so after a followed DENY that turned
     out good the members who had voted DENY were counted wrong. The result is about the verdict that was followed, so
     a member is right when it voted with a verdict that turned out good or against one that turned out bad. A verdict
-    that decided neither way (no consensus, escalated) has no side to be right about and is not counted."""
+    that decided neither way (no consensus, escalated, caution) has no side to be right about and is not counted."""
     outcomes = load_outcomes(path)
     record: Dict[str, Dict[str, int]] = {}
     for item in _decisions(history_path):
@@ -172,7 +172,7 @@ def track_record(*, path: Path = OUTCOMES_PATH, history_path: Path = HISTORY_PAT
         if not outcome or not outcome.get("followed") or outcome.get("result") not in ("good", "bad"):
             continue
         verdict = str(item.get("verdict") or "").upper()
-        if verdict not in DECIDED:
+        if verdict not in DECIDED or verdict == "CAUTION":  # no majority and a critical risk (23 Dec review)
             continue
         for agent, vote in (item.get("votes") or {}).items():
             value = str((vote or {}).get("vote") or "").upper()

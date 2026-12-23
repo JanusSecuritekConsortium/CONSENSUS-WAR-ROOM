@@ -413,12 +413,16 @@ def tribunal_answer(arguments=None):
         sys.path.insert(0, str(PROJECT_ROOT))
     from integrations.mcp import tribunal_job
     args = arguments or {}
-    if not isinstance(args, dict) or 'ticket' not in args or not set(args) <= {'ticket', 'answer', 'stop'}:
-        raise ValueError('Only ticket, answer and stop are accepted')
+    if not isinstance(args, dict) or 'ticket' not in args or not set(args) <= {'ticket', 'answer', 'stop', 'question_set'}:
+        raise ValueError('Only ticket, answer, stop and question_set are accepted')
     stop = args.get('stop', False)
     if not isinstance(stop, bool):
         raise ValueError('stop must be true or false')
-    return {'tool': 'tribunal_answer', **tribunal_job.answer(str(args['ticket']), str(args.get('answer') or ''), stop=stop)}
+    question_set = args.get('question_set')
+    if question_set is not None and not isinstance(question_set, str):
+        raise ValueError('question_set must be text')
+    return {'tool': 'tribunal_answer', **tribunal_job.answer(str(args['ticket']), str(args.get('answer') or ''), stop=stop,
+                                                             question_set=question_set)}
 
 
 def tribunal_cancel(arguments=None):
@@ -730,12 +734,13 @@ TOOLS = [
     },
     {
         'name': 'tribunal_answer',
-        'description': 'Answer the voters\' questions on a tribunal ticket that is awaiting_answers. Pass only what the owner states, never an invented answer; the vote then reruns with the answer as evidence. stop=true (when the owner does not want to answer) ends the vote with its current result. Writes only the local ticket; sends nothing.',
+        'description': 'Answer the voters\' questions on a tribunal ticket that is awaiting_answers. Pass only what the owner states, never an invented answer; the vote then reruns with the answer as evidence. stop=true (when the owner does not want to answer) ends the vote with its current result. A vote can ask more than once: pass the question_set shown with the questions, so an answer to earlier questions is refused. Writes only the local ticket; sends nothing.',
         'annotations': {'readOnlyHint': False, 'destructiveHint': False, 'openWorldHint': False},
         'inputSchema': {'type': 'object', 'properties': {
             'ticket': {'type': 'string', 'pattern': '^[0-9a-f]{12}$'},
             'answer': {'type': 'string', 'maxLength': 4000},
             'stop': {'type': 'boolean'},
+            'question_set': {'type': 'string', 'maxLength': 64},
         }, 'required': ['ticket'], 'additionalProperties': False},
     },
     {

@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+import smtplib
 import sys
 import tempfile
 import unittest
@@ -27,7 +28,8 @@ def email(address, subject='Hello', spam=False, date='2026-12-23T10:00:00+00:00'
 class FakeMailbox:
     """Answers like an IMAP server and records every command, so a test can prove nothing was changed."""
 
-    def __init__(self, mail, listing=None, broken=None, date_last=False):
+    def __init__(self, mail, listing=None, broken=None, date_last=False, numbers=None):
+        self.numbers = numbers  # folder -> (UIDVALIDITY, UIDNEXT); a server may announce none
         self.mail, self.broken, self.date_last, self.calls, self.folder = mail, broken, date_last, [], None
         self.listing = listing or [b'(\\HasNoChildren) "." INBOX', b'(\\HasNoChildren \\Junk) "." "Junk"']
 
@@ -45,10 +47,17 @@ class FakeMailbox:
         self.folder = name.strip('"')
         return 'OK', [b'1']
 
+    def response(self, code):
+        numbers = (self.numbers or {}).get(self.folder)
+        return code, [str(numbers[code == 'UIDNEXT']).encode() if numbers else None]
+
     def uid(self, command, *args):
         self.calls.append((command, args[-1]))
         if command == 'search':
-            return 'OK', [b' '.join(self.mail.get(self.folder, {}))]
+            uids = sorted(self.mail.get(self.folder, {}), key=int)
+            if args[1] == 'UID':  # like a real server, N:* always gives the last message
+                uids = [u for u in uids if int(u) >= int(args[2].split(':')[0])] or uids[-1:]
+            return 'OK', [b' '.join(uids)]
         if args[0] == self.broken:
             return 'NO', [None]
         when, head = self.mail[self.folder][args[0]]
@@ -89,6 +98,58 @@ class ReaderTests(unittest.TestCase):
     def test_a_missing_spam_folder_stops_the_report(self):
         with self.assertRaises(reader.Incomplete):
             self.read(FakeMailbox(MAIL, listing=[b'(\\HasNoChildren) "." INBOX']))
+
+
+def arrived(when, subject):
+    return f'{when:%d-%b-%Y %H:%M:%S} +0000'.encode(), f'From: a@example.org\r\nSubject: {subject}\r\n\r\n'.encode()
+
+
+class PeriodTests(unittest.TestCase):
+    """Each email is in exactly one report (10.42.0)."""
+
+    def read(self, inbox, since, until=None, numbers=(5, 100), **options):
+        box = FakeMailbox({'INBOX': inbox}, numbers={'INBOX': numbers, 'Junk': (1, 1)} if numbers else None)
+        seen = {}
+        found = reader.read({'username': 'info@example.com'}, since, until, client=box, seen=seen, **options)
+        return [e['subject'] for e in found], seen, found
+
+    def test_by_time_an_email_belongs_to_one_period(self):
+        second = timedelta(seconds=1)
+        inbox = {b'1': arrived(NOW - second, 'before'), b'2': arrived(NOW, 'at'), b'3': arrived(NOW + second, 'after')}
+        self.assertEqual(self.read(inbox, NOW - timedelta(days=1), NOW, None)[:2], (['before'], {}))
+        self.assertEqual(self.read(inbox, NOW, NOW + timedelta(days=1), None)[0], ['at', 'after'])
+
+    def test_a_held_back_email_stays_above_the_mark(self):
+        inbox = {b'1': arrived(NOW - timedelta(hours=1), 'before'), b'2': arrived(NOW, 'at')}
+        first, marks, _ = self.read(inbox, NOW - timedelta(days=1), NOW, (5, 3))
+        self.assertEqual((first, marks), (['before'], {'INBOX': {'validity': 5, 'last': 1}, 'Junk': {'validity': 1, 'last': 0}}))
+        self.assertEqual(self.read(inbox, NOW, NOW + timedelta(days=1), (5, 3), marks=marks)[0], ['at'])
+
+    def test_an_email_stamped_before_the_last_report_is_not_missed(self):
+        marks = {'INBOX': {'validity': 5, 'last': 1}}
+        inbox = {b'1': arrived(NOW - timedelta(hours=1), 'known'), b'2': arrived(NOW - timedelta(minutes=2), 'slow clock')}
+        until = NOW + timedelta(days=1)
+        self.assertEqual(self.read(inbox, NOW, until, (5, 3), marks=marks)[0], ['slow clock'])
+        self.assertEqual(self.read(inbox, NOW, until, (6, 3), marks=marks)[0], [])  # renumbered: by time again
+
+    def test_nothing_new_lists_nothing(self):
+        marks = {'INBOX': {'validity': 5, 'last': 1}}
+        inbox = {b'1': arrived(NOW + timedelta(hours=1), 'known')}
+        for following in (2, 9):  # the second: later numbers were used and deleted, so N:* gives an old email
+            self.assertEqual(self.read(inbox, NOW, numbers=(5, following), marks=marks)[0], [])
+
+    def test_an_email_arriving_during_the_read_waits_for_the_next_report(self):
+        inbox = {b'1': arrived(NOW - timedelta(hours=1), 'before'), b'2': arrived(NOW - timedelta(hours=1), 'during')}
+        first, marks, _ = self.read(inbox, NOW - timedelta(days=1), NOW, (5, 2))
+        self.assertEqual((first, marks['INBOX']['last']), (['before'], 1))
+        self.assertEqual(self.read(inbox, NOW, numbers=(5, 3), marks=marks)[0], ['during'])
+
+    def test_earlier_email_is_added_and_marked(self):
+        inbox = {b'1': arrived(NOW - timedelta(days=9), 'old'), b'2': arrived(NOW - timedelta(days=1), 'missed'),
+                 b'3': arrived(NOW, 'new')}
+        for options in ({'marks': {'INBOX': {'validity': 5, 'last': 2}}}, {}):
+            _, _, found = self.read(inbox, NOW, numbers=(5, 4), earlier=NOW - timedelta(days=2), **options)
+            self.assertEqual([(e['subject'], e.get('reported', False)) for e in found], [('missed', True), ('new', False)])
 
 
 class ReportTests(unittest.TestCase):
@@ -137,15 +198,18 @@ class SettingsTests(unittest.TestCase):
 
 class FakeServer:
     def __init__(self):
-        self.sent = []
+        self.sent, self.refuses = [], set()
 
     def __call__(self, account):
         self.account = account
         return self
 
     def send_message(self, message, from_addr, to_addrs):
-        self.sent.append((message, from_addr, list(to_addrs)))
-        return {}
+        refused = {a: (550, b'mailbox full') for a in to_addrs if a in self.refuses}
+        if len(refused) == len(to_addrs):
+            raise smtplib.SMTPRecipientsRefused(refused)  # as smtplib does
+        self.sent.append((message, from_addr, [a for a in to_addrs if a not in refused]))
+        return refused
 
     def quit(self):
         raise OSError('the server hung up after accepting the email')
@@ -206,6 +270,70 @@ class SendingTests(unittest.TestCase):
         self.assertIn('warning', result)
         self.assertIn('NOT CHECKED', self.server.sent[-1][0]['Subject'])
         self.assertEqual(self.daily(NOW + timedelta(days=2))[1].call_args.args[1], NOW)
+
+    def subjects(self, address):
+        """What each email to this address listed, oldest first."""
+        return [[word for word in ('one', 'two', 'three') if f'| {word}' in message.get_body(('plain',)).get_content()]
+                for message, _, to in self.server.sent if address in to]
+
+    def test_the_period_ends_in_whole_seconds(self):
+        now = NOW + timedelta(microseconds=250)
+        _, read = self.daily(now)
+        self.assertEqual(read.call_args.args[2], NOW)
+        self.assertEqual(sender.load_state()['reported_until'], NOW.isoformat())
+
+    def test_a_refused_recipient_gets_the_missed_period_and_nobody_gets_it_twice(self):
+        owner, partner, day = 'owner@example.com', 'partner@example.com', timedelta(days=1)
+        inbox, box = {}, {}
+
+        def run(now):
+            following = max((int(u) for u in inbox), default=0) + 1
+            box['now'] = FakeMailbox({'INBOX': inbox}, numbers={'INBOX': (5, following), 'Junk': (1, 1)})
+            with patch.object(reader, 'imap_client', lambda account: (box['now'], None)):
+                return sender.daily(now, connect=self.server)
+        inbox[b'1'] = arrived(NOW - timedelta(hours=1), 'one')
+        self.server.refuses = {partner}
+        self.assertIn('1 recipient(s) were not reached', run(NOW))
+        self.assertEqual(sender.load_state()['missed'], {partner: (NOW - timedelta(days=self.settings.get('days', 1))).isoformat()})
+        inbox[b'2'] = arrived(NOW + timedelta(hours=1), 'two')
+        self.assertIn('not reached', run(NOW + day))  # refused again: the older start is kept
+        inbox[b'3'] = arrived(NOW + day + timedelta(hours=1), 'three')
+        self.server.refuses = set()
+        self.assertEqual(run(NOW + 2 * day), 'sent')
+        self.assertEqual(self.subjects(owner), [['one'], ['two'], ['three']])
+        self.assertEqual(self.subjects(partner), [['one', 'two', 'three']])
+        self.assertEqual(sender.load_state()['missed'], {})
+        self.assertEqual([to for _, _, to in self.server.sent[-2:]], [[owner], [partner]])
+
+    def test_when_everyone_is_refused_nothing_is_saved(self):
+        self.server.refuses = {'owner@example.com', 'partner@example.com'}
+        with self.assertRaises(smtplib.SMTPRecipientsRefused):
+            self.daily(NOW)
+        self.assertEqual(sender.load_state(), {})
+
+    def test_a_failed_usual_send_does_not_cost_the_other_group_its_report(self):
+        self.server.refuses = {'partner@example.com'}
+        self.daily(NOW)
+        self.server.refuses = {'owner@example.com'}
+        self.assertIn('not reached', self.daily(NOW + timedelta(days=1))[0])
+        self.assertEqual(self.server.sent[-1][2], ['partner@example.com'])
+        self.assertEqual(sender.load_state()['missed'], {'owner@example.com': NOW.isoformat()})
+
+    def test_a_removed_recipient_is_forgotten(self):
+        self.server.refuses = {'partner@example.com'}
+        self.daily(NOW)
+        settings.save({**self.settings, 'recipients': ['owner@example.com']})
+        result, read = self.daily(NOW + timedelta(days=1))
+        self.assertEqual((result, read.call_args.kwargs['earlier'], sender.load_state()['missed']), ('sent', None, {}))
+
+    def test_a_stretch_past_the_limit_is_named(self):
+        self.daily(NOW)
+        self.assertNotIn('was not checked', self.server.sent[-1][0].get_body(('plain',)).get_content())
+        _, read = self.daily(NOW + timedelta(days=70))
+        self.assertIsNone(read.call_args.kwargs['marks'])  # the numbers would bring back email past the limit
+        for kind in ('plain', 'html'):
+            self.assertIn('Email from 23/12/2026 to 02/01/2027 was not checked.',
+                          self.server.sent[-1][0].get_body((kind,)).get_content())
 
 
 if __name__ == '__main__':

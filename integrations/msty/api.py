@@ -92,6 +92,7 @@ class ConsensusRequest(BaseModel):
 class OwnerAnswerRequest(BaseModel):
     answer: str = ""
     stop: bool = False
+    question_set: Optional[str] = None  # the id shown with the questions; an answer to an earlier set is refused
 
 
 class MstyLiveContextRequest(BaseModel):
@@ -1802,7 +1803,7 @@ def create_api_app(config: RuntimeConfig, nodes: Dict[str, NodeIdentity]):
                 f"The vote runs in the background; follow it with GET /consensus/{ticket} "
                 f"(cancel it with POST /consensus/{ticket}/cancel)."}
         if status == "awaiting_answers":
-            body.update(questions=record.get("questions", []),
+            body.update(questions=record.get("questions", []), question_set=record.get("question_set"),
                         detail=f"The voters are waiting for the owner's answers. Send them with POST "
                                f"/consensus/{ticket}/answer, then follow the vote with GET /consensus/{ticket}.")
         for key in ("elapsed_minutes", "progress"):
@@ -1859,7 +1860,7 @@ def create_api_app(config: RuntimeConfig, nodes: Dict[str, NodeIdentity]):
     @app.post("/consensus/{ticket}/answer")
     def consensus_answer(ticket: str, request: OwnerAnswerRequest) -> Dict[str, Any]:
         try:
-            return tribunal_job.answer(ticket, request.answer, stop=request.stop)
+            return tribunal_job.answer(ticket, request.answer, stop=request.stop, question_set=request.question_set)
         except ValueError as exc:
             raise HTTPException(status_code=404 if str(exc) == "Unknown ticket" else 400, detail=str(exc)) from exc
 
