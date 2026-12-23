@@ -8,7 +8,7 @@ at a time because the voters share one GPU. Records live in the git-ignored _ARB
 """
 from __future__ import annotations
 
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -37,6 +37,7 @@ OWNER_FIELDS = ("cancel_requested", "cancel_requested_at")
 CANCELLED_DETAIL = "Cancelled by the owner. Nothing was saved as a verdict."
 HEARTBEAT_STALE = timedelta(minutes=5)  # a heartbeat older than this means the run died without saying so
 ANSWER_WAIT = timedelta(hours=24)  # how long a vote waits for the owner's answers before it ends with its result
+CANCEL_POLL = 2.0  # seconds between looks for a cancel request while a voter is answering
 ANSWER_POLL = 15  # seconds between looks at the record while waiting for answers
 MAX_ANSWER_CHARS = 4000
 # A job in any of these states holds the tribunal: no second deliberation starts.
@@ -125,8 +126,8 @@ def _keep_owner_fields(path: Path, record: Dict[str, Any]) -> None:
             record[key] = current[key]
 
 
-CANCELLING_DETAIL = ("Cancellation requested. The vote will stop before the next voter's turn if verdict saving "
-                     "has not already begun. Check this ticket for its final result.")
+CANCELLING_DETAIL = ("Cancellation requested. The vote will stop within seconds, also while a voter is answering, if "
+                     "verdict saving has not already begun. Check this ticket for its final result.")
 
 
 LATE_CANCEL_DETAIL = ("A cancel request arrived while the verdict was being saved, too late to stop it: the vote "
@@ -538,8 +539,8 @@ def answer(ticket: str, text: str = "", *, stop: bool = False, jobs_dir: Path = 
 def cancel(ticket: str, *, jobs_dir: Path = JOBS_DIR) -> Dict[str, Any]:
     """Stop a background vote at the owner's request (10.1.0, Codex review 2026-11-28, proposal 6).
 
-    A vote that has not started ends at once. A running vote stops before the next voter's turn (a voter
-    already answering finishes first), and a vote waiting for the owner's answers stops at its next look at
+    A vote that has not started ends at once. A running vote stops within seconds, also while a voter is answering
+    (proposal 103, 10.39.0; before, that voter finished first), and a vote waiting for the owner's answers stops at its next look at
     the ticket. The ticket then reads "cancelled" and nothing is saved as a verdict. Once the voters have finished
     and the verdict is being saved, a cancel is refused as too late (proposal 68, 14 Dec 2026).
     """
@@ -697,8 +698,8 @@ def _progress(path: Path, record: Dict[str, Any]) -> Callable[[Dict[str, Any]], 
     slow model load from a later round or a backup attempt (Codex review 2026-11-24).
 
     It is also where the owner's cancel request takes effect (10.1.0): a round's start and each voter's turn
-    look at the ticket first, and a cancel request stops the vote there. A voter already answering finishes
-    its answer first; the model calls themselves are unchanged."""
+    look at the ticket first, and a cancel request stops the vote there. Since 10.39.0 `_watch_cancel` also stops a
+    voter in the middle of its answer."""
     def note(event: Dict[str, Any]) -> None:
         kind = event.get("type")
         if kind == "verdict_saving":
@@ -753,6 +754,25 @@ def _progress_detail(record: Dict[str, Any]) -> Optional[str]:
     return text + ". Loading one voter model can take 7 to 25 minutes."
 
 
+@contextmanager
+def _watch_cancel(path: Path, control: Any, poll: float = CANCEL_POLL) -> Iterator[None]:
+    """Pass a cancel request on the ticket to the model call now running (proposal 103, 10.39.0)."""
+    ended = threading.Event()
+
+    def watch() -> None:
+        while not ended.wait(poll):
+            if _cancel_requested(path):
+                control.cancel()
+                return
+    watcher = threading.Thread(target=watch, name="cancel-watch", daemon=True)
+    watcher.start()
+    try:
+        yield
+    finally:
+        ended.set()
+        watcher.join()
+
+
 def run(ticket: str, *, jobs_dir: Path = JOBS_DIR, deliberate: Optional[Callable[..., Any]] = None) -> Dict[str, Any]:
     path = _path(ticket, jobs_dir)
     with _ticket_lock(path):  # a cancel of a queued ticket and this start never cross
@@ -802,7 +822,7 @@ def run(ticket: str, *, jobs_dir: Path = JOBS_DIR, deliberate: Optional[Callable
             result = deliberate(record["query"], ask_owner=ask_owner, **extra)
         else:
             result = _deliberate(record["query"], guest=guest, guest_local_only=record.get("guest_local_only"),
-                                 ask_owner=ask_owner, on_event=on_event, options=record.get("options"))
+                                 ask_owner=ask_owner, on_event=on_event, options=record.get("options"), ticket_path=path)
         record.update(status="finished", result=summary(result_to_dict(result)))
     except SubmissionCancelled:
         record.update(status="cancelled", detail=CANCELLED_DETAIL)
@@ -898,8 +918,12 @@ def settings_config(settings: Optional[Dict[str, Any]] = None):
 def _deliberate(query: str, guest: bool = False, *, guest_local_only: Optional[bool] = None,
                 ask_owner: Optional[Callable[[list], Optional[str]]] = None,
                 on_event: Optional[Callable[[Dict[str, Any]], None]] = None,
-                options: Optional[Dict[str, Any]] = None):
+                options: Optional[Dict[str, Any]] = None, ticket_path: Optional[Path] = None):
     """The same tribunal the command line builds from the runtime config.
+
+    Proposal 103 (owner 23 Dec 2026: "all of the above"): a model answers as in the desktop window, streamed and with
+    one limit for the whole answer. Before, the limit counted from the last bytes received, so a server that kept
+    dribbling them could hold the vote lock past it. A cancel on the ticket also ends the answer being written.
 
     A guest deliberation uses local models only unless CONSENSUS_GUEST_ONLINE=1, so another system's
     questions never go out on the owner's Claude, ChatGPT or Grok subscriptions.
@@ -907,6 +931,7 @@ def _deliberate(query: str, guest: bool = False, *, guest_local_only: Optional[b
     if guest and (guest_local_only is True or _guest_local_only()):
         os.environ["CONSENSUS_ONLINE_MODELS"] = "0"  # this process runs only this one deliberation
     from config.nodes import DEFAULT_NODES, apply_node_overrides, configured_nodes
+    from core.llm.generation import GenerationControl
     from core.tribunal import Tribunal
     from core.voting.rules import ConsensusRules
     from integrations.msty.runtime import MstyRuntime
@@ -923,10 +948,16 @@ def _deliberate(query: str, guest: bool = False, *, guest_local_only: Optional[b
         monolith_domain_map=config.monolith_domain_map,
     )
     sequential = options.get("sequential")
-    return Tribunal(nodes, MstyRuntime(config), rules=rules, theme_key=options.get("theme") or config.theme).deliberate(
-        query, sequential=config.sequential if sequential is None else bool(sequential), guest=guest,
-        ask_owner=ask_owner, on_event=on_event, source=options.get("source") or "a background vote (phone, MCP or web API)",
-        proposal_only=bool(options.get("proposal_only")))
+    control = GenerationControl(timeout=float(config.generation_timeout_seconds))
+    runtime = MstyRuntime(config)
+    runtime.generation_control = control
+    tribunal = Tribunal(nodes, runtime, rules=rules, theme_key=options.get("theme") or config.theme)
+    with _watch_cancel(ticket_path, control) if ticket_path is not None else nullcontext():
+        return tribunal.deliberate(
+            query, sequential=config.sequential if sequential is None else bool(sequential), guest=guest,
+            ask_owner=ask_owner, on_event=on_event,
+            source=options.get("source") or "a background vote (phone, MCP or web API)",
+            proposal_only=bool(options.get("proposal_only")))
 
 
 def main(argv=None) -> int:

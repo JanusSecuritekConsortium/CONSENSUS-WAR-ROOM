@@ -274,7 +274,8 @@ def list_items(value: str) -> List[str]:
     """The items of a RISKS, CONDITIONS or SUGGESTIONS value.
 
     A JSON array keeps each item whole: "If the backup fails, stop deployment" was cut at its comma into an
-    unconditional "stop deployment" (10.38.3). Anything else is a list separated by commas or semicolons.
+    unconditional "stop deployment" (10.38.3). Anything else is a list separated by semicolons, or by commas when
+    it has no semicolon (split_list).
     """
     try:
         parsed = json.loads(value)
@@ -287,18 +288,26 @@ def list_items(value: str) -> List[str]:
 
 
 def split_list(value: str) -> List[str]:
+    """The items of a text list. The prompt asks for a semicolon after each item, so a line with a semicolon is split
+    only there and "If the backup fails, stop deployment;" stays one condition (proposal 104, owner 23 Dec 2026:
+    "Yes, do 104"). A line without one is an older-style list separated by commas."""
     # A comma between two digits ("1,000", "2,5%") belongs to the number, not the list.
+    separator = r";" if ";" in value else r"(?<!\d),|,(?!\d)"
     return [
         item.strip(" -;\t")
-        for item in re.split(r";|(?<!\d),|,(?!\d)", value)
+        for item in re.split(separator, value)
         if item.strip(" -;\t")
     ]
 
 
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
+_EXPONENT = re.compile(r"(?<![\w.,])(?:\d+(?:\.\d+)?|\.\d+)[eE][+-]?\d+(?![\w.])")
 
 
 def parse_unit_float(value: str) -> Optional[float]:
+    # "2e-1" was read as its last digit, 1.0, so an unsure voter counted as fully sure (proposal 101, owner 23 Dec
+    # 2026: "all of the above"). A number with an exponent is first written out in full.
+    value = _EXPONENT.sub(lambda number: format(float(number.group()), ".12f"), value)
     numbers = _NUMBER.findall(value)
     if any("," in number for number in numbers):
         # "CONFIDENCE: 0,85" was read as 0 and accepted, so a confident voter could fall below the quorum

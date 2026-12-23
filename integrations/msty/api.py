@@ -1865,7 +1865,7 @@ def create_api_app(config: RuntimeConfig, nodes: Dict[str, NodeIdentity]):
 
     @app.post("/consensus/{ticket}/cancel")
     def consensus_cancel(ticket: str) -> Dict[str, Any]:
-        """Stop a running background vote (10.1.0); it ends before the next voter's turn, with no verdict."""
+        """Stop a running background vote (10.1.0); it ends within seconds, with no verdict."""
         try:
             return tribunal_job.cancel(ticket)
         except ValueError as exc:

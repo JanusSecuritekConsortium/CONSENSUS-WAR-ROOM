@@ -740,7 +740,7 @@ TOOLS = [
     },
     {
         'name': 'tribunal_cancel',
-        'description': 'Cancel a tribunal_deliberate ticket that is queued, running or awaiting_answers, only when the owner asks for it. A queued vote ends at once; a running one stops before the next voter\'s turn and the ticket then reads cancelled. Nothing is saved as a verdict. Writes only the local ticket; sends nothing.',
+        'description': 'Cancel a tribunal_deliberate ticket that is queued, running or awaiting_answers, only when the owner asks for it. A queued vote ends at once; a running one stops within seconds and the ticket then reads cancelled. Nothing is saved as a verdict. Writes only the local ticket; sends nothing.',
         'annotations': {'readOnlyHint': False, 'destructiveHint': True, 'openWorldHint': False},
         'inputSchema': {'type': 'object', 'properties': {'ticket': {'type': 'string', 'pattern': '^[0-9a-f]{12}$'}}, 'required': ['ticket'], 'additionalProperties': False},
     },

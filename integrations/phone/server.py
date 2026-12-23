@@ -262,7 +262,7 @@ def create_app(*, jobs_dir: Path = tribunal_job.JOBS_DIR,
 
     @app.post("/phone/v1/proposals/{ticket}/cancel")
     def cancel_vote(ticket: str, name: str = Depends(signed_in)) -> Dict[str, Any]:
-        # 10.1.0: a running vote can be stopped from the phone; it ends before the next voter's turn, with no verdict.
+        # 10.1.0: a running vote can be stopped from the phone; it ends within seconds, with no verdict.
         phone_ticket(ticket)
         try:
             return cancel(ticket, jobs_dir=jobs_dir)

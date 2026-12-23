@@ -67,7 +67,11 @@ def _printed_once(context: Dict[str, Any]) -> Dict[str, Any]:
     view = dict(context)
     memory = view.get("memory_context")
     if isinstance(memory, dict) and isinstance(memory.get("items"), list):  # earlier votes' passages (10.20.0)
-        view["memory_context"] = {**memory, "items": [vote_once(item) for item in memory["items"]]}
+        memory = view["memory_context"] = {**memory, "items": [vote_once(item) for item in memory["items"]]}
+    brief = memory.get("second_brain") if isinstance(memory, dict) else None
+    if isinstance(brief, dict) and brief.get("content") and (brief.get("source"), brief["content"]) in known:
+        # The owner's brief is a citable passage since 10.39.0 (proposal 102); up to 8 KB, so printed once.
+        view["memory_context"] = {**memory, "second_brain": {**brief, "content": IN_EVIDENCE_PASSAGES}}
     if isinstance(view.get("owner_answers"), list):
         view["owner_answers"] = [once(item) for item in view["owner_answers"]]
     if isinstance(view.get("lookup_answers"), list):
@@ -176,9 +180,9 @@ EVIDENCE_QUALITY: 0.00 to 1.00
 CRITICAL_RISK: true | false
 LOW_STAKES: true | false
 RATIONALE: concise but specific reasoning grounded in doctrine and retrieved context
-RISKS: comma-separated risks
-CONDITIONS: comma-separated conditions, if any
-SUGGESTIONS: comma-separated optional suggestions, if any
+RISKS: risks on one line, each ended with a semicolon (;)
+CONDITIONS: conditions on one line, each ended with a semicolon (;), if any
+SUGGESTIONS: optional suggestions on one line, each ended with a semicolon (;), if any
 ARGUMENT: {{"claim":"main claim","evidence":[{{"source":"proposal or supplied source identity","detail":"supporting fact and limitations"}}],"assumptions":["explicit assumption"],"strongest_objection":"strongest actual objection, or explain why none is established","change_condition":"evidence or mitigation that would change this decision"}}
 PEER_RESPONSES: [{{"peer":"other canonical monolith ID","round":1,"claim":"exact peer claim from the targeted completed round","stance":"support or challenge or accept or reject","reason":"evidence-based response"}}]
 REVIEW_REQUIRED: true | false

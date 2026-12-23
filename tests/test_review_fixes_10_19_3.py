@@ -9,7 +9,7 @@ from ui import flet_app as gui
 
 def test_a_comma_between_digits_stays_in_the_number():
     assert split_list("Budget under 1,000 EUR, test first") == ["Budget under 1,000 EUR", "test first"]
-    assert split_list("a, b; c") == ["a", "b", "c"]
+    assert split_list("a, b; c") == ["a, b", "c"]  # only at semicolons since 10.39.0 (proposal 104)
     assert split_list("Costs must not exceed 2,5%") == ["Costs must not exceed 2,5%"]
     assert split_list("Keep 1,000; review in 2027") == ["Keep 1,000", "review in 2027"]
     assert split_list("x,y") == ["x", "y"]

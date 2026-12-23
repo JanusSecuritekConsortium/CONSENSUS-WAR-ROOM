@@ -134,7 +134,7 @@ function ticketView(item) {
   }
   if (item.error) add('reason bad', item.error);
   if (item.voter_questions) box.appendChild(answerForm(item));
-  if (item.cancelling) add('reason', 'Cancelling: it stops before the next voter\'s turn.');
+  if (item.cancelling) add('reason', 'Cancelling: it stops within seconds.');
   else if (RUNNING.includes(item.status)) box.appendChild(cancelButton(item));
   return box;
 }

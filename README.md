@@ -296,8 +296,8 @@ Primary API routes:
   vote ends within about 30 seconds; otherwise `202` with the ticket (and the voters' questions when they wait for
   the owner).
 - `POST /consensus/<ticket>/answer` (`{"answer": "..."}` or `{"stop": true}`) answers them; `GET /consensus/<ticket>`
-  shows the vote's status, progress and verdict; `POST /consensus/<ticket>/cancel` stops a running vote before the
-  next voter's turn, with no verdict.
+  shows the vote's status, progress and verdict; `POST /consensus/<ticket>/cancel` stops a running vote within
+  seconds, with no verdict.
 - `GET /analytics/summary` returns bounded aggregate metrics.
 - `GET /analytics/summary.csv` downloads the same metrics as CSV.
 - `WS /ws/tribunal` streams status-only lifecycle events.

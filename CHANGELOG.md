@@ -1,5 +1,24 @@
 # Changelog
 
+## 10.39.0 - four approved proposals of the 22 Dec review (2026-12-23)
+
+Owner, 23 Dec: "Yes, do 104", "and all of the above" (proposals 101 to 104).
+
+- **A condition with a comma stays whole in ordinary answers too (104).** The voters are now asked to end each risk,
+  condition and suggestion with a semicolon, and a line with a semicolon is split only there: "If the backup fails,
+  stop deployment;" is one condition, not two. A line without a semicolon is still split at its commas. A line that
+  mixes both signs now gives fewer, longer items.
+- **A confidence written "2e-1" is read as 0.2 (101).** It was read as its last digit, 1.0, so an unsure voter counted
+  as fully sure. The same holds for the evidence quality.
+- **A quote from the owner's brief is checked like any other (102).** An exact quote was refused, while citing the
+  brief without a quote passed. Now a right quote passes, a wrong one is refused, and a citation without one is sent
+  back once. The brief is still printed only once in a prompt, is shortened as before when a prompt is too long, and
+  is still left out for online voters.
+- **Phone, MCP and web votes have one time limit for a local model's whole answer (103).** They now ask the model as
+  the desktop window does. Before, the limit counted from the last bytes received, so a server that kept sending a
+  little could hold the voters past it. A cancel now also stops a voter in the middle of an answer, within seconds,
+  instead of before the next voter's turn.
+
 ## 10.38.4 - three fixes from the 22 Dec review (2026-12-23)
 
 - **"Answered by" no longer calls a voter's own model a backup.** The line in Proposal History said "(backup)",

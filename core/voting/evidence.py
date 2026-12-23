@@ -51,11 +51,22 @@ def _identity(value: dict) -> Any:
     return value.get("source_url") or value.get("url") or value.get("source_id") or value.get("source")
 
 
+def brief_text(value: dict) -> str:
+    """The text of the owner's startup brief (core.knowledge.second_brain), or "". It is kept under `content`, which
+    the quote check never read, so an exact quote from the brief was refused while a citation without one passed
+    (proposal 102, owner 23 Dec 2026: "all of the above"). It is now a passage like any other. Online voters never get
+    it: it is taken out of the context before the passages are collected (online.strip_personal_context)."""
+    content = value.get("content")
+    if value.get("status") == "available" and "scope" in value and isinstance(content, str):
+        return content
+    return ""
+
+
 def _own_text(value: dict) -> str:
     text = value.get("excerpt") or value.get("text") or value.get("body")
     if isinstance(text, str) and text.strip():
         return text
-    return _news_item_passage(value)[0]  # a cached news item's title and summary (proposal 51)
+    return brief_text(value) or _news_item_passage(value)[0]  # a cached news item's title and summary (proposal 51)
 
 
 def collection_members(label: Any, context: dict) -> set[str]:
@@ -166,6 +177,8 @@ def supplied_passages(query: str, context: dict) -> list[dict]:
             source = value.get("source_url") or value.get("url") or value.get("source_id") or value.get("source")
             text = value.get("excerpt") or value.get("text") or value.get("body")
             ages: dict = {}
+            if not (isinstance(text, str) and text.strip()):
+                text = brief_text(value)
             if not (isinstance(text, str) and text.strip()):
                 text, ages = _news_item_passage(value)
             if isinstance(source, str) and isinstance(text, str) and text.strip():
