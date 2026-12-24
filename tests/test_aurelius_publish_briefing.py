@@ -145,6 +145,11 @@ class PublishBriefingToolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.call(at(9, 0), {'mode': 'weekly'}, 'aurelius_briefing_status')
 
+    def test_the_run_record_keeps_the_status_of_lumos_brief(self):
+        with patch(PUBLISH, return_value={'status': 'delivered', 'message_ids': [4], 'lumo': 'uncertain'}):
+            self.call(at(7, 0), {'mode': 'morning'})
+        self.assertEqual(self.call(at(9, 0), {'mode': 'morning'}, 'aurelius_briefing_status')['lumo'], 'uncertain')
+
     def test_rejects_other_arguments(self):
         for arguments in ({}, {'mode': 'weekly'}, {'mode': 'morning', 'edition': 'x'}, {'kind': 'morning'}):
             with self.subTest(arguments=arguments), patch(PUBLISH) as publish:

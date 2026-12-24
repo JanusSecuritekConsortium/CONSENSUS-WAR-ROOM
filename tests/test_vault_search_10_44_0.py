@@ -153,3 +153,25 @@ def test_the_lumo_entry_point_over_stdio(tmp_path):
     assert {tool["name"] for tool in replies[1]["result"]["tools"]} == set(server.LUMO_TOOLS)
     assert "blue" in replies[2]["result"]["content"][0]["text"]
     assert [reply["error"]["code"] for reply in replies[3:]] == [-32602, -32602]
+
+
+@pytest.mark.parametrize("line", ["**Password**: hunter2hunter2", "_password_: hunter2hunter2", '"password": "hunter2hunter2"',
+                                  "`api_key`: hunter2hunter2", "password: hunter2hunter2"])
+def test_a_password_with_a_formatted_label_is_left_out(made_up_vault, line):
+    (made_up_vault / "20 Projects" / "Login.md").write_text(f"quokka {line}\n\n**A bold quokka** paragraph.", encoding="utf-8")
+    result, note = found("quokka"), vault.read("20 Projects/Login.md")
+    assert [match["text"] for match in result["matches"]] == ["**A bold quokka** paragraph."]
+    assert result["private_paragraphs_left_out"] == note["private_paragraphs_left_out"] == 1
+    assert "hunter2" not in note["text"] and "A bold quokka" in note["text"]
+
+
+@pytest.mark.parametrize("name", ["20 Projects/Mail from someone@example.com.md", "20 Projects/Medication list.md",
+                                  "50 Agents/Medication/Plan.md"])
+def test_a_note_with_a_private_name_is_neither_found_nor_read(made_up_vault, name):
+    path = made_up_vault / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("An ordinary zebra line.", encoding="utf-8")
+    result = found()
+    assert {match["note"] for match in result["matches"]} == {"20 Projects/Kite.md", "50 Agents/Task.md"}
+    with pytest.raises(ValueError, match="does not exist or may not be read"):
+        vault.read(name)

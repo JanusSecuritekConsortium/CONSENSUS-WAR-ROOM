@@ -217,7 +217,10 @@ def publish(mode='morning', send=False, *, vault=None, db_path=None, edition=Non
         state_path = vault/'Deliveries'/(key+'.json')
         receipt = json.loads(state_path.read_text(encoding='utf-8')) if state_path.exists() else {}
         if receipt.get('status') == 'delivered':
-            return {'status': 'already_delivered', 'note': str(vault/receipt['note']), 'message_ids': receipt['message_ids']}
+            result = {'status': 'already_delivered', 'note': str(vault/receipt['note']), 'message_ids': receipt['message_ids']}
+            if receipt.get('lumo'):
+                result['lumo'] = receipt['lumo']
+            return result
         if receipt.get('status') in ('sending', 'uncertain'):
             raise RuntimeError('Delivery uncertain; inspect saved receipt before resending')
         route = telegram_route(db_path) if send else None
@@ -295,6 +298,8 @@ def publish(mode='morning', send=False, *, vault=None, db_path=None, edition=Non
                 raise ValueError('Legacy prepared report requires regeneration as a plain-text digest')
             if receipt.get('lumo_texts'):
                 lumo_status = deliver_lumo(receipt['lumo_texts'], vault, key, route)
+                receipt['lumo'] = lumo_status  # saved with the receipt, so a later run can still tell (10.46.2)
+                atomic(state_path, json.dumps(receipt, ensure_ascii=False, indent=2))
             from . import store
             if store.load().get('telegram_briefing_format', 'text') == 'ask':
                 from .spoken_briefing import offer

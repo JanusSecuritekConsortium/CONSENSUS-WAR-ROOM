@@ -567,6 +567,8 @@ def _publish_in_background(mode: str) -> dict[str, Any] | None:
                 try:
                     outcome['result'] = publish(mode, send=True)
                     record['status'] = outcome['result'].get('status', 'completed')
+                    if outcome['result'].get('lumo'):
+                        record['lumo'] = outcome['result']['lumo']
                 except BaseException as exc:  # surfaced to the caller or reported below
                     outcome['error'] = exc
                     record.update(status='failed', error=str(exc)[:500])

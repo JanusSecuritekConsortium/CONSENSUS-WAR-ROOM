@@ -1,5 +1,5 @@
 """10.25.0: Lumo's morning brief is read from the briefing vault's Lumo folder and sent first, unchanged."""
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 import json
 import os
 from unittest.mock import patch
@@ -106,7 +106,7 @@ def test_lumo_brief_goes_first_and_neither_message_is_sent_twice(tmp_path):
     assert sends[0].startswith('LUMO · MORNING BRIEF') and sends[0].endswith('Example headline one.')
     assert sends[1] == 'AURELIUS · DAILY PLAN'
     assert first['status'] == 'delivered' and first['lumo'] == 'delivered'
-    assert second['status'] == 'already_delivered'
+    assert second['status'] == 'already_delivered' and second['lumo'] == 'delivered'
     receipt = json.loads(next((tmp_path / 'Deliveries').glob('*-morning.json')).read_text(encoding='utf-8'))
     assert 'LUMO\'S BRIEF: brief.md' in receipt['body_text']
 
@@ -145,3 +145,25 @@ def test_missing_brief_is_mentioned_once_the_folder_exists(tmp_path):
     (result,) = publish_morning(tmp_path, calls)
     sends = [text for method, text in calls if method == 'sendMessage']
     assert sends == ['AURELIUS · DAILY PLAN\n\nNo brief from Lumo saved today.'] and 'lumo' not in result
+
+
+def test_a_later_run_still_reports_an_incomplete_lumo_delivery_and_sends_nothing(tmp_path):
+    write(tmp_path / 'Lumo', 'brief.md', 'Example headline one.', datetime.now(timezone.utc) - timedelta(seconds=5))
+    calls = []
+    first, second = publish_morning(tmp_path, calls, fail_first_send=True, runs=2)
+    assert first['lumo'] == second['lumo'] == 'uncertain' and second['status'] == 'already_delivered'
+    assert sum(1 for method, _ in calls if method == 'sendMessage') == 2
+
+
+def test_a_day_without_a_lumo_brief_reports_nothing_about_it(tmp_path):
+    first, second = publish_morning(tmp_path, [], runs=2)
+    assert second['status'] == 'already_delivered' and 'lumo' not in first and 'lumo' not in second
+
+
+def test_the_scheduled_job_passes_the_lumo_status_on():
+    from integrations.attention import backup
+    always = {'morning': (time(0, 0), time.max)}
+    for result, expected in (({'status': 'delivered', 'lumo': 'uncertain'}, {'status': 'delivered', 'lumo': 'uncertain'}),
+                             ({'status': 'delivered'}, {'status': 'delivered'})):
+        with patch.object(backup, 'BRIEFING_WINDOWS', always), patch.object(p, 'publish', return_value=result):
+            assert backup.briefing('morning') == expected

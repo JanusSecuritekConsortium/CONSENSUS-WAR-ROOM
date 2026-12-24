@@ -41,7 +41,7 @@ def briefing(mode: str) -> dict:
     if not start <= datetime.now(TZ).time() < end:
         return {'status': 'outside_window'}
     result = publish(mode, send=True)
-    return {'status': result.get('status', 'completed')}
+    return {'status': result.get('status', 'completed'), **({'lumo': result['lumo']} if result.get('lumo') else {})}
 
 
 def main(argv=None) -> int:

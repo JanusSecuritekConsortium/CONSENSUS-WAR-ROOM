@@ -1,5 +1,16 @@
 # Changelog
 
+## 10.46.2 - private names and formatted passwords stay out of the vault search (2026-12-25)
+
+Three small fixes from the review of 24 Dec.
+
+- **A password with a formatted label is left out of the vault search** (`**Password**: x`, `"password": "x"`), like a
+  plain one.
+- **A note whose file or folder name holds an email address or looks private is neither found nor read**, because the
+  name is part of every answer.
+- **An incomplete Lumo brief is no longer forgotten.** Its status is saved with the day's receipt, so later runs, the
+  run record and the scheduled job's log still say it. Nothing is sent again.
+
 ## 10.46.1 - the shared-mailbox email gets a proper title (2026-12-24)
 
 Owner, 24 Dec: the title should sum up what was important the day before, not only count emails.
