@@ -1,7 +1,8 @@
 """Sort emails by fixed rules and write the report. Every email read is in the report: listed, or under Unsorted."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
+import re
 from zoneinfo import ZoneInfo
 
 from . import layout
@@ -47,6 +48,31 @@ def counts(emails: list[dict]) -> str:
     return f'{len(emails)} email{"" if len(emails) == 1 else "s"}: {len(emails) - spam} in the inbox, {spam} in spam'
 
 
+def covered(since: datetime, now: datetime) -> str:
+    """The day the report is about: a morning report is about the day before."""
+    first = since.astimezone(TZ).date()
+    last = max(first, now.astimezone(TZ).date() - timedelta(days=1))
+    return f'{first.day} {first:%B}' + (f' to {last.day} {last:%B}' if last > first else '')
+
+
+def headline(groups: list[tuple[str, str, list[dict]]]) -> str:
+    """What matters most, in the order of the rules. A subject found in spam, or from an unknown sender, is never quoted."""
+    known = [(name, found) for name, _, found in groups if name != UNSORTED]
+    others = sum(len(found) for name, _, found in groups if name == UNSORTED)
+    lead = next(((name, found, e) for name, found in known for e in found if not e['spam'] and e['subject'].strip()), None)
+    parts = []
+    if lead:
+        name, found, email = lead
+        subject = ' '.join(email['subject'].split())
+        subject = re.sub(r'^\[[A-Z]{2}\] (?=.)', '', subject)  # a country tag some mail servers add
+        subject = subject if len(subject) <= 60 else subject[:59].rstrip() + '…'
+        parts.append(f'{name} - {subject}' + (f' (+{len(found) - 1} more)' if len(found) > 1 else ''))
+    parts += [f'{name} ({len(found)})' for name, found in known if not lead or name != lead[0]]
+    if parts:
+        return ', '.join(parts)
+    return f'{others} from other senders' if others else 'no new email'
+
+
 def build(emails: list[dict], settings: dict, since: datetime, now: datetime, *, unchecked: datetime | None = None) -> dict:
     """The email. `unchecked` is where the period should have started when it was cut short at the longest one."""
     groups = sort(emails, settings['rules'])
@@ -78,13 +104,10 @@ def build(emails: list[dict], settings: dict, since: datetime, now: datetime, *,
     signature = settings.get('signature', 'Aurelius')
     text += [note, '', closing, '', signature]
     page.append('<div style="height:22px"></div>' + layout.paragraph(closing, color=layout.GREY, italic=True))
-    first = groups[0] if groups else None
-    title = f'{len(emails)} new' if emails else 'nothing new'
-    if first and first[0] != UNSORTED:
-        title += f', {len(first[2])} from {first[0]}'
-    return {'from': settings['sender'], 'to': list(settings['recipients']), 'subject': f'{mailbox}: {title}',
+    title = f'Summary of {covered(since, now)}'
+    return {'from': settings['sender'], 'to': list(settings['recipients']), 'subject': f'{title}: {headline(groups)}',
             'text': '\n'.join(text) + '\n',
-            'html': layout.page('Shared Mailbox Report', f'{mailbox} · {period}', page, note=note, signature=signature,
+            'html': layout.page(title, f'{mailbox} · {period}', page, note=note, signature=signature,
                                 organisation=settings.get('organisation', ''))}
 
 

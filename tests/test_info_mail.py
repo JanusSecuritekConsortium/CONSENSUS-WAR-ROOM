@@ -177,6 +177,19 @@ class ReportTests(unittest.TestCase):
     def test_a_subject_cannot_add_markup(self):
         self.assertNotIn('<img', self.build([email('a@example.org', '<img src=x>')])['html'])
 
+    def test_the_title_sums_up_what_matters(self):
+        house, other = 'noreply@companieshouse.gov.uk', 'a@example.org'
+        since = datetime(2026, 12, 23, 7, tzinfo=timezone.utc)
+        def title(emails, days=1):
+            return report.build(emails, settings.EXAMPLE, since, since + timedelta(days=days))['subject']
+        self.assertEqual(title([email(house, '[GB] File\r\n now'), email(house, 'Older', date='2026-12-23T08:00:00+00:00'),
+                                email(other, 'Offer')]),
+                         'Summary of 23 December: Companies House - File now (+1 more)')
+        self.assertEqual(title([email(house, 'Pay here', spam=True)]), 'Summary of 23 December: Companies House (1)')
+        self.assertEqual(title([email(other, 'Offer')]), 'Summary of 23 December: 1 from other senders')
+        self.assertEqual(title([], days=3), 'Summary of 23 December to 25 December: no new email')
+        self.assertLess(len(title([email(house, 'x' * 500)])), 120)
+
     def test_a_quiet_day_says_so(self):
         self.assertIn('No new email', self.build([])['text'])
 

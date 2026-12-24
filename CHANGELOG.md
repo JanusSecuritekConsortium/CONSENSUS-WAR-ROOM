@@ -1,5 +1,13 @@
 # Changelog
 
+## 10.46.1 - the shared-mailbox email gets a proper title (2026-12-24)
+
+Owner, 24 Dec: the title should sum up what was important the day before, not only count emails.
+
+- **The title is now "Summary of 23 December:"** followed by the newest email from the most important section, then the
+  other sections with their counts. The heading inside the email matches.
+- **Spam and unknown senders are never quoted in the title**, so a stranger cannot write it. They stay in the report.
+
 ## 10.46.0 - Lumo's whole morning brief on Telegram (2026-12-24)
 
 Owner, 24 Dec, after the first automatic brief arrived cut in half: "Yes, send it all".

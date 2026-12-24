@@ -7,6 +7,8 @@ It uses no language model: in a test on one month of real mail, four local model
   marked read, moved or deleted.
 - **Complete or not at all.** If a folder or a message cannot be read, a short "NOT CHECKED" warning is sent instead of
   a partial list. A sender no rule covers is listed under "Unsorted".
+- **A title that sums up the day.** It names the day covered and the newest email from the most important section, in the
+  order of the rules. Subjects found in spam or from unknown senders are listed in the report but never quoted in the title.
 - **Fixed recipients.** It is sent from the assistant's mailbox, never from the watched one, and only to the recipients
   in the private settings.
 - **No gaps.** Each report starts where the last sent one ended, at most 60 days back, and at most one is sent a day.
