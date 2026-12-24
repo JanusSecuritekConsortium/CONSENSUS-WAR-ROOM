@@ -39,6 +39,26 @@ For Claude Code and Codex, the same server runs as a memory-only connection (10.
 `--only memory --origin claude` (or `codex`). It then offers just the four AURELIUS shared-memory tools and
 labels every save with that assistant's name (integrations/msty/AURELIUS_SHARED_MEMORY.md).
 
+### Lumo
+
+Lumo Desktop: Customize > Connectors > Add MCP server, transport "Local (command)", the same Python command and this one
+argument:
+
+```text
+G:\CONSENSUS_SYSTEM\integrations\mcp\lumo_mcp_server.py
+```
+
+Lumo runs on Proton's servers and approves tool calls by itself by default, so this entry point offers only reading
+tools (`LUMO_TOOLS`), hides private facts and cannot save, send or start anything. Setting `aurelius_memory_recall`,
+`vault_search` and `vault_read` to "Ask human" in the connector's Functions tab shows each look-up first.
+
+### Searching the vault
+
+`vault_search` and `vault_read` cover the vault's `20 Projects`, `30 Areas`, `50 Agents` and `60 Journal` folders.
+`CONSENSUS_VAULT_FOLDERS` adds folders for one connection, separated by semicolons, for example
+`40 Sources/MstyWiki`. The private pages listed in `core/knowledge/vault_search.py` (`NEVER`) and notes with
+`sensitivity: sensitive` stay closed whatever it says, and private-looking paragraphs are left out.
+
 ### Hermes
 
 Use the same Python command with this argument:

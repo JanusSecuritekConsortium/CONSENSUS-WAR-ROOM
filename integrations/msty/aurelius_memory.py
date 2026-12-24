@@ -307,7 +307,7 @@ def _index(db: sqlite3.Connection, revision_id: str, state: dict, stamp: str) ->
 
 # Where a save came from. Claude and Codex share this memory with Aurelius since 10.3.0 (owner, 30 Nov 2026:
 # "Share everything"), and their saves say so in the fact's note.
-ORIGINS = ('telegram', 'mobile', 'desktop', 'claude', 'codex', 'hermes')
+ORIGINS = ('telegram', 'mobile', 'desktop', 'claude', 'codex', 'hermes', 'lumo')
 
 
 def remember(key: str, value: str, origin: str = 'desktop', *, learned: bool = False, private: str | None = None,

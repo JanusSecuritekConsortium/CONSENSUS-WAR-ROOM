@@ -1,5 +1,20 @@
 # Changelog
 
+## 10.44.0 - search the vault's working notes, and a connection for Lumo (2026-12-24)
+
+Owner, 24 Dec: Lumo should be able to search the Obsidian vault.
+
+- **Two new read-only tools, `vault_search` and `vault_read`** (`core/knowledge/vault_search.py`), on the shared MCP
+  server. They search the text of the working notes (projects, areas, agent notes, the decision log) and open one note.
+- **Private pages are blocked in the code.** The pages an assistant may read only after the owner's yes are refused
+  whatever the settings say, and so is a note marked sensitive. A paragraph that looks like health, money, politics or
+  religion, or that holds a password or key, is left out and counted; email addresses are masked. The filter is cautious,
+  so a harmless paragraph can be left out too.
+- Other folders stay closed unless they are named in `CONSENSUS_VAULT_FOLDERS`.
+- **Lumo has its own entry point**, `integrations/mcp/lumo_mcp_server.py`. It offers five reading tools (the two above,
+  GhostNotes, the ordinary shared memory without private facts, and the status) and nothing that saves, sends or starts
+  anything.
+
 ## 10.43.0 - Hermes shared MCP and request handling (2026-12-24)
 
 - A dedicated Hermes stdio entry point uses the existing CONSENSUS MCP backend,
