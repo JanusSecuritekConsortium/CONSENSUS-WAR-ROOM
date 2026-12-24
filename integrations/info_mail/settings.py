@@ -18,9 +18,11 @@ EXAMPLE = {
     'sender': 'assistant@example.com',
     'smtp': {'host': 'mail.example.com', 'port': 465, 'tls': 'ssl'},
     'daily': False,  # the daily report is sent only when this is true
+    'news': False,  # so is the evening news
     'recipients': ['owner@example.com'],
     'days': 1,
     'signature': 'Aurelius',
+    'organisation': '',  # shown above the title of each email
     # First match wins, and the order here is the order in the report.
     # A sender is a whole address, or a domain that also covers its subdomains.
     'rules': [

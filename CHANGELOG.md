@@ -1,5 +1,16 @@
 # Changelog
 
+## 10.45.0 - evening news by email, and a formal look for both emails (2026-12-24)
+
+Owner, 24 Dec: colleagues should get the evening news too, and the emails should look more formal.
+
+- **The recipients of the shared-mailbox report can also get the evening news** (`integrations/info_mail/news.py`), once
+  a day between 17:30 and 20:30. It is off until `news` is true in the private settings.
+- **Only public headlines are in it**, fetched for that email. Briefings, calendar, tasks, personal mail and shared-folder
+  excerpts are never read for it.
+- **Both emails share one formal design** (`layout.py`): a title band, headed sections and a plain list instead of a grid.
+  Styles are inline and nothing is downloaded. The plain-text version is unchanged.
+
 ## 10.44.0 - search the vault's working notes, and a connection for Lumo (2026-12-24)
 
 Owner, 24 Dec: Lumo should be able to search the Obsidian vault.

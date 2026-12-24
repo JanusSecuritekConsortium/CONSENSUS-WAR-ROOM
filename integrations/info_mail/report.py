@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 from datetime import datetime
-from html import escape
 from zoneinfo import ZoneInfo
+
+from . import layout
 
 UNSORTED = 'Unsorted'
 UNSORTED_ADVICE = 'No rule covers this sender: check it'
@@ -55,40 +56,36 @@ def build(emails: list[dict], settings: dict, since: datetime, now: datetime, *,
     opening, closing = OPENINGS[day % len(OPENINGS)], CLOSINGS[day % len(CLOSINGS)]
     note = 'Sorted by sender only. The emails were not opened. Subjects are copied exactly, and dates are when each email arrived.'
     text = [opening, '', f'{mailbox}, {period}', counts(emails), '']
-    page = [f'<p><em>{escape(opening)}</em></p>', f'<p><strong>{escape(mailbox)}</strong>, {period}<br>{counts(emails)}</p>']
+    page = [layout.paragraph(opening, color=layout.GREY, italic=True), layout.paragraph(counts(emails), bold=True)]
     if unchecked:
         gap = f'Email from {unchecked.astimezone(TZ):%d/%m/%Y} to {since.astimezone(TZ):%d/%m/%Y} was not checked.'
         text += [gap, '']
-        page.append(f'<p><strong>{gap}</strong></p>')
-    cell = 'style="border:1px solid #ccc;padding:6px;text-align:left;vertical-align:top"'
+        page.append(layout.paragraph(gap, color=layout.ALERT, bold=True))
     for name, advice, found in groups:
         text.append(f'{name.upper()} ({len(found)}) - {advice}' if advice else f'{name.upper()} ({len(found)})')
-        page.append(f'<h3>{escape(name)} ({len(found)})</h3>' + (f'<p>{escape(advice)}</p>' if advice else ''))
-        page.append('<table style="border-collapse:collapse"><tr>'
-                    + ''.join(f'<th {cell}>{h}</th>' for h in ('Date', 'From', 'Subject')) + '</tr>')
+        page.append(layout.heading(f'{name} ({len(found)})', advice))
         for email in found:
             when = datetime.fromisoformat(email['date']).astimezone(TZ).strftime('%d/%m/%Y %H:%M')
             sender = f'{email["name"]} <{email["address"]}>' if email['name'] and email['address'] else (
                 email['address'] or email['name'] or '(no sender)')
             subject = email['subject'] or '(no subject)'
             text.append(f'- {when} | {sender} | {subject}' + (f' [{SPAM_NOTE}]' if email['spam'] else ''))
-            flag = f'<br><strong>{SPAM_NOTE}</strong>' if email['spam'] else ''
-            page.append('<tr>' + ''.join(f'<td {cell}>{value}</td>' for value in
-                                         (when, escape(sender), escape(subject) + flag)) + '</tr>')
+            page.append(layout.entry(subject, f'{sender} · {when}', alert=SPAM_NOTE if email['spam'] else ''))
         text.append('')
-        page.append('</table>')
     if not groups:
         text += ['No new email in this period.', '']
-        page.append('<p>No new email in this period.</p>')
+        page.append(layout.paragraph('No new email in this period.'))
     signature = settings.get('signature', 'Aurelius')
     text += [note, '', closing, '', signature]
-    page.append(f'<p>{note}</p><p><em>{escape(closing)}</em></p><p>{escape(signature)}</p>')
+    page.append('<div style="height:22px"></div>' + layout.paragraph(closing, color=layout.GREY, italic=True))
     first = groups[0] if groups else None
     title = f'{len(emails)} new' if emails else 'nothing new'
     if first and first[0] != UNSORTED:
         title += f', {len(first[2])} from {first[0]}'
     return {'from': settings['sender'], 'to': list(settings['recipients']), 'subject': f'{mailbox}: {title}',
-            'text': '\n'.join(text) + '\n', 'html': '<!doctype html><meta charset="utf-8">\n' + '\n'.join(page) + '\n'}
+            'text': '\n'.join(text) + '\n',
+            'html': layout.page('Shared Mailbox Report', f'{mailbox} · {period}', page, note=note, signature=signature,
+                                organisation=settings.get('organisation', ''))}
 
 
 def warning(settings: dict, reason: str) -> dict:
@@ -97,4 +94,7 @@ def warning(settings: dict, reason: str) -> dict:
              'Please look at that mailbox yourself. The next report will also cover this period.']
     return {'from': settings['sender'], 'to': list(settings['recipients']), 'subject': f'{mailbox}: NOT CHECKED',
             'text': '\n'.join(lines) + f'\n\n{signature}\n',
-            'html': '<!doctype html><meta charset="utf-8">\n' + ''.join(f'<p>{escape(x)}</p>\n' for x in (*lines, signature))}
+            'html': layout.page('Shared Mailbox Report', f'{mailbox} · not checked',
+                                [layout.paragraph(lines[0], color=layout.ALERT, bold=True), layout.paragraph(lines[1])],
+                                note='No list was made today.', signature=signature,
+                                organisation=settings.get('organisation', ''))}

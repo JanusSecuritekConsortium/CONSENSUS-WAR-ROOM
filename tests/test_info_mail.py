@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from integrations.info_mail import reader, report, sender, settings
+from integrations.info_mail import news, reader, report, sender, settings
 from integrations.msty.personal import store
 
 NOW = datetime(2026, 12, 23, 20, 0, tzinfo=timezone.utc)
@@ -334,6 +334,49 @@ class SendingTests(unittest.TestCase):
         for kind in ('plain', 'html'):
             self.assertIn('Email from 23/12/2026 to 02/01/2027 was not checked.',
                           self.server.sent[-1][0].get_body((kind,)).get_content())
+
+
+
+class NewsTests(unittest.TestCase):
+    TEXT = ('AURELIUS · NEWS\n\n- Paper · 23/12 17:00: One <b>: two\nhttps://example.com/?a=1&b=2\n\n'
+            'Sources linked; headlines from the last 36 hours.')
+    EVENING = datetime(2026, 12, 23, 16, 40, tzinfo=timezone.utc)
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        patcher = patch.object(store, 'ROOT', Path(folder.name))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.sent = []
+
+    def run_at(self, now, on=True, refused=None):
+        settings.save({**copy.deepcopy(settings.EXAMPLE), 'news': on})
+        with patch.object(sender, 'deliver', side_effect=lambda built, *a, **k: self.sent.append(built) or refused or []):
+            return news.daily(now, fetch=lambda _: self.TEXT)
+
+    def test_off_until_turned_on_and_only_in_the_evening(self):
+        self.assertEqual(self.run_at(self.EVENING, on=False), 'off')
+        self.assertEqual(self.run_at(self.EVENING - timedelta(hours=1)), 'outside window')
+        self.assertEqual(self.run_at(self.EVENING + timedelta(hours=3)), 'outside window')
+        self.assertEqual(self.sent, [])
+
+    def test_sent_once_a_day(self):
+        self.assertEqual([self.run_at(self.EVENING), self.run_at(self.EVENING)], ['sent', 'already sent today'])
+        self.assertEqual(self.run_at(self.EVENING + timedelta(days=1)), 'sent')
+        self.assertEqual(len(self.sent), 2)
+
+    def test_a_failed_send_is_not_recorded(self):
+        settings.save({**copy.deepcopy(settings.EXAMPLE), 'news': True})
+        with patch.object(sender, 'deliver', side_effect=OSError), self.assertRaises(OSError):
+            news.daily(self.EVENING, fetch=lambda _: self.TEXT)
+        self.assertEqual(self.run_at(self.EVENING), 'sent')
+
+    def test_headlines_are_linked_and_escaped(self):
+        page = news.build(self.TEXT, settings.EXAMPLE, self.EVENING)['html']
+        self.assertIn('href="https://example.com/?a=1&amp;b=2"', page)
+        self.assertIn('One &lt;b&gt;: two</a>', page)
+        self.assertIn('Paper · 23/12 17:00', page)
 
 
 if __name__ == '__main__':

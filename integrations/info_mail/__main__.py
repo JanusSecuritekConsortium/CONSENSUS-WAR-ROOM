@@ -4,6 +4,7 @@
     python -m integrations.info_mail preview [--days N] [--html FILE]
     python -m integrations.info_mail test ADDRESS [--days N]  send one marked test to one listed recipient
     python -m integrations.info_mail daily                    the scheduled report; does nothing until it is turned on
+    python -m integrations.info_mail news [--preview | --test ADDRESS]  the evening news; also off until turned on
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ from integrations.msty.personal import store
 from integrations.msty.personal.actions import smtp_connection
 from integrations.msty.personal.connectors import public_reason
 
-from . import reader, sender, settings
+from . import news, reader, sender, settings
 
 
 def setup(for_sender: bool) -> None:
@@ -84,18 +85,31 @@ def main(argv=None) -> int:
     for command in (show, trial):
         command.add_argument('--days', type=int, choices=range(1, 61), metavar='N')
     commands.add_parser('daily')
+    evening = commands.add_parser('news').add_mutually_exclusive_group()
+    evening.add_argument('--preview', action='store_true')
+    evening.add_argument('--test', metavar='ADDRESS')
     args = parser.parse_args(argv)
     if args.command == 'setup':
         setup(args.sender)
         return 0
-    if args.command == 'daily':
+    if args.command == 'news' and (args.preview or args.test):
+        now, chosen = datetime.now(timezone.utc), settings.load()
+        built = news.build(news.headlines(now), chosen, now)
+        if args.test:
+            refused = sender.deliver(built, chosen, [args.test], test=True)
+            print('Refused by the server.' if refused else f'Test accepted by the server: [TEST] {built["subject"]}')
+            return 1 if refused else 0
+        print(f'NOT SENT\nTo: {", ".join(built["to"])}\nSubject: {built["subject"]}\n\n{built["text"]}')
+        return 0
+    if args.command in ('daily', 'news'):
+        event = 'info_mail' if args.command == 'daily' else 'info_mail_news'
         try:
-            result = sender.daily()
+            result = sender.daily() if args.command == 'daily' else news.daily()
         except Exception as error:
-            log.event('info_mail', result='failed', error=type(error).__name__)
+            log.event(event, result='failed', error=type(error).__name__)
             return 1
-        log.event('info_mail', result=result)
-        return 0 if result in ('sent', 'off', 'already sent today') else 1
+        log.event(event, result=result)
+        return 0 if result in ('sent', 'off', 'already sent today', 'outside window') else 1
 
     chosen = settings.load()
     if not saved(settings.ACCOUNT_ID) or (args.command == 'test' and not saved(settings.SENDER_ID)):
