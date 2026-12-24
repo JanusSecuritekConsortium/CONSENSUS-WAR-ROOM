@@ -152,14 +152,15 @@ class PublishBriefingToolTests(unittest.TestCase):
                     self.call(at(8, 0), arguments)
                 publish.assert_not_called()
 
-    def test_jsonrpc_failure_is_an_error_not_a_result(self):
+    def test_jsonrpc_failure_is_an_mcp_error_result(self):
         message = {'jsonrpc': '2.0', 'id': 9, 'method': 'tools/call',
                    'params': {'name': 'aurelius_publish_briefing', 'arguments': {'mode': 'evening'}}}
         with patch.object(server, '_madrid_now', return_value=at(17, 31)), \
                 patch(PUBLISH, side_effect=RuntimeError('Telegram request failed; delivery may require verification')):
             response = server.handle_jsonrpc(message)
-        self.assertNotIn('result', response)
-        self.assertIn('Telegram request failed', response['error']['message'])
+        self.assertNotIn('error', response)
+        self.assertTrue(response['result']['isError'])
+        self.assertIn('Telegram request failed', response['result']['content'][0]['text'])
 
     def test_tool_is_listed_as_a_sending_tool(self):
         tool = next(t for t in server.TOOLS if t['name'] == 'aurelius_publish_briefing')

@@ -57,6 +57,14 @@ with the ordinary facts, and `10 Personal/Private/Health and Money.md` with the 
 hand; tell Aurelius, Claude or Codex instead. `python -m integrations.msty.aurelius_memory obsidian` rewrites both,
 and `... mark-private` marks existing facts (it reports counts only).
 
+## Hermes connection (10.43.0)
+
+`integrations/mcp/hermes_mcp_server.py` exposes the same CONSENSUS tool catalog
+and memory store through a dedicated stdio entry point. Memory writes carry
+the `hermes` origin. Ordinary recall hides private facts, as it does for Claude
+and Codex; private recall requires explicit consent for the current question.
+Personal-review tools remain restricted to local-model sessions.
+
 ## What AURELIUS sees in every chat (10.5.1)
 
 Msty Go puts only two things from the attached pack into AURELIUS's prompt: the pack's `durable_summary` (cut at

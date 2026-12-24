@@ -26,7 +26,7 @@ MEMORY_TOOLS = ("aurelius_memory_recall", "aurelius_memory_recall_private", "aur
                 "aurelius_memory_forget")
 # Claude and Codex run on their makers' servers: their ordinary recall hides health and financial facts (10.4.0),
 # and political, religious and membership facts (beliefs, 10.5.0).
-CLOUD_ORIGINS = ("claude", "codex")
+CLOUD_ORIGINS = ("claude", "codex", "hermes")
 # Set by --only and --origin (10.3.0). Claude and Codex start this server with "--only memory": they get the three
 # shared-memory tools and nothing else (no briefings, reports, tribunal or file tools), and every save or forget
 # is labelled with their name, whatever origin the client passes.
@@ -822,7 +822,7 @@ TOOLS = [
     },
     {
         "name": "aurelius_memory_recall_private",
-        "description": "Read the user's PRIVATE facts (health, financial, and political or religious beliefs and memberships) from the shared Memory Bank. Claude and Codex: call this ONLY after the user has explicitly said yes in this conversation to reading their private facts for this question; never on your own initiative, because what it returns is sent to your provider. Aurelius already sees these facts in aurelius_memory_recall.",
+        "description": "Read the user's PRIVATE facts (health, financial, and political or religious beliefs and memberships) from the shared Memory Bank. Claude, Codex and Hermes: call this ONLY after the user has explicitly said yes in this conversation to reading their private facts for this question; never on your own initiative, because what it returns is sent to your provider. Aurelius already sees these facts in aurelius_memory_recall.",
         "annotations": {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False},
         "inputSchema": {"type":"object","properties":{"query":{"type":"string","maxLength":200}},"additionalProperties":False},
     },
@@ -982,7 +982,7 @@ def call_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str, A
             "tool_call_error",
             tool=name,
             duration_ms=round((time.perf_counter() - started) * 1000, 2),
-            error=str(exc),
+            error_type=type(exc).__name__,
         )
         raise
     _diagnostic_log(
@@ -1018,10 +1018,27 @@ def _system_version() -> str:
     return found.group(1) if found else "unknown"
 
 
-def handle_jsonrpc(message: dict[str, Any]) -> dict[str, Any] | None:
+def _jsonrpc_error(request_id: Any, code: int, message: str) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
+
+
+def handle_jsonrpc(message: Any) -> dict[str, Any] | None:
+    if not isinstance(message, dict):
+        return _jsonrpc_error(None, -32600, "Invalid Request")
     method = message.get("method")
     request_id = message.get("id")
+    valid_id = type(request_id) in (str, int)
+    if (message.get("jsonrpc") != "2.0" or not isinstance(method, str) or not method
+            or ("id" in message and not valid_id)):
+        return _jsonrpc_error(request_id if valid_id else None, -32600, "Invalid Request")
+    if "id" not in message:
+        # MCP notifications are one-way signals, never unacknowledged tool calls.
+        _diagnostic_log("mcp_notification", method=method)
+        return None
     _diagnostic_log("jsonrpc_request", method=method, request_id=request_id)
+    params = message.get("params", {})
+    if not isinstance(params, dict):
+        return _jsonrpc_error(request_id, -32602, "params must be an object")
     try:
         if method == "initialize":
             result = {
@@ -1038,24 +1055,32 @@ def handle_jsonrpc(message: dict[str, Any]) -> dict[str, Any] | None:
             result = {"tools": tools}
             _diagnostic_log("mcp_tools_list", request_id=request_id, tool_count=len(tools), tools=[tool["name"] for tool in tools])
         elif method == "tools/call":
-            params = message.get("params") or {}
-            _diagnostic_log("mcp_tools_call", request_id=request_id, tool=params.get("name"))
-            result = _mcp_result_text(call_tool(str(params.get("name")), params.get("arguments") or {}))
+            name = params.get("name")
+            arguments = params.get("arguments", {})
+            if not isinstance(name, str) or not name:
+                return _jsonrpc_error(request_id, -32602, "name must be a non-empty string")
+            if not isinstance(arguments, dict):
+                return _jsonrpc_error(request_id, -32602, "arguments must be an object")
+            if name not in TOOL_HANDLERS or (ONLY_TOOLS is not None and name not in ONLY_TOOLS):
+                return _jsonrpc_error(request_id, -32602, f"Unknown tool: {name}")
+            _diagnostic_log("mcp_tools_call", request_id=request_id, tool=name)
+            try:
+                result = _mcp_result_text(call_tool(name, arguments))
+            except Exception as exc:
+                # Tool failures belong in the MCP result so the model can correct or report them.
+                result = {**_mcp_result_text({"error": str(exc)}), "isError": True}
         elif method == "resources/list":
             result = {"resources": []}
             _diagnostic_log("mcp_resources_list", request_id=request_id, resource_count=0)
         elif method == "prompts/list":
             result = {"prompts": []}
             _diagnostic_log("mcp_prompts_list", request_id=request_id, prompt_count=0)
-        elif method and method.startswith("notifications/"):
-            _diagnostic_log("mcp_notification", method=method)
-            return None
         else:
-            raise ValueError(f"Unsupported method: {method}")
+            return _jsonrpc_error(request_id, -32601, f"Unsupported method: {method}")
         return {"jsonrpc": "2.0", "id": request_id, "result": result}
     except Exception as exc:
-        _diagnostic_log("jsonrpc_error", method=method, request_id=request_id, error=str(exc))
-        return {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32000, "message": str(exc)}}
+        _diagnostic_log("jsonrpc_error", method=method, request_id=request_id, error_type=type(exc).__name__)
+        return _jsonrpc_error(request_id, -32603, "Internal error")
 
 
 def serve_stdio() -> None:
@@ -1066,9 +1091,10 @@ def serve_stdio() -> None:
             continue
         try:
             message = json.loads(line)
+        except json.JSONDecodeError:
+            response = _jsonrpc_error(None, -32700, "Parse error")
+        else:
             response = handle_jsonrpc(message)
-        except Exception as exc:
-            response = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": str(exc)}}
         if response is not None:
             sys.stdout.write(json.dumps(response, ensure_ascii=False) + "\n")
             sys.stdout.flush()
@@ -1081,7 +1107,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--tool", help="Run a single tool and print JSON, for local diagnostics.")
     parser.add_argument("--args", default="{}", help="JSON arguments for --tool.")
     parser.add_argument("--only", help="offer only these tools: 'memory' (the shared-memory tools) or a comma-separated list")
-    parser.add_argument("--origin", choices=("telegram", "mobile", "desktop", "claude", "codex"),
+    parser.add_argument("--origin", choices=("telegram", "mobile", "desktop", "claude", "codex", "hermes"),
                         help="label every memory save and forget with this origin (Claude and Codex use their own name)")
     parsed = parser.parse_args(argv)
     configure(parsed.only, parsed.origin)

@@ -1,5 +1,21 @@
 # Changelog
 
+## 10.43.0 - Hermes shared MCP and request handling (2026-12-24)
+
+- A dedicated Hermes stdio entry point uses the existing CONSENSUS MCP backend,
+  offers the same tool catalog and labels memory saves as Hermes. Ordinary recall
+  hides private facts, with separate consent required for private recall.
+
+- Invalid requests receive the appropriate JSON-RPC error and the connection keeps
+  accepting requests. Unavailable tools and non-object tool arguments are refused
+  before a handler runs. An omitted arguments object remains supported.
+- Notifications receive no reply and cannot execute a tool without a request id.
+- Tool failures return an MCP result with `isError: true`, allowing clients to
+  report or correct them. Unexpected server errors return a generic internal error.
+  Exception contents are no longer copied into MCP diagnostics.
+- The MCP guide now describes the full server's write and delivery tools and its
+  four-tool memory-only connection.
+
 ## 10.42.0 - six approved proposals and two fixes of the 23 Dec review (2026-12-24)
 
 Owner, 23 Dec: "Backup gets a retry" (100), "Yes, both parts" (105), "All four" (106 to 109).
