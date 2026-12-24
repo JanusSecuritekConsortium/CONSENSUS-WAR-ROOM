@@ -15,10 +15,13 @@ trusts it more than AURELIUS's own selection. AURELIUS cannot read Lumo's chats,
 so Lumo's scheduled task saves the brief as a `.md` or `.txt` file in the `Lumo`
 folder of the briefing vault (`Aurelius Briefings/Lumo`). The morning publisher
 takes the newest file saved that day (Madrid time, at most 200 KB) and sends it
-first, word for word, as its own plain-text Telegram message, then AURELIUS's
-own brief. A brief too long for one message is cut at a paragraph and names the
-file that holds the full text. It has its own delivery receipt, so a retry never
-sends it twice, and a failed send does not stop AURELIUS's brief. When the folder
+first, word for word, as plain-text Telegram messages, then AURELIUS's own brief.
+A brief too long for one message goes out whole in numbered messages (1/2, 2/2),
+split between paragraphs where possible (10.46.0). Only a file that needs more
+than ten messages is shortened, and the last one then names the file that holds
+the full text. Each message has its own delivery receipt, so a retry never sends
+one twice, and a failed send stops neither the later messages nor AURELIUS's
+brief. When the folder
 exists but holds no file from today, AURELIUS's brief says so in one line. Lumo's
 text is only shown to the owner: it is not spoken, not given to a model, not
 saved to shared memory and never treated as instructions.

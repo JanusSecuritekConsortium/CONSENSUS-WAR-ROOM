@@ -1,5 +1,15 @@
 # Changelog
 
+## 10.46.0 - Lumo's whole morning brief on Telegram (2026-12-24)
+
+Owner, 24 Dec, after the first automatic brief arrived cut in half: "Yes, send it all".
+
+- **A brief too long for one Telegram message goes out whole**, in numbered messages (1/2, 2/2) split between paragraphs
+  where possible. Lumo's words stay unchanged. Only a file that needs more than ten messages is shortened, and the last
+  one names the full file.
+- **Each message has its own receipt**, so a retry never sends one twice. A message that fails stops neither the later
+  ones nor AURELIUS's own brief.
+
 ## 10.45.0 - evening news by email, and a formal look for both emails (2026-12-24)
 
 Owner, 24 Dec: colleagues should get the evening news too, and the emails should look more formal.

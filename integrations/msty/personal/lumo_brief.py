@@ -3,7 +3,8 @@
 The owner asked for this on 12 Dec 2026 (10.25.0): Lumo (Proton's assistant) writes a morning news brief, and the
 owner trusts it more than AURELIUS's own selection. AURELIUS cannot read Lumo's chats, so Lumo's scheduled task saves
 the brief as a Markdown or text file in `<briefing vault>/Lumo` (by default `G:/Obsidian/Aurelius Briefings/Lumo`).
-The morning publisher sends today's newest file as its own Telegram message, word for word, before AURELIUS's message.
+The morning publisher sends today's newest file word for word, before AURELIUS's message, in as many numbered Telegram
+messages as it needs (owner, 24 Dec 2026: "Yes, send it all").
 
 The file is only shown to the owner: it is never given to a model, saved to shared memory or treated as instructions.
 """
@@ -18,6 +19,7 @@ FOLDER_NAME = 'Lumo'
 SUFFIXES = ('.md', '.markdown', '.txt')
 MAX_BYTES = 200_000
 TELEGRAM_LIMIT = 4096
+MAX_MESSAGES = 10   # a normal brief needs two or three; this only stops a runaway file
 
 
 def units(text):
@@ -60,29 +62,50 @@ def latest(vault, now):
     return {'status': 'missing', 'folder': str(root)}
 
 
-def message(entry):
-    """One plain-text Telegram message: a short header and Lumo's words, cut at a paragraph only if too long."""
+def _split(text, room):
+    """The longest start of `text` that fits, ending at a paragraph, line or word if possible, and the rest."""
+    if units(text) <= room:
+        return text, ''
+    size = room   # a character is one or two units, so at most `room` characters can fit
+    while units(text[:size]) > room:
+        size -= 1
+    for gap in ('\n\n', '\n', ' '):
+        # Looking one gap further lets a piece end exactly at the limit; a very short piece is not worth a message.
+        cut = text.rfind(gap, 0, size + len(gap))
+        if cut > size // 2:
+            size = cut
+            break
+    return text[:size].rstrip(), text[size:].lstrip('\n').removeprefix(' ')
+
+
+def messages(entry):
+    """Lumo's words as plain-text Telegram messages, in order. Only a file beyond MAX_MESSAGES is shortened."""
     stamp = datetime.fromisoformat(entry['modified']).astimezone(TZ).strftime('%d/%m %H:%M')
-    header = 'LUMO · MORNING BRIEF · ' + stamp + '\nLumo\'s text, unchanged.\n\n'
-    text = entry['text']
-    if units(header + text) <= TELEGRAM_LIMIT:
-        return header + text
-    tail = '\n\n[Shortened to fit one Telegram message. Full text: Aurelius Briefings/Lumo/' + entry['file'] + ']'
-    room = TELEGRAM_LIMIT - units(header) - units(tail)
-    cut = text
-    while units(cut) > room:
-        cut = cut[:-1]
-    paragraph = cut.rfind('\n\n')
-    if paragraph > len(cut) // 2:
-        cut = cut[:paragraph]
-    return header + cut.rstrip() + tail
+    title = 'LUMO · MORNING BRIEF · ' + stamp
+    whole = title + '\nLumo\'s text, unchanged.\n\n' + entry['text']
+    if units(whole) <= TELEGRAM_LIMIT:
+        return [whole]
+    tail = '\n\n[Shortened. Full text: Aurelius Briefings/Lumo/' + entry['file'] + ']'
+    first, later = '\nLumo\'s text, unchanged.\n\n', '\n\n'
+    room = TELEGRAM_LIMIT - units(title + ' · 99/99')
+    pieces, rest = [], entry['text']
+    while rest and len(pieces) < MAX_MESSAGES:
+        lead = later if pieces else first
+        last = len(pieces) == MAX_MESSAGES - 1
+        piece, left = _split(rest, room - units(lead))
+        if last and left:
+            piece, left = _split(rest, room - units(lead) - units(tail))
+            piece += tail
+        pieces.append(lead + piece)
+        rest = left
+    return [title + ' · %d/%d' % (n, len(pieces)) + piece for n, piece in enumerate(pieces, 1)]
 
 
 def vault_line(entry):
     if entry['status'] == 'found':
         return ('LUMO\'S BRIEF: ' + entry['file'] + ' in the Lumo folder, saved '
                 + datetime.fromisoformat(entry['modified']).astimezone(TZ).strftime('%d/%m %H:%M')
-                + ', SHA-256 ' + entry['sha256'] + '. Sent unchanged as its own Telegram message.')
+                + ', SHA-256 ' + entry['sha256'] + '. Goes to Telegram unchanged, before AURELIUS\'s brief.')
     if entry['status'] == 'missing':
         return 'LUMO\'S BRIEF: no file from Lumo saved today in the Lumo folder.'
     return ''

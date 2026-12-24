@@ -142,6 +142,27 @@ def deliver(body, receipt, state_path, route):
     return receipt
 
 
+def deliver_lumo(texts, vault, key, route):
+    """Send Lumo's messages in order and return 'delivered', 'uncertain' or 'failed' for the whole brief.
+
+    Each message has its own receipt, kept apart from AURELIUS's, so a retry never sends one twice. A message that fails
+    does not stop the later ones (they are numbered, so a gap shows) or AURELIUS's own brief.
+    """
+    outcomes = set()
+    for number, text in enumerate(texts, 1):
+        path = vault/'Deliveries'/'Lumo'/(key+('-part'+str(number) if number > 1 else '')+'.json')
+        receipt = {'status': 'prepared', 'message_ids': []}
+        try:
+            if path.exists():
+                receipt = json.loads(path.read_text(encoding='utf-8'))
+            deliver(text, receipt, path, route)
+            outcomes.add(receipt['status'])
+        except Exception:
+            # An uncertain send is never repeated automatically.
+            outcomes.add('uncertain' if receipt.get('status') in ('sending', 'uncertain') else 'failed')
+    return next(status for status in ('uncertain', 'failed', 'delivered') if status in outcomes)
+
+
 def news_section(now):
     from concurrent.futures import ThreadPoolExecutor
     from ..aurelius_reports import FEEDS, fetch_feed, select_stories
@@ -224,13 +245,13 @@ def publish(mode='morning', send=False, *, vault=None, db_path=None, edition=Non
                         report['telegram_text'] += '\nShared-source excerpts are available in the local vault.'
             else:
                 report = build(mode, vault=vault, target_hash=hashlib.sha256(str(route['chat_id']).encode()).hexdigest() if route else None)
-            lumo_text = None
+            lumo_texts = None
             if mode == 'morning':
-                # 10.25.0 (owner, 12 Dec 2026): Lumo's own morning brief goes first, unchanged, as its own message.
-                from .lumo_brief import latest, message, vault_line, units
+                # 10.25.0 (owner, 12 Dec 2026): Lumo's own morning brief goes first, unchanged, in its own messages.
+                from .lumo_brief import latest, messages, vault_line, units
                 lumo = latest(vault, now)
                 if lumo['status'] == 'found':
-                    lumo_text = message(lumo)
+                    lumo_texts = messages(lumo)
                 elif lumo['status'] == 'missing':
                     note = '\n\nNo brief from Lumo saved today.'
                     if 'telegram_text' in report and units(report['telegram_text']+note) <= 4096:
@@ -248,8 +269,8 @@ def publish(mode='morning', send=False, *, vault=None, db_path=None, edition=Non
                        'consultation_id': consultation, 'body_text': body, 'telegram_text': report['telegram_text'],
                        'coverage': report['coverage'], 'message_ids': []}
             receipt['interactive'] = True
-            if lumo_text:
-                receipt['lumo_text'] = lumo_text
+            if lumo_texts:
+                receipt['lumo_texts'] = lumo_texts
             receipt.update({key: report[key] for key in ('calendar_snapshot', 'followups') if key in report})
             atomic(state_path, json.dumps(receipt, ensure_ascii=False, indent=2))
         index_path = vault/'index.json'
@@ -272,17 +293,8 @@ def publish(mode='morning', send=False, *, vault=None, db_path=None, edition=Non
         if send:
             if 'telegram_text' not in receipt:
                 raise ValueError('Legacy prepared report requires regeneration as a plain-text digest')
-            if receipt.get('lumo_text'):
-                # Its own receipt, kept apart from AURELIUS's, so a retry never sends Lumo's text twice.
-                lumo_path = vault/'Deliveries'/'Lumo'/(key+'.json')
-                lumo_receipt = (json.loads(lumo_path.read_text(encoding='utf-8')) if lumo_path.exists()
-                                else {'status': 'prepared', 'message_ids': []})
-                try:
-                    deliver(receipt['lumo_text'], lumo_receipt, lumo_path, route)
-                    lumo_status = lumo_receipt['status']
-                except Exception:
-                    # AURELIUS's own brief still goes out; an uncertain Lumo send is never repeated automatically.
-                    lumo_status = 'uncertain' if lumo_receipt.get('status') in ('sending', 'uncertain') else 'failed'
+            if receipt.get('lumo_texts'):
+                lumo_status = deliver_lumo(receipt['lumo_texts'], vault, key, route)
             from . import store
             if store.load().get('telegram_briefing_format', 'text') == 'ask':
                 from .spoken_briefing import offer

@@ -39,16 +39,40 @@ def test_only_older_files_count_as_missing(tmp_path):
     assert 'no file from Lumo' in lumo_brief.vault_line({'status': 'missing'})
 
 
-def test_message_keeps_text_unchanged_or_cuts_at_a_paragraph_to_fit_telegram():
-    entry = {'file': 'today.md', 'modified': NOW.isoformat(), 'text': 'Example headline one.'}
-    text = lumo_brief.message(entry)
-    assert text.startswith('LUMO · MORNING BRIEF · 27/09 10:00') and text.endswith('Example headline one.')
-    entry['text'] = '\n\n'.join('Paragraph %d. ' % n + 'word ' * 60 for n in range(40))
-    long = lumo_brief.message(entry)
-    assert lumo_brief.units(long) <= 4096
-    assert long.endswith('Full text: Aurelius Briefings/Lumo/today.md]')
-    body = long.split('\n\n[Shortened')[0]
-    assert body.split('\n\n')[-1].count('word') == 60   # the last paragraph kept is whole
+def brief(text):
+    return {'file': 'today.md', 'modified': NOW.isoformat(), 'text': text}
+
+
+def body(message):
+    return message.split('\n\n', 1)[1]
+
+
+def test_a_short_brief_is_one_unnumbered_message():
+    (text,) = lumo_brief.messages(brief('Example headline one.'))
+    assert text.startswith('LUMO · MORNING BRIEF · 27/09 10:00\n') and text.endswith('Example headline one.')
+
+
+def test_a_long_brief_goes_out_whole_in_numbered_messages_split_between_paragraphs():
+    paragraphs = [('Paragraph %d. ' % n + 'word ' * 60).strip() for n in range(40)]
+    parts = lumo_brief.messages(brief('\n\n'.join(paragraphs)))
+    assert len(parts) > 2 and all(lumo_brief.units(part) <= 4096 for part in parts)
+    assert [part.split('\n')[0].split(' · ')[-1] for part in parts] == ['%d/%d' % (n + 1, len(parts)) for n in range(len(parts))]
+    assert [paragraph for part in parts for paragraph in body(part).split('\n\n')] == paragraphs
+    assert not any('Shortened' in part for part in parts)
+
+
+def test_no_character_is_lost_without_paragraphs_or_spaces_and_emoji_count_double():
+    for text in ('word ' * 2000 + 'end', 'x' * 9000, '\U0001F600' * 5000):
+        parts = lumo_brief.messages(brief(text))
+        assert all(lumo_brief.units(part) <= 4096 for part in parts)
+        assert ''.join(body(part) for part in parts).replace(' ', '') == text.replace(' ', '')
+
+
+def test_only_a_runaway_file_is_shortened_and_it_names_the_full_text():
+    parts = lumo_brief.messages(brief('word ' * 20000))
+    assert len(parts) == lumo_brief.MAX_MESSAGES and all(lumo_brief.units(part) <= 4096 for part in parts)
+    assert parts[-1].endswith('Full text: Aurelius Briefings/Lumo/today.md]')
+    assert not any('Shortened' in part for part in parts[:-1])
 
 
 def api_recorder(calls, fail_first_send=False):
@@ -93,6 +117,26 @@ def test_failed_lumo_send_does_not_stop_aurelius(tmp_path):
     (result,) = publish_morning(tmp_path, calls, fail_first_send=True)
     assert result['status'] == 'delivered' and result['lumo'] == 'uncertain'
     assert [text for method, text in calls if method == 'sendMessage'][-1] == 'AURELIUS · DAILY PLAN'
+
+
+def test_every_part_is_sent_once_and_in_order_before_aurelius(tmp_path):
+    text = '\n\n'.join('Paragraph %d. ' % n + 'word ' * 60 for n in range(25))
+    write(tmp_path / 'Lumo', 'brief.md', text, datetime.now(timezone.utc) - timedelta(seconds=5))
+    calls = []
+    first, second = publish_morning(tmp_path, calls, runs=2)
+    sends = [text for method, text in calls if method == 'sendMessage']
+    assert [send.split('\n')[0][-3:] for send in sends[:-1]] == ['1/3', '2/3', '3/3']
+    assert sends[-1] == 'AURELIUS · DAILY PLAN' and first['lumo'] == 'delivered'
+    assert second['status'] == 'already_delivered'
+
+
+def test_a_failed_part_is_not_repeated_and_does_not_stop_the_rest(tmp_path):
+    texts, calls = ['one', 'two', 'three'], []
+    route = {'chat_id': '123', 'token': 'dummy'}
+    with patch.object(p, 'telegram_call', side_effect=api_recorder(calls, fail_first_send=True)):
+        assert p.deliver_lumo(texts, tmp_path, 'day-morning', route) == 'uncertain'
+        assert p.deliver_lumo(texts, tmp_path, 'day-morning', route) == 'uncertain'
+    assert [text for _, text in calls] == ['one', 'two', 'three']
 
 
 def test_missing_brief_is_mentioned_once_the_folder_exists(tmp_path):
