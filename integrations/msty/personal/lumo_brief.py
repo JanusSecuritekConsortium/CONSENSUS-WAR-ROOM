@@ -33,11 +33,15 @@ def folder(vault):
 def latest(vault, now):
     """Today's newest Lumo brief, or None. `status` says whether the folder is set up at all."""
     root = folder(vault)
-    if not root.is_dir():
-        return {'status': 'not_set_up', 'folder': str(root)}
+    try:
+        if not root.is_dir():
+            return {'status': 'not_set_up', 'folder': str(root)}
+        paths = list(root.iterdir())
+    except OSError:
+        return {'status': 'unreadable', 'folder': str(root)}
     today = now.astimezone(TZ).date()
     candidates = []
-    for path in root.iterdir():
+    for path in paths:
         try:
             if path.is_symlink() or not path.is_file() or path.suffix.lower() not in SUFFIXES:
                 continue
@@ -108,4 +112,6 @@ def vault_line(entry):
                 + ', SHA-256 ' + entry['sha256'] + '. Goes to Telegram unchanged, before AURELIUS\'s brief.')
     if entry['status'] == 'missing':
         return 'LUMO\'S BRIEF: no file from Lumo saved today in the Lumo folder.'
+    if entry['status'] == 'unreadable':
+        return 'LUMO\'S BRIEF: the Lumo folder could not be read today.'
     return ''

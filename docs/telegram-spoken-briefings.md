@@ -22,7 +22,7 @@ than ten messages is shortened, and the last one then names the file that holds
 the full text. Each message has its own delivery receipt, so a retry never sends
 one twice, and a failed send stops neither the later messages nor AURELIUS's
 brief. When the folder
-exists but holds no file from today, AURELIUS's brief says so in one line. Lumo's
+exists but holds no file from today, or cannot be read, AURELIUS's brief says so in one line. Lumo's
 text is only shown to the owner: it is not spoken, not given to a model, not
 saved to shared memory and never treated as instructions.
 

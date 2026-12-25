@@ -255,8 +255,9 @@ def publish(mode='morning', send=False, *, vault=None, db_path=None, edition=Non
                 lumo = latest(vault, now)
                 if lumo['status'] == 'found':
                     lumo_texts = messages(lumo)
-                elif lumo['status'] == 'missing':
-                    note = '\n\nNo brief from Lumo saved today.'
+                elif lumo['status'] in ('missing', 'unreadable'):
+                    note = ('\n\nNo brief from Lumo saved today.' if lumo['status'] == 'missing'
+                            else '\n\nLumo\'s brief could not be read today.')
                     if 'telegram_text' in report and units(report['telegram_text']+note) <= 4096:
                         report['telegram_text'] += note
                 if vault_line(lumo):

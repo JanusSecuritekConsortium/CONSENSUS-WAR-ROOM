@@ -3125,8 +3125,20 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
         state.generation_control = control
         state.submission_message = "Proposal accepted. Tribunal starting..."
         def worker() -> None:
+            refresh_failed = False
+
             def update() -> None:
-                _refresh_live_page(page, state)
+                # A drawing error must not end the vote or lose a verdict that is not saved yet (10.47.1).
+                nonlocal refresh_failed
+                try:
+                    _refresh_live_page(page, state)
+                except Exception as exc:
+                    if not refresh_failed:  # once per vote: the same error would repeat at every step
+                        refresh_failed = True
+                        try:
+                            log_error("gui_live_refresh_failed", exc, {"theme": state.theme_key})
+                        except Exception:
+                            pass
 
             open_dialogs: list = []
 
@@ -3170,7 +3182,7 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
             finally:
                 state.submission_lock.release()
                 _refresh_submission_controls(page, state)
-            _refresh_live_page(page, state)
+            update()
 
         try:
             _render_page(page, state)

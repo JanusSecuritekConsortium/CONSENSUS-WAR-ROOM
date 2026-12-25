@@ -147,6 +147,27 @@ def test_missing_brief_is_mentioned_once_the_folder_exists(tmp_path):
     assert sends == ['AURELIUS · DAILY PLAN\n\nNo brief from Lumo saved today.'] and 'lumo' not in result
 
 
+def test_a_lumo_folder_that_cannot_be_listed_does_not_stop_aurelius(tmp_path):
+    folder = tmp_path / 'Lumo'
+    folder.mkdir()
+    listing = type(folder).iterdir
+
+    def refused(path):
+        if path == folder:
+            raise PermissionError('access denied')
+        return listing(path)
+
+    calls = []
+    with patch.object(type(folder), 'iterdir', refused):
+        assert lumo_brief.latest(tmp_path, NOW)['status'] == 'unreadable'
+        (result,) = publish_morning(tmp_path, calls)
+    sends = [text for method, text in calls if method == 'sendMessage']
+    assert sends == ['AURELIUS · DAILY PLAN\n\nLumo\'s brief could not be read today.']
+    assert result['status'] == 'delivered' and 'lumo' not in result
+    receipt = json.loads(next((tmp_path / 'Deliveries').glob('*-morning.json')).read_text(encoding='utf-8'))
+    assert 'the Lumo folder could not be read today' in receipt['body_text']
+
+
 def test_a_later_run_still_reports_an_incomplete_lumo_delivery_and_sends_nothing(tmp_path):
     write(tmp_path / 'Lumo', 'brief.md', 'Example headline one.', datetime.now(timezone.utc) - timedelta(seconds=5))
     calls = []

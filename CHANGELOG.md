@@ -1,5 +1,16 @@
 # Changelog
 
+## 10.47.1 - a drawing error no longer loses a vote (2026-12-26)
+
+Three small fixes from the review of 25 Dec.
+
+- **An error while the window redraws no longer ends a running vote.** It is written once in the system log
+  (`gui_live_refresh_failed`); the vote goes on and its verdict is saved.
+- **A Lumo folder that cannot be read no longer stops AURELIUS's own morning brief.** The brief goes out and says in one
+  line that Lumo's could not be read.
+- **An address written twice under `hidden`** (for example once with a capital letter) is refused in the shared-mailbox
+  settings. Before, only the first entry counted, so what the second one hid was shown.
+
 ## 10.47.0 - private sections in the shared-mailbox email (2026-12-25)
 
 Owner, 25 Dec: a new recipient must not see every section.

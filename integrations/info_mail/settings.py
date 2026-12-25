@@ -71,6 +71,9 @@ def check(settings: dict) -> dict:
     # A misspelt address or section would silently show someone what they must not see.
     people = {address.casefold() for address in settings['recipients']}
     sections = {rule['name'] for rule in settings['rules']} | {'Unsorted'}
+    concealed = [address.casefold() for address in settings.get('hidden', {})]
+    if len(concealed) != len(set(concealed)):
+        raise ValueError('An address is listed twice under hidden')
     for address, hidden in settings.get('hidden', {}).items():
         if address.casefold() not in people:
             raise ValueError('Something is hidden from an address that is not a recipient')

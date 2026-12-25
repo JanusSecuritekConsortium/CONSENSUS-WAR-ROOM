@@ -371,6 +371,9 @@ class SendingTests(unittest.TestCase):
                                 ('partner@example.com', {'words': 'refund'}), ('partner@example.com', {'sections': []})):
             with self.assertRaises(ValueError):
                 self.hide(address, hidden)
+        self.settings['hidden'] = {'partner@example.com': self.TAX, 'Partner@example.com': {'words': ['refund']}}
+        with self.assertRaisesRegex(ValueError, 'listed twice'):
+            settings.save(self.settings)
 
     def test_when_everyone_is_refused_nothing_is_saved(self):
         self.server.refuses = {'owner@example.com', 'partner@example.com'}
