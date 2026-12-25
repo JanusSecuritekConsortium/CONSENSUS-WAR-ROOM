@@ -1,5 +1,14 @@
 # Changelog
 
+## 10.47.0 - private sections in the shared-mailbox email (2026-12-25)
+
+Owner, 25 Dec: a new recipient must not see every section.
+
+- **One recipient's copy can leave out whole sections, or emails with certain words** in the sender or subject. They are
+  missing from the list, the counts and the title, and that person gets a separate email that says it is partial.
+- **Mistakes stop the sending instead of showing too much:** a misspelt address or section in the settings is refused, and
+  a copy can only be sent to the people it was made for.
+
 ## 10.46.2 - private names and formatted passwords stay out of the vault search (2026-12-25)
 
 Three small fixes from the review of 24 Dec.

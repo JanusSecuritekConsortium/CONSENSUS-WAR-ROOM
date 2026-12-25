@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from . import layout
 
 UNSORTED = 'Unsorted'
+PARTIAL = 'This copy does not cover every section of the mailbox.'
 UNSORTED_ADVICE = 'No rule covers this sender: check it'
 SPAM_NOTE = 'Was in spam: check the sender is genuine'
 TZ = ZoneInfo('Europe/Madrid')
@@ -43,6 +44,15 @@ def sort(emails: list[dict], rules: list[dict]) -> list[tuple[str, str, list[dic
     return result
 
 
+def visible(groups: list[tuple[str, str, list[dict]]], hide: dict | None) -> list[tuple[str, str, list[dict]]]:
+    """The groups without the hidden sections, and without any email whose sender or subject has a hidden word."""
+    sections, words = (hide or {}).get('sections', []), [w.casefold() for w in (hide or {}).get('words', [])]
+    shown = [(name, advice, [e for e in found if not any(
+        word in ' '.join((e['name'], e['address'], e['subject'])).casefold() for word in words)])
+        for name, advice, found in groups if name not in sections]
+    return [group for group in shown if group[2]]
+
+
 def counts(emails: list[dict]) -> str:
     spam = sum(1 for e in emails if e['spam'])
     return f'{len(emails)} email{"" if len(emails) == 1 else "s"}: {len(emails) - spam} in the inbox, {spam} in spam'
@@ -73,14 +83,20 @@ def headline(groups: list[tuple[str, str, list[dict]]]) -> str:
     return f'{others} from other senders' if others else 'no new email'
 
 
-def build(emails: list[dict], settings: dict, since: datetime, now: datetime, *, unchecked: datetime | None = None) -> dict:
-    """The email. `unchecked` is where the period should have started when it was cut short at the longest one."""
-    groups = sort(emails, settings['rules'])
+def build(emails: list[dict], settings: dict, since: datetime, now: datetime, *, unchecked: datetime | None = None,
+          hide: dict | None = None) -> dict:
+    """The email. `unchecked` is where the period should have started when it was cut short at the longest one.
+    `hide` is what this copy leaves out; the copy always says that it is partial, whether or not anything was left out."""
+    hide = hide or {'sections': [], 'words': []}
+    partial = bool(hide['sections'] or hide['words'])
+    groups = visible(sort(emails, settings['rules']), hide)
+    emails = [email for _, _, found in groups for email in found]
     day = now.astimezone(TZ).toordinal()
     period = f'{since.astimezone(TZ):%d/%m/%Y %H:%M} to {now.astimezone(TZ):%d/%m/%Y %H:%M}'
     mailbox = settings['account']['username']
     opening, closing = OPENINGS[day % len(OPENINGS)], CLOSINGS[day % len(CLOSINGS)]
     note = 'Sorted by sender only. The emails were not opened. Subjects are copied exactly, and dates are when each email arrived.'
+    note += ' ' + PARTIAL if partial else ''
     text = [opening, '', f'{mailbox}, {period}', counts(emails), '']
     page = [layout.paragraph(opening, color=layout.GREY, italic=True), layout.paragraph(counts(emails), bold=True)]
     if unchecked:
@@ -105,7 +121,7 @@ def build(emails: list[dict], settings: dict, since: datetime, now: datetime, *,
     text += [note, '', closing, '', signature]
     page.append('<div style="height:22px"></div>' + layout.paragraph(closing, color=layout.GREY, italic=True))
     title = f'Summary of {covered(since, now)}'
-    return {'from': settings['sender'], 'to': list(settings['recipients']), 'subject': f'{title}: {headline(groups)}',
+    return {'from': settings['sender'], 'to': list(settings['recipients']), 'hide': hide, 'subject': f'{title}: {headline(groups)}',
             'text': '\n'.join(text) + '\n',
             'html': layout.page(title, f'{mailbox} · {period}', page, note=note, signature=signature,
                                 organisation=settings.get('organisation', ''))}

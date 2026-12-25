@@ -318,6 +318,60 @@ class SendingTests(unittest.TestCase):
         self.assertEqual(sender.load_state()['missed'], {})
         self.assertEqual([to for _, _, to in self.server.sent[-2:]], [[owner], [partner]])
 
+    TAX = {'sections': ['HMRC and tax'], 'words': ['refund']}
+    MIXED = (email('noreply@hmrc.gov.uk', 'Secret amount'), email('x@example.org', 'Your REFUND'),
+             email('noreply@companieshouse.gov.uk', 'File now'))
+
+    def hide(self, address='Partner@example.com', hidden=None):
+        self.settings['hidden'] = {address: hidden or self.TAX}
+        settings.save(self.settings)
+
+    def test_a_private_section_stays_out_of_one_persons_copy(self):
+        self.hide()
+        self.assertEqual(self.daily(NOW, self.MIXED)[0], 'sent')
+        (full, _, first), (partial, _, second) = self.server.sent
+        self.assertEqual((first, second), (['owner@example.com'], ['partner@example.com']))
+        self.assertEqual((full['To'], partial['To']), ('owner@example.com', 'partner@example.com'))
+        for kind in ('plain', 'html'):
+            everything, less = (m.get_body((kind,)).get_content() for m in (full, partial))
+            self.assertIn('Secret amount', everything)
+            self.assertIn('Your REFUND', everything)
+            self.assertNotIn('does not cover every section', everything)
+            for private in ('Secret', 'REFUND', 'HMRC', 'hmrc', '3 emails'):
+                self.assertNotIn(private, less)
+            for shown in ('File now', '1 email:', 'does not cover every section'):
+                self.assertIn(shown, less)
+        self.assertIn('HMRC', full['Subject'])
+        self.assertNotIn('HMRC', partial['Subject'])
+
+    def test_a_copy_cannot_go_to_someone_it_was_not_made_for(self):
+        self.hide()
+        since = NOW - timedelta(days=1)
+        full = report.build(self.MIXED, self.settings, since, NOW)
+        partial = report.build(self.MIXED, self.settings, since, NOW, hide=settings.hidden_for(self.settings, 'partner@example.com'))
+        for built, people in ((full, ['partner@example.com']), (full, self.settings['recipients']), (partial, ['owner@example.com'])):
+            with self.assertRaises(ValueError):
+                sender.deliver(built, self.settings, people, connect=self.server)
+        self.assertEqual(self.server.sent, [])
+        self.assertEqual(sender.deliver(partial, self.settings, ['partner@example.com'], connect=self.server), [])
+
+    def test_a_refused_partial_copy_is_still_partial_the_next_day(self):
+        self.hide()
+        self.server.refuses = {'partner@example.com'}
+        self.assertIn('not reached', self.daily(NOW, self.MIXED)[0])
+        self.server.refuses = set()
+        self.assertEqual(self.daily(NOW + timedelta(days=1), self.MIXED)[0], 'sent')
+        message, _, to = self.server.sent[-1]
+        self.assertEqual(to, ['partner@example.com'])
+        self.assertNotIn('Secret', message.as_string())
+
+    def test_a_mistake_in_what_is_hidden_is_refused(self):
+        for address, hidden in (('typo@example.com', self.TAX), ('partner@example.com', {'sections': ['Tax']}),
+                                ('partner@example.com', {'section': ['HMRC and tax']}), ('partner@example.com', {'words': ['']}),
+                                ('partner@example.com', {'words': 'refund'}), ('partner@example.com', {'sections': []})):
+            with self.assertRaises(ValueError):
+                self.hide(address, hidden)
+
     def test_when_everyone_is_refused_nothing_is_saved(self):
         self.server.refuses = {'owner@example.com', 'partner@example.com'}
         with self.assertRaises(smtplib.SMTPRecipientsRefused):

@@ -11,6 +11,9 @@ It uses no language model: in a test on one month of real mail, four local model
   order of the rules. Subjects found in spam or from unknown senders are listed in the report but never quoted in the title.
 - **Fixed recipients.** It is sent from the assistant's mailbox, never from the watched one, and only to the recipients
   in the private settings.
+- **Private sections.** `hidden` in the private settings leaves whole sections, or emails with certain words in the sender
+  or subject, out of one recipient's copy: list, counts and title. That person gets a separate email, which always says it
+  is partial. A misspelt address or section stops the sending instead of showing too much.
 - **No gaps.** Each report starts where the last sent one ended, at most 60 days back, and at most one is sent a day.
   Each folder's last message number is remembered, so an email is listed once even when the mail server's clock differs
   from this computer's. The first report, and one after the server renumbers a folder, goes by arrival time. When more

@@ -1,7 +1,7 @@
 """Check a shared company mailbox by fixed rules.
 
     python -m integrations.info_mail setup [--sender]        type a mailbox password in a small window
-    python -m integrations.info_mail preview [--days N] [--html FILE]
+    python -m integrations.info_mail preview [--days N] [--html FILE] [--for ADDRESS]  one recipient's own copy
     python -m integrations.info_mail test ADDRESS [--days N]  send one marked test to one listed recipient
     python -m integrations.info_mail daily                    the scheduled report; does nothing until it is turned on
     python -m integrations.info_mail news [--preview | --test ADDRESS]  the evening news; also off until turned on
@@ -80,6 +80,7 @@ def main(argv=None) -> int:
     commands.add_parser('setup').add_argument('--sender', action='store_true')
     show = commands.add_parser('preview')
     show.add_argument('--html')
+    show.add_argument('--for', dest='person', default='', metavar='ADDRESS')
     trial = commands.add_parser('test')
     trial.add_argument('address')
     for command in (show, trial):
@@ -116,7 +117,13 @@ def main(argv=None) -> int:
         print('A mailbox password is not saved yet. Run "setup" (or "setup --sender") first.', file=sys.stderr)
         return 1
     now = datetime.now(timezone.utc)
-    built, complete = sender.collect(chosen, now - timedelta(days=args.days or chosen.get('days', 1)), now)
+    person = args.address if args.command == 'test' else args.person
+    if person and person.casefold() not in {address.casefold() for address in chosen['recipients']}:
+        print('That address is not a recipient.', file=sys.stderr)
+        return 1
+    built, complete = sender.collect(chosen, now - timedelta(days=args.days or chosen.get('days', 1)), now, person=person)
+    if person:
+        built['to'] = [person]
     if args.command == 'test':
         if not complete:
             print('Not sent: ' + built['text'], file=sys.stderr)

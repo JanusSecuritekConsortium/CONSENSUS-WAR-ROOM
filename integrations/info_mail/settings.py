@@ -20,6 +20,9 @@ EXAMPLE = {
     'daily': False,  # the daily report is sent only when this is true
     'news': False,  # so is the evening news
     'recipients': ['owner@example.com'],
+    # What one recipient's own copy leaves out: whole sections, and any email whose sender or subject has one of the words.
+    # For example {'colleague@example.com': {'sections': ['HMRC and tax'], 'words': ['tax']}}
+    'hidden': {},
     'days': 1,
     'signature': 'Aurelius',
     'organisation': '',  # shown above the title of each email
@@ -44,6 +47,12 @@ def load() -> dict:
     return check(settings)
 
 
+def hidden_for(settings: dict, address: str) -> dict:
+    """What this recipient must not see; empty lists for someone who sees everything."""
+    mine = next((h for a, h in settings.get('hidden', {}).items() if a.casefold() == address.casefold()), {})
+    return {key: sorted(mine.get(key, [])) for key in ('sections', 'words')}
+
+
 def check(settings: dict) -> dict:
     """Refuse settings that would make the report incomplete or send it from the watched mailbox."""
     if settings['account'].get('id') != ACCOUNT_ID:
@@ -59,6 +68,18 @@ def check(settings: dict) -> dict:
     for rule in settings['rules']:
         if not rule.get('name') or not rule.get('senders') or not all(s.strip(' @.') for s in rule['senders']):
             raise ValueError('Every rule needs a name and at least one sender')
+    # A misspelt address or section would silently show someone what they must not see.
+    people = {address.casefold() for address in settings['recipients']}
+    sections = {rule['name'] for rule in settings['rules']} | {'Unsorted'}
+    for address, hidden in settings.get('hidden', {}).items():
+        if address.casefold() not in people:
+            raise ValueError('Something is hidden from an address that is not a recipient')
+        if set(hidden) - {'sections', 'words'} or not (hidden.get('sections') or hidden.get('words')):
+            raise ValueError('Each hidden entry needs sections, words or both, and nothing else')
+        if any(not isinstance(hidden.get(key, []), list) for key in ('sections', 'words')):
+            raise ValueError('Hidden sections and words must be lists')
+        if set(hidden.get('sections', [])) - sections or not all(w.strip() for w in hidden.get('words', [])):
+            raise ValueError('A hidden section does not exist, or a hidden word is empty')
     return settings
 
 

@@ -46,10 +46,11 @@ def warning(chosen: dict, error: Exception) -> dict:
     return report.warning(chosen, str(error) if isinstance(error, reader.Incomplete) else public_reason(error))
 
 
-def collect(chosen: dict, since: datetime, now: datetime) -> tuple[dict, bool]:
-    """The finished report, or a plain warning when the mailbox could not be read in full."""
+def collect(chosen: dict, since: datetime, now: datetime, *, person: str = '') -> tuple[dict, bool]:
+    """The finished report (`person`'s own copy, if given), or a plain warning when the mailbox could not be read in full."""
     try:
-        return report.build(reader.read(chosen['account'], since, now), chosen, since, now), True
+        return report.build(reader.read(chosen['account'], since, now), chosen, since, now,
+                            hide=settings.hidden_for(chosen, person)), True
     except Exception as error:
         return warning(chosen, error), False
 
@@ -60,6 +61,8 @@ def deliver(built: dict, chosen: dict, recipients: list[str], *, test=False, con
     if not recipients or any(address.casefold() not in allowed for address in recipients):
         raise ValueError('The report may only go to the recipients in the private settings')
     settings.check(chosen)
+    if 'hide' in built and any(settings.hidden_for(chosen, address) != built['hide'] for address in recipients):
+        raise ValueError('This copy was not made for every one of these recipients')
     message = EmailMessage()
     message['From'] = f'{chosen.get("signature", "Aurelius")} - Automated Assistant <{chosen["sender"]}>'
     message['To'] = ', '.join(recipients)
@@ -83,8 +86,8 @@ def daily(now: datetime | None = None, *, connect=smtp_connection) -> str:
     """Send today's report, once a day.
 
     Someone the mail server refused gets their own report next time, from the start of the first period they missed;
-    the others get the normal one. The state is saved after every accepted email, so a failure later on neither loses
-    nor repeats anyone's report."""
+    the others get the normal one. People who may see different sections get separate emails. The state is saved after
+    every accepted email, so a failure later on neither loses nor repeats anyone's report."""
     chosen = settings.load()
     if chosen.get('daily') is not True:
         return 'off'
@@ -110,9 +113,17 @@ def daily(now: datetime | None = None, *, connect=smtp_connection) -> str:
             begins = max(start or usual, limit)
             mine = [e for e in emails
                     if not e.get('reported') or (start and datetime.fromisoformat(e['date']) >= begins)]
-            if people:
-                reports.append((people, report.build(mine, chosen, begins, now,
-                                                     unchecked=(start or usual) if (start or usual) < limit else None)))
+            copies: list[tuple[dict, list[str]]] = []  # what a copy leaves out, and who gets it
+            for address in people:
+                hide = settings.hidden_for(chosen, address)
+                same = next((group for hidden, group in copies if hidden == hide), None)
+                if same is None:
+                    copies.append((hide, [address]))
+                else:
+                    same.append(address)
+            for hide, group in copies:
+                reports.append((group, report.build(mine, chosen, begins, now, hide=hide,
+                                                    unchecked=(start or usual) if (start or usual) < limit else None)))
     except Exception as error:  # after a warning, the next report starts at the same point again
         deliver(warning(chosen, error), chosen, chosen['recipients'], connect=connect)
         return 'warning sent: the mailbox could not be read'
