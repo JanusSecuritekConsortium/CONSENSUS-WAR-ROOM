@@ -32,6 +32,11 @@ sign written before the amount counts ("$100" and "€100" differ; before, both 
 whose comma or point is followed by exactly three digits ("1,500", "1.500") is compared as written: it may be a
 thousands separator or a decimal one, so it agrees only with the same number written the same way. Before, "1,500
 seconds" and "1.5 seconds" agreed.
+
+10.49.0 (owner 26 Dec 2026: "Yes, take it over" and "Yes, include them"): a condition with several amounts is settled
+only when the words around each amount agree (118, begun by Noos/Codex); ".5%" is 0.5% (113); "$5 million" and
+"$5 billion" differ (81); "Mb" (megabits) is not "MB" (82); "before" and "after" (89), "and" and "or" (95), and "if"
+and "unless" (114) differ; "disability" and "stopwatch" no longer count as a "not" (92).
 """
 from __future__ import annotations
 
@@ -46,10 +51,22 @@ from core.voting.relevance import key_words
 MAX_POINTS = 8         # of each kind on the phone and in MCP results, so a long list never buries the verdict
 MAX_KEPT = 40          # of each kind in the saved record (the saved report and the cable list them all)
 MAX_POINT_CHARS = 220  # of each condition or suggestion shown
-# Words that turn a condition around (proposal 39). Prefixes catch "disabled", "stopping", "doesn't".
+# Words that turn a condition around (proposal 39). The forms of "disable" and "stop" are listed one by one
+# (proposal 92): as prefixes they also caught "disability" and "stopwatch".
 # 10.20.2: "non" ("non-binding" splits into "non" and "binding") and "neither".
-NEGATIONS = {"not", "no", "never", "without", "nor", "neither", "non", "cannot", "nunca", "sin", "jamas", "jamás"}
-NEGATION_PREFIXES = ("disabl", "stop")
+NEGATIONS = {"not", "no", "never", "without", "nor", "neither", "non", "cannot", "nunca", "sin", "jamas", "jamás",
+             "disable", "disables", "disabled", "disabling", "disablement", "stop", "stops", "stopped", "stopping",
+             "unless", "salvo", "excepto"}  # the last three: proposal 114, "Deploy if" against "Deploy unless"
+_NEGATION_PHRASES = re.compile(r"\b(?:except if|a menos que)\b", re.I)
+# Words of time (proposal 89): "approval before deployment" and "approval after deployment" have the same key words.
+TIMING_WORDS = {
+    "before": "before", "prior to": "before", "antes de": "before", "antes del": "before", "antes que": "before",
+    "after": "after", "following": "after", "después de": "after", "despues de": "after", "después del": "after",
+    "despues del": "after", "tras": "after", "until": "until", "till": "until", "hasta": "until",
+}
+_TIMING = re.compile(r"(?<!\bthe )\b(?:" + "|".join(sorted(TIMING_WORDS, key=len, reverse=True)) + r")\b", re.I)
+# Joining words (proposal 95): "backup and encryption" and "backup or encryption" ask for different things.
+JOINING_WORDS = {"and": "and", "both": "and", "y": "and", "or": "or", "either": "or", "o": "or", "u": "or"}
 _WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)?")
 # A minus sign directly before the digits belongs to the number (Codex review 2026-12-15): "-5 degrees" and
 # "5 degrees" were read alike and could be listed as settled. Only when nothing word-like stands before the sign,
@@ -137,8 +154,13 @@ _NUMBER_AND_UNIT = re.compile(
     r"(?:\s+([^\W\d_]+))?")
 
 
+_BARE_POINT = re.compile(r"(?<![\w.,])([-\u2212]?)\.(?=\d)")
+
+
 def _with_digits(text: str) -> str:
-    """Number words as digits and "percent" as %, so "thirty days" and "30 days" read alike."""
+    """Number words as digits and "percent" as %, so "thirty days" and "30 days" read alike; ".5" as "0.5", so it is
+    never read as 5 (proposal 113)."""
+    text = _BARE_POINT.sub(r"\g<1>0.", text)
     text = _COMPOUND_NUMBER.sub(
         lambda match: str(_TENS[match.group(1).lower()] + _UNITS[match.group(2).lower()]), text)
     text = _NUMBER_WORD.sub(lambda match: NUMBER_WORDS[match.group(1).lower()], text)
@@ -210,9 +232,13 @@ def _units(text: str) -> tuple:
             unit, end = "", match.start(1)  # "5% per hour": per belongs to the compound unit.
         # Preserve proposal 74's prefix currencies, including rates such as $5/hour.
         before = _CURRENCY_BEFORE.search(text, max(0, match.start() - 2), match.start())
-        if before and not _unit_of(word):
-            unit = _unit_of(before.group(1))
-            end = NUMBER.match(text, match.start()).end()
+        if before:
+            currency = _unit_of(before.group(1))
+            if not word or word.lower() == "per":
+                unit, end = currency, NUMBER.match(text, match.start()).end()
+            else:  # "$5 million": the word stays part of the unit (proposal 81), so "$5 billion" differs
+                named = _unit_of(word) or word.lower()
+                unit, end = currency if named == currency else f"{currency}:{named}", match.end(1)
         suffix = _UNIT_SUFFIX.match(text, end).group()
         if suffix:
             suffix = re.sub(r"\bper\b", "/", suffix, flags=re.I)
@@ -222,11 +248,15 @@ def _units(text: str) -> tuple:
     return tuple(units)
 
 
+# Megabits, not megabytes (proposal 82): an unsupported unit, so "5 Mb/s" never agrees with "5 MB/s".
+_BIT_UNITS = frozenset({"Kb", "Mb", "Gb", "Tb"})
 _CURRENCY_BEFORE = re.compile(r"([€$£¥])\s?$")
 
 
 def _unit_of(word) -> str:
     """The known unit a word or symbol names, or "" (10.34.2: "º C" and "°c" read as Celsius)."""
+    if word in _BIT_UNITS:
+        return ""
     word = (word or "").lower().replace("º", "°").replace(" ", "")
     return next((unit for unit, words in UNIT_WORDS.items() if word in words), "")
 
@@ -294,13 +324,44 @@ def _comparisons(text: str) -> tuple:
 def _negations(text: str) -> int:
     """How many words in a condition turn it around (proposal 39). A count, not yes or no (10.20.2): "Do not
     disable audit logging" (two) and "Disable audit logging" (one) ask for opposite things."""
-    return sum(1 for word in _WORD.findall(text.lower().replace("’", "'"))
-               if word in NEGATIONS or word.endswith("n't") or word.startswith(NEGATION_PREFIXES))
+    return (sum(1 for word in _WORD.findall(text.lower().replace("’", "'"))
+                if word in NEGATIONS or word.endswith("n't"))
+            + len(_NEGATION_PHRASES.findall(text)))
+
+
+def _timing(text: str) -> tuple:
+    """The words of time in a condition, in order: "prior to" reads as "before" (proposal 89)."""
+    return tuple(TIMING_WORDS[" ".join(word.lower().split())] for word in _TIMING.findall(" ".join(text.split())))
+
+
+def _joins(text: str) -> tuple:
+    """The "and" and "or" words of a condition, in order, repeats once: "either A or B" reads as "A or B"
+    (proposal 95)."""
+    words = [JOINING_WORDS[word] for word in _WORD.findall(text.lower()) if word in JOINING_WORDS]
+    return tuple(word for at, word in enumerate(words) if at == 0 or words[at - 1] != word)
 
 
 def _wording(text: str) -> str:
     """A condition's wording without case, punctuation or spacing, to see whether two voters wrote the same."""
     return " ".join(_WORD.findall(text.lower()))
+
+
+def _amount_bindings(text: str) -> tuple[str, ...]:
+    """Keep the words and comparisons around each amount in order.
+
+    Equal sequences of numbers can apply to different subjects. Do not infer
+    equivalence between differently structured multi-amount conditions. Normalize
+    known comparison spellings and number words, but preserve their positions.
+    """
+    text = _with_digits(text)
+    labels = {"<": "comparisonstrictbelow", "<=": "comparisonatmost",
+              ">": "comparisonstrictabove", ">=": "comparisonatleast", "=": "comparisonequal"}
+
+    def compare(match):
+        term = " ".join(match.group().lower().split())
+        return " " + labels[COMPARISON_SIGNS.get(term) or COMPARISON_WORDS[term]] + " "
+
+    return tuple(_wording(part) for part in NUMBER.split(_COMPARISON.sub(compare, text)))
 
 
 def _full(text: str) -> str:
@@ -347,18 +408,32 @@ def decision_points(result: TribunalResult) -> Dict[str, List[str]]:
     for key, vote in approving:
         for full in dict.fromkeys(_full(item) for item in vote.conditions if _full(item) and not _empty(item)):
             conditions.append((key, _short(full), key_words(full), _numbers(full), _negations(full), _wording(full),
-                               _comparisons(full), _units(full), _amounts(full), _wording(_with_digits(full))))
+                               _comparisons(full), _units(full), _amounts(full), _wording(_with_digits(full)),
+                               _amount_bindings(full), _timing(full), _joins(full)))
     voters = {key for key, _ in approving}
     for group in _groups(conditions):
         named = {member[0] for member in group}
         # Amounts (8) stand for the numbers (3) and units (7) as written (proposal 70).
         same_terms = all(len({member[field] for member in group}) == 1 for field in (4, 6, 8))
+        # Proposal 89: "before" against "after". As with the joining words below, a wording without a word of time is
+        # still settled with each wording shown.
+        same_terms = same_terms and len({member[11] for member in group if member[11]}) <= 1
+        # Proposal 95: once one voter says "or", every wording that joins with "and" or "or" must join alike. A wording
+        # without either ("annually or upon changes" against "upon changes") is still settled with each wording shown.
+        joins = {member[12] for member in group if member[12]}
+        if any("or" in words for words in joins):
+            same_terms = same_terms and len(joins) == 1
         # A literal unit is deliberately unsupported. Do not infer equivalence from
         # its leading word when the rest of the condition differs (e.g. fluid ounces).
         # 10.35.5: that wording is compared with numbers written as digits (Codex's 10.35.4 idea), so "5 amps" and
         # "five amps", or "3 analysts" and "three analysts", agree; "3 analysts" and "3 engineers" still differ.
         if any("literal:" in unit for member in group for unit in member[7]):
             same_terms = same_terms and len({member[9] for member in group}) == 1
+        # Multiple thresholds may have equal values in the same order yet apply
+        # to different subjects (e.g. refund versus complaint rates). If we cannot
+        # establish their bindings, keep each wording for the owner to decide.
+        if any(len(member[3]) > 1 for member in group):
+            same_terms = same_terms and len({member[10] for member in group}) == 1
         if named == voters and same_terms:
             if len({member[5] for member in group}) == 1:
                 points["settled"].append(group[0][1] + ("" if len(voters) == 1 else " (every approving voter)"))

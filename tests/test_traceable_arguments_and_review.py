@@ -120,7 +120,9 @@ def test_invalid_structured_types_are_rejected(field, value):
 
 def test_independent_assessment_cannot_invent_peer_responses():
     peers = [{"peer": AETERNUM, "round": 1, "claim": "unseen claim", "stance": "challenge", "reason": "unknown"}]
-    assert parsed(replace_field(raw_vote(), "PEER_RESPONSES", json.dumps(peers))).validation_errors
+    # Since 10.49.0 (proposal 119) such replies are left out and the vote is kept; before, the answer was refused.
+    vote = parsed(replace_field(raw_vote(), "PEER_RESPONSES", json.dumps(peers)))
+    assert not vote.validation_errors and vote.peer_responses == []
 
 
 @pytest.mark.parametrize("phase", ["critique", "revision"])

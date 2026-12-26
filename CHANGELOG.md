@@ -1,5 +1,35 @@
 # Changelog
 
+## 10.49.0 - fewer good answers lost, and clearer "Settled" lists (2026-12-27)
+
+Four small fixes from the review of 26 Dec, and fifteen approved faults (owner, 26 Dec: "Yes, take it over" and "Yes,
+include them").
+
+Voters lose fewer answers to a slip:
+
+- **A refused answer is no longer mistaken for a time-out** when the passage it cites says "timed out" or "context
+  window". The voter gets its correction and its backup, as promised.
+- **Replies to other voters in round 1 are left out** instead of costing the vote (119). The log says so
+  (`first_round_replies_ignored`).
+- **A stray semicolon in a JSON answer** no longer makes the whole answer unreadable (120).
+- **The correction for a wrong source** also says that an earlier vote needs its exact number and an exact quote (121).
+- **A quote from a news headline is accepted**, not only one from the text below it (94).
+
+The "Settled / For you to decide" lists no longer call different conditions agreed:
+
+- several amounts tied to different subjects (118, begun by Codex), "$5 million" and "$5 billion" (81), "MB" and "Mb" (82),
+  "before" and "after" (89), "and" and "or" (95), ".5%" and "5%" (113), "if" and "unless" (114). "Disability" and "stopwatch"
+  no longer count as a "not" (92). The verdict itself is not affected.
+
+Elsewhere:
+
+- **An error while the question window closes no longer loses the owner's answer.**
+- **The DIRECTORATE's stored report holds the "Not saved to ..." warning** when a save fails.
+- **A long question from a voter is shown whole up to 600 characters**, and a longer one ends with "...".
+- **RETRY repeats the first try exactly**, with the "Proposal only" choice it was sent with (98).
+- **The vault search leaves out a password in a table or with a Spanish, Catalan or Dutch label** (112), and finds a note
+  when only its file name holds the word (116).
+
 ## 10.48.0 - Lumo's briefs in the news emails (2026-12-26)
 
 - **The news email goes out twice a day, in the morning and in the afternoon, with Lumo's own English brief.** It

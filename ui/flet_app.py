@@ -292,6 +292,7 @@ class GuiState:
     submission_lock: Any = field(default_factory=threading.Lock, repr=False)
     generation_control: GenerationControl | None = field(default=None, repr=False)
     retry_proposal: str = ""
+    retry_proposal_only: bool = False  # the "Proposal only" choice of the vote RETRY repeats (proposal 98)
     retry_available: bool = False
     ui_stopped: Any = field(default_factory=threading.Event, repr=False)
     narrow_layout: bool = False
@@ -770,12 +771,13 @@ def submit_proposal_live_for_gui(
     on_update: GuiUpdateCallback | None = None,
     skip_animations: bool = False,
     ask_owner: Callable[[list], Optional[str]] | None = None,
+    proposal_only: Optional[bool] = None,
 ) -> TribunalResult:
     """Run one vote for the window. A real vote holds the one-vote-at-a-time lock (core.vote_lock), so it
     never overlaps a background, phone or command-line vote on the same graphics card; it raises
     vote_lock.VoteBusy at once if another vote is running. Simulated votes take no lock."""
     if state.config.backend == "mock":
-        return _run_window_vote(state, proposal, on_update, skip_animations, ask_owner)
+        return _run_window_vote(state, proposal, on_update, skip_animations, ask_owner, proposal_only)
     # A monolith's voice holds the same lock while it is made, so stop it first and give the lock a few
     # seconds to come free; otherwise the vote would be refused before it could end the voice (Codex review
     # 2026-11-29). Without a voice to stop, another vote's lock is refused at once, as before.
@@ -792,7 +794,7 @@ def submit_proposal_live_for_gui(
                 if speaker is None or time.monotonic() >= deadline:
                     raise
                 time.sleep(VOICE_STOP_POLL_SECONDS)
-        return _run_window_vote(state, proposal, on_update, skip_animations, ask_owner)
+        return _run_window_vote(state, proposal, on_update, skip_animations, ask_owner, proposal_only)
 
 
 def _run_window_vote(
@@ -801,6 +803,7 @@ def _run_window_vote(
     on_update: GuiUpdateCallback | None = None,
     skip_animations: bool = False,
     ask_owner: Callable[[list], Optional[str]] | None = None,
+    proposal_only: Optional[bool] = None,  # None: as the window's box says now
 ) -> TribunalResult:
     """Run one vote for the window. Like the command line, a vote without consensus reruns (up to the
     rules' consensus_reruns); with ask_owner, the voters' questions go to the owner before each rerun."""
@@ -883,7 +886,7 @@ def _run_window_vote(
     )
     session_id = state.directorate_session_id
     started = time.perf_counter()
-    proposal_only = bool(state.proposal_only)
+    proposal_only = bool(state.proposal_only if proposal_only is None else proposal_only)
     memory_context = build_context_packet(clean_proposal, proposal_only=True) if proposal_only else \
         build_context_packet(clean_proposal)
     if control:
@@ -1080,7 +1083,6 @@ def _run_window_vote(
         orchestrator.attach_audit(result)
         if control:
             control.commit()
-        state.directorate.record_decision(result, list(state.directorate_sources))
         terminal_phase = phase_for_verdict(result.verdict, result.terminal_branch, result.review_triggers)
         state.directorate.emit(ARBITER, terminal_phase, "AVAILABLE" if terminal_phase == "CONSENSUS_REACHED" else "DEGRADED",
                               f"Explicit final verdict: {result.verdict.value}" + (" / SIMULATION ONLY" if result.simulation else ""), session_id)
@@ -1120,6 +1122,8 @@ def _run_window_vote(
         if not save_verdict_safely(result, (("history", record_result),), log=log_event):
             state.directorate.emit("LOCAL ARCHIVE", "DECISION_SAVED", "AVAILABLE", "Decision saved in local history", session_id)
         save_verdict_safely(result, (("decision log", log_decision_trace),), log=log_event)
+        # After both saves, so the stored report holds a "Not saved to ..." warning too (26 Dec review).
+        state.directorate.record_decision(result, list(state.directorate_sources))
         if state.displayed_synthesis != result.reason:
             state.displayed_synthesis = result.reason
             _notify(on_update)
@@ -3101,7 +3105,7 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
     """Everything the operator can trigger on the page: buttons, keys, overlays. Returned as
     one object so the layout and the overlays can be wired up outside this function."""
 
-    def submit(proposal: str) -> None:
+    def submit(proposal: str, proposal_only: Optional[bool] = None) -> None:
         if not proposal.strip():
             _set_submission_feedback(page, state, "Enter a proposal before submitting.")
             return
@@ -3120,6 +3124,9 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
         state.current_proposal = proposal.strip()
         state.last_proposal_record_id = ""
         state.retry_proposal = proposal.strip()
+        # Read once, here: RETRY repeats the first try exactly, whatever the box says by then (proposal 98 (b)).
+        state.retry_proposal_only = bool(state.proposal_only if proposal_only is None else proposal_only)
+        voters_read_proposal_only = state.retry_proposal_only
         state.retry_available = False
         control = GenerationControl(timeout=float(state.config.generation_timeout_seconds))
         state.generation_control = control
@@ -3159,7 +3166,8 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
             asker = GuiOwnerAsker(show_questions, check=control.check, alert=questions_alert,
                                   dismiss=dismiss_questions)
             try:
-                submit_proposal_live_for_gui(state, proposal, on_update=update, ask_owner=asker)
+                submit_proposal_live_for_gui(state, proposal, on_update=update, ask_owner=asker,
+                                             proposal_only=voters_read_proposal_only)
                 _set_submission_feedback(page, state, "Verdict recorded. See the result below.")
                 state.retry_available = bool(state.current_result and not getattr(state.current_result, "deliberation_complete", True))
             except SubmissionCancelled:
@@ -3206,7 +3214,7 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
 
     def retry_submission(_=None) -> None:
         if state.retry_available and not state.submission_lock.locked() and state.retry_proposal:
-            submit(state.retry_proposal)
+            submit(state.retry_proposal, state.retry_proposal_only)
 
     def search_directorate(query: str) -> None:
         state.directorate_search = query.strip()[:240]

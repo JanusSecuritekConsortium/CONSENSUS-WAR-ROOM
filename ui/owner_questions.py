@@ -11,6 +11,8 @@ import threading
 import time
 from typing import Any, Callable, Optional
 
+from core.logging import log_error
+
 ANSWER_WAIT_SECONDS = 24 * 60 * 60  # same as a background vote: then the vote ends with its result
 CHECK_SECONDS = 1.0
 
@@ -90,8 +92,11 @@ def build_question_dialog(ft: Any, questions: list, reply: Callable[[Optional[st
         if done["sent"]:
             return
         done["sent"] = True
-        close(dialog)
-        reply(text)
+        reply(text)  # first: an error while closing must not lose the owner's answer (26 Dec review)
+        try:
+            close(dialog)
+        except Exception as error:
+            log_error("gui_question_dialog_close_failed", error, {})
 
     questions_view = ft.Column([ft.Text(line, selectable=True) for line in question_lines(questions)],
                                spacing=6, scroll=ft.ScrollMode.AUTO, height=220)

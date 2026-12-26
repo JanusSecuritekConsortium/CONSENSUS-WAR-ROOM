@@ -22,6 +22,7 @@ from core.voting.relevance import LEFT_OUT_LOGGED, about_the_proposal, left_out_
 
 DELIBERATION_PHASES = ("assessment", "critique", "revision")
 MAX_OWNER_ANSWER_CHARS = 4000
+MAX_QUESTION_CHARS = 600  # of each question shown; longer ones end with "..."
 MAX_QUESTIONS_PER_VOTER = 3
 MAX_LOOKUP_PASSAGES = 4
 MAX_LOOKUP_CHARS = 700
@@ -143,10 +144,12 @@ def owner_questions(votes: Dict[str, Vote]) -> list[Dict[str, Any]]:
     questions = []
     for vote in undecided:
         asks: list[str] = []
+        known: set[str] = set()  # whole texts: two long questions with the same beginning stay two (26 Dec review)
         for text in [(vote.argument or {}).get("change_condition", ""), *vote.conditions]:
-            text = " ".join(str(text or "").split())[:240]
-            if text and text.lower() not in {item.lower() for item in asks}:
-                asks.append(text)
+            text = " ".join(str(text or "").split())
+            if text and text.lower() not in known:
+                known.add(text.lower())
+                asks.append(text if len(text) <= MAX_QUESTION_CHARS else text[:MAX_QUESTION_CHARS - 3].rstrip() + "...")
         if asks:
             questions.append({"agent": vote.node_key, "vote": vote.vote.value, "asks": asks[:MAX_QUESTIONS_PER_VOTER]})
     return questions
@@ -380,6 +383,10 @@ class VotingOrchestrator:
                     vote.node_key = agent_id
                     vote.backend = backend
                     vote.model = str(execution.get("model") or vote.model)
+                    if getattr(vote, "first_round_replies_ignored", 0):
+                        log_event("first_round_replies_ignored", {
+                            "session_id": session_id, "agent_id": agent_id, "model": vote.model,
+                            "replies": vote.first_round_replies_ignored}, level="WARNING")
                     if not self.simulation and backend in {"mock", "mock-fallback"}:
                         raise RuntimeError("Simulated response cannot count as real-model deliberation")
                 except SubmissionCancelled:

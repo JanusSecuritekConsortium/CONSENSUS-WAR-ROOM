@@ -17,6 +17,7 @@ from core.llm.generation import GenerationControl, SubmissionCancelled
 from core.logging import log_error, log_event
 
 
+SOURCE_NOT_SUPPLIED = "argument evidence source not supplied"  # core.voting.arguments.validate_argument
 FallbackHook = Callable[[str, str, Optional[Dict[str, Any]], Exception], str]
 TelemetryHook = Callable[[Dict[str, Any]], None]
 
@@ -35,12 +36,17 @@ def correction_request(problems: str) -> str:
     capped (CORRECTION_PROBLEMS_CHARS) so the message fits the room fit_prompt keeps free for it."""
     from core.prompting.fit import CORRECTION_PROBLEMS_CHARS
 
-    if len(problems) > CORRECTION_PROBLEMS_CHARS:
-        cut = problems[:CORRECTION_PROBLEMS_CHARS]
+    # Proposal 121 (a), owner 26 Dec 2026: "Yes, include them". BELLATOR mistyped an earlier vote's number, was told
+    # only that the source was not supplied, put it right, and was then refused for the quote nobody had asked for.
+    hint = (" An earlier vote (decision:...) needs its exact id and a short exact quote in a \"quote\" field."
+            if SOURCE_NOT_SUPPLIED in problems else "")
+    room = CORRECTION_PROBLEMS_CHARS - len(hint)
+    if len(problems) > room:
+        cut = problems[:room]
         cut = cut[:cut.rfind(", ")] if ", " in cut else cut
         problems = cut.rstrip(" ,") + ", and further problems"
     return ("\n\nYOUR PREVIOUS ANSWER WAS REJECTED for these reasons: " + problems
-            + ". Answer again in full, in the required FIELD: value format, fixing exactly these problems."
+            + ". Answer again in full, in the required FIELD: value format, fixing exactly these problems." + hint
             + " Every peer in the latest completed round must appear in PEER_RESPONSES, quoting that peer's claim word for word.")
 
 
@@ -492,13 +498,16 @@ class MstyRuntime:
                 attempts.append(attempt)
                 self.last_execution[session.agent_id] = {"status": "failed", "model": model, "backend": attempt["backend"], "model_attempts": list(attempts)}
                 self._check_stop()  # a stopped talk tries no backup, also after an error that ends the loop
-                if _timed_out(exc):
+                # A refused answer's text repeats the cited passage's first words: "The request timed out..." in a
+                # passage is no time-out, and "context window" there is no full window (26 Dec review).
+                refused = vote_answer and str(exc).startswith("Invalid deliberation response: ")
+                if not refused and _timed_out(exc):
                     if real_tribunal and hasattr(api_module, "timeout_note"):
                         last_error = self._note_timeout(api_module, health, exc, attempt, session.agent_id)
                     break  # the provider is busy or still loading; starting another model would only add to the load
-                if "context window" in str(exc):
+                if not refused and "context window" in str(exc):
                     break  # every model on the server shares the same window; a backup would be refused too
-                if vote_answer and model not in corrected and str(exc).startswith("Invalid deliberation response: "):
+                if refused and model not in corrected:
                     # One second chance on the same, already loaded model, told exactly what was wrong.
                     corrected.add(model)
                     problems = str(exc).split(": ", 1)[1]

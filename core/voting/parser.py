@@ -40,6 +40,22 @@ VOTE_FIELDS = ("VOTE", "RESULT", "CONFIDENCE", "EVIDENCE_QUALITY", "CRITICAL_RIS
                "UNRESOLVED_DISAGREEMENTS")
 
 
+# A closed text, then perhaps a semicolon standing before the next comma or closing bracket.
+_STRAY_SEMICOLON = re.compile(r'("(?:[^"\\]|\\.)*")(?:\s*;(?=\s*[,\]}]))?', re.S)
+
+
+def _json_object(text: str) -> Any:
+    """The JSON value `text` starts with; ValueError if it cannot be read.
+
+    Proposal 120 (owner, 26 Dec 2026: "Yes, include them"): the voters are asked to end items with semicolons, and a
+    backup wrote `"...";,` inside JSON, so every field was lost. When the text cannot be read, such semicolons are
+    taken out and it is tried once more. A semicolon inside a text is never touched."""
+    try:
+        return json.JSONDecoder().raw_decode(text)[0]
+    except ValueError:
+        return json.JSONDecoder().raw_decode(_STRAY_SEMICOLON.sub(r"\1", text))[0]
+
+
 def _from_json_answer(raw: str) -> str:
     """Rewrite an answer given as one JSON object ({"VOTE": ..., "CONFIDENCE": ...}) into the field lines.
 
@@ -51,7 +67,7 @@ def _from_json_answer(raw: str) -> str:
     if start < 0:
         return raw
     try:
-        value, _ = json.JSONDecoder().raw_decode(raw[start:])
+        value = _json_object(raw[start:])
     except ValueError:
         return raw
     if not isinstance(value, dict):
@@ -217,6 +233,12 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
     if context:  # an earlier vote cited by its bare number is read as decision:<id> (10.20.0, proposal 40)
         from core.voting.arguments import name_earlier_votes
         name_earlier_votes(argument_fields["argument"], context)
+    ignored_replies = 0
+    if (context or {}).get("require_traceable_argument") and (context or {}).get("deliberation", {}).get("phase", "assessment") == "assessment":
+        # Round 1 has nobody to reply to, so a reply list means nothing there; it is left out instead of costing the
+        # vote (proposal 119, owner 26 Dec 2026: "Yes, include them"). The orchestrator logs it.
+        ignored_replies = len(argument_fields["peer_responses"])
+        argument_fields["peer_responses"] = []
     from core.voting.evidence import audit_evidence, passage_start
     evidence_audit = audit_evidence(argument_fields["argument"], context or {})
     if (context or {}).get("require_traceable_argument"):
@@ -271,7 +293,7 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
             **{**argument_fields, "argument": {}, "peer_responses": [], "unresolved_disagreements": []},
         )
 
-    return Vote(
+    accepted = Vote(
         node_key=node.codename,
         role=node.role,
         vote=vote,
@@ -290,6 +312,8 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
         low_stakes=low_stakes and not critical_risk and not argument_fields["review_required"],
         **argument_fields,
     )
+    accepted.first_round_replies_ignored = ignored_replies  # for the log only, not part of the saved vote
+    return accepted
 
 
 EMPTY_ITEMS = {"none", "n/a", "na", "empty", "nothing", "no conditions", "no condition", "no suggestions",

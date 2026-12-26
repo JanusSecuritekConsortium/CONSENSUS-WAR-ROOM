@@ -177,6 +177,12 @@ def supplied_passages(query: str, context: dict) -> list[dict]:
             source = value.get("source_url") or value.get("url") or value.get("source_id") or value.get("source")
             text = value.get("excerpt") or value.get("text") or value.get("body")
             ages: dict = {}
+            title = value.get("title")
+            if (isinstance(text, str) and text.strip() and "max_age_days" in value and isinstance(title, str)
+                    and title.strip() and not _text(text).startswith(_text(title))):
+                # A news item (only news has a maximum age): the voter is shown the headline too, so an exact quote
+                # from it is a correct one (proposal 94, owner 26 Dec 2026: "Yes, include them"), as for GDELT news.
+                text = title.strip() + " " + text
             if not (isinstance(text, str) and text.strip()):
                 text = brief_text(value)
             if not (isinstance(text, str) and text.strip()):
