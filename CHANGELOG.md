@@ -1,5 +1,12 @@
 # Changelog
 
+## 10.47.2 - credit Codex alongside Claude (2026-12-26)
+
+- **Codex (OpenAI) and Claude (Anthropic) are named in the development credits.**
+  The collaboration protocol records Codex's co-author attribution for future
+  assisted commits, so GitHub can recognize the contribution without changing
+  existing history.
+
 ## 10.47.1 - a drawing error no longer loses a vote (2026-12-26)
 
 Three small fixes from the review of 25 Dec.

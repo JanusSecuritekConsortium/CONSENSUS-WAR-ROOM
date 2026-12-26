@@ -105,6 +105,12 @@ concurrently in the same checkout.
 
 ## Git, review and validation
 
+Credit the assistants that contributed to each commit. Codex-assisted commits
+include `Co-authored-by: Codex <codex@openai.com>`; retain Claude's co-author credit
+when Claude also contributed. Keep the repository's existing human author identity.
+GitHub derives its Contributors display from commit attribution; do not rewrite
+published history to add credit retroactively.
+
 Make small, task-scoped commits. Inspect diffs and stage explicit owned paths;
 avoid `git add .`, unrelated cleanup, force pushes or history rewrites. Record
 the base and resulting commit hashes. If work cannot be committed safely, list

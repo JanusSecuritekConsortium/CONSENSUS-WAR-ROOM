@@ -503,6 +503,18 @@ author; open an issue on GitHub to ask.
 
 ## Credits
 
+### Development contributors
+
+- **Claude (Anthropic)** — development and implementation.
+- **[Codex (OpenAI)](https://github.com/codex)** — development, code review,
+  testing and integration.
+
+Both assistants contribute under the project's human direction. Commit co-author
+credits record their contributions under the
+[collaboration protocol](AGENT_COLLABORATION.md#git-review-and-validation).
+
+### Interface credits
+
 The MAGI themes' deliberation board borrows, with thanks:
 
 - colours, segment digits and blink timing from **EVA-UI (Evangelion UI)** by
