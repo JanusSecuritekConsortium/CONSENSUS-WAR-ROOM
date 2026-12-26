@@ -20,9 +20,11 @@ It uses no language model: in a test on one month of real mail, four local model
   than 60 days were missed, the report names the dates that were not checked.
 - **Nobody is skipped.** A recipient the mail server refused gets their own report next time, covering the missed period.
 
-The same recipients can also get the **evening news** by email, once a day between 17:30 and 20:30 (`news.py`). It holds
-only public headlines and their links, fetched for that email. Briefings, calendar, tasks, personal mail and shared-folder
-excerpts are never read for it.
+The same recipients can also get the **news** by email (`news.py`), once between 08:00 and 12:00 and once between 17:30
+and 20:30. It carries Lumo's own English brief when Lumo saved one for that part of the day, under exactly this name in
+the briefing vault's `Lumo` folder: `YYYY-MM-DD-morning-en.md` or `YYYY-MM-DD-afternoon-en.md`. Otherwise it holds public
+headlines and their links, fetched for that email. No other file in that folder is ever emailed, and briefings, calendar,
+tasks, personal mail and shared-folder excerpts are never read for it.
 
 The settings (addresses, servers, recipients, rules, and `daily`, which turns the daily email on) are in
 `info-mail.json` in the private store, with the same shape as `EXAMPLE` in `settings.py`. Passwords are stored there
@@ -35,10 +37,10 @@ python -m integrations.info_mail setup --sender    # type the sending mailbox's 
 python -m integrations.info_mail preview --days 7  # show the email without sending it
 python -m integrations.info_mail test ADDRESS      # send one marked test to one listed recipient
 python -m integrations.info_mail daily             # what the scheduled job runs
-python -m integrations.info_mail news --preview    # show the evening news email without sending it
-python -m integrations.info_mail news              # what the evening job runs; off until `news` is true
+python -m integrations.info_mail news --preview    # show the news email without sending it (--part morning)
+python -m integrations.info_mail news              # what both news jobs run; off until `news` is true
 ```
 
-The Windows jobs are `\CONSENSUS\Shared mailbox report` and `\CONSENSUS\Evening news email`. Results are logged as
+The Windows jobs are `\CONSENSUS\Shared mailbox report`, `\CONSENSUS\Morning news email` and `\CONSENSUS\Evening news email`. Results are logged as
 `info_mail` and `info_mail_news` in the attention event log,
 without senders or subjects. Tests: `tests/test_info_mail.py`.

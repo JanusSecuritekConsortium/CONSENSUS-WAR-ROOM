@@ -188,3 +188,33 @@ def test_the_scheduled_job_passes_the_lumo_status_on():
                              ({'status': 'delivered'}, {'status': 'delivered'})):
         with patch.object(backup, 'BRIEFING_WINDOWS', always), patch.object(p, 'publish', return_value=result):
             assert backup.briefing('morning') == expected
+
+
+def test_each_part_of_the_day_and_the_english_copies_are_kept_apart(tmp_path):
+    folder = tmp_path / 'Lumo'
+    for name in ('2026-09-27', '2026-09-27-morning-en', '2026-09-27-afternoon', '2026-09-27-afternoon-en'):
+        write(folder, name + '.md', name, NOW - timedelta(minutes=5))
+    write(folder, 'private-en.md', 'private', NOW - timedelta(minutes=1))
+    assert lumo_brief.latest(tmp_path, NOW)['text'] == '2026-09-27'
+    assert lumo_brief.latest(tmp_path, NOW, 'afternoon')['text'] == '2026-09-27-afternoon'
+    for part in ('morning', 'afternoon'):
+        assert lumo_brief.english(tmp_path, NOW, part) == '2026-09-27-' + part + '-en'
+        assert lumo_brief.english(tmp_path, NOW + timedelta(days=1), part) == ''
+
+
+def test_an_afternoon_brief_goes_before_the_evening_news_and_its_absence_is_silent(tmp_path):
+    for vault, saved in ((tmp_path / 'a', True), (tmp_path / 'b', False)):
+        now, calls = datetime.now(timezone.utc), []
+        if saved:
+            write(vault / 'Lumo', 'x-afternoon.md', 'Example headline one.', now - timedelta(seconds=5))
+        with patch('integrations.msty.personal.store.load', return_value={'telegram_briefing_format': 'text'}), \
+             patch.object(p, 'news_section', return_value='5. NEWS'), \
+             patch('integrations.msty.personal.shared_news.collect', return_value=([], [])), \
+             patch('integrations.msty.personal.shared_news.render', return_value=''), \
+             patch.object(p, 'telegram_route', return_value={'chat_id': '123', 'token': 'dummy'}), \
+             patch.object(p, 'telegram_call', side_effect=api_recorder(calls)), \
+             patch('integrations.msty.aurelius_memory.remember'):
+            p.publish('evening', True, vault=vault)
+        sends = [text for method, text in calls if method == 'sendMessage']
+        assert [send.startswith('LUMO · AFTERNOON BRIEF') for send in sends] == ([True, False] if saved else [False])
+        assert 'Lumo' not in sends[-1]

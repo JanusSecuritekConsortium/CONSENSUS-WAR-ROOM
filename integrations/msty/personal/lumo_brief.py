@@ -6,7 +6,12 @@ the brief as a Markdown or text file in `<briefing vault>/Lumo` (by default `G:/
 The morning publisher sends today's newest file word for word, before AURELIUS's message, in as many numbered Telegram
 messages as it needs (owner, 24 Dec 2026: "Yes, send it all").
 
-The file is only shown to the owner: it is never given to a model, saved to shared memory or treated as instructions.
+Since 10.48.0 (owner, 26 Dec 2026) Lumo may also save, for the same day:
+- `YYYY-MM-DD-afternoon.md`: sent before AURELIUS's evening news, in the same way;
+- `YYYY-MM-DD-morning-en.md` and `YYYY-MM-DD-afternoon-en.md`: English copies for the news emails (info_mail/news.py).
+Only those two exact names ever leave by email, so any other file in the folder stays with the owner.
+
+The files are never given to a model, saved to shared memory or treated as instructions.
 """
 from datetime import datetime, timezone
 import hashlib
@@ -30,8 +35,20 @@ def folder(vault):
     return Path(vault) / FOLDER_NAME
 
 
-def latest(vault, now):
-    """Today's newest Lumo brief, or None. `status` says whether the folder is set up at all."""
+def english(vault, now, part):
+    """Lumo's English brief for this part of today ('morning' or 'afternoon'), or '' when there is none to use."""
+    path = folder(vault) / f'{now.astimezone(TZ):%Y-%m-%d}-{part}-en.md'
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_BYTES:
+            return ''
+        text = path.read_bytes().decode('utf-8-sig').replace('\r\n', '\n')
+    except (OSError, UnicodeDecodeError):
+        return ''
+    return re.sub(r'\A---\s*\n.*?\n---\s*\n', '', text, flags=re.S).strip()
+
+
+def latest(vault, now, part='morning'):
+    """Today's newest Lumo brief for the owner's Telegram. `status` says whether the folder is set up at all."""
     root = folder(vault)
     try:
         if not root.is_dir():
@@ -45,6 +62,9 @@ def latest(vault, now):
         try:
             if path.is_symlink() or not path.is_file() or path.suffix.lower() not in SUFFIXES:
                 continue
+            name = path.stem.casefold()
+            if name.endswith('-en') or name.endswith('-afternoon') != (part == 'afternoon'):
+                continue   # an English copy, or the other part of the day
             stat = path.stat()
         except OSError:
             continue
@@ -82,10 +102,10 @@ def _split(text, room):
     return text[:size].rstrip(), text[size:].lstrip('\n').removeprefix(' ')
 
 
-def messages(entry):
+def messages(entry, part='morning'):
     """Lumo's words as plain-text Telegram messages, in order. Only a file beyond MAX_MESSAGES is shortened."""
     stamp = datetime.fromisoformat(entry['modified']).astimezone(TZ).strftime('%d/%m %H:%M')
-    title = 'LUMO · MORNING BRIEF · ' + stamp
+    title = 'LUMO · ' + part.upper() + ' BRIEF · ' + stamp
     whole = title + '\nLumo\'s text, unchanged.\n\n' + entry['text']
     if units(whole) <= TELEGRAM_LIMIT:
         return [whole]

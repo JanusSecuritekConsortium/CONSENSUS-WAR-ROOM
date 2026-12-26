@@ -26,6 +26,10 @@ exists but holds no file from today, or cannot be read, AURELIUS's brief says so
 text is only shown to the owner: it is not spoken, not given to a model, not
 saved to shared memory and never treated as instructions.
 
+Since 10.48.0 a file named `YYYY-MM-DD-afternoon.md` is sent the same way before the evening news; without one,
+nothing changes. English copies (`YYYY-MM-DD-morning-en.md`, `YYYY-MM-DD-afternoon-en.md`) are skipped here: they are
+for the news emails, see `integrations/info_mail/README.md`.
+
 ## Reading instructions
 
 Read as a calm narrator, using punctuation for pauses and intonation. Do not

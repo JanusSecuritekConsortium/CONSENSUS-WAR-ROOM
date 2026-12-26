@@ -262,6 +262,13 @@ def publish(mode='morning', send=False, *, vault=None, db_path=None, edition=Non
                         report['telegram_text'] += note
                 if vault_line(lumo):
                     report['body_text'] += '\n\n'+vault_line(lumo)
+            elif mode == 'evening':
+                # 10.48.0 (owner, 26 Dec 2026): an afternoon brief from Lumo goes first too. Without one, nothing changes.
+                from .lumo_brief import latest, messages, vault_line
+                lumo = latest(vault, now, 'afternoon')
+                if lumo['status'] == 'found':
+                    lumo_texts = messages(lumo, 'afternoon')
+                    report['body_text'] += '\n\n'+vault_line(lumo)
             consultation = uuid4().hex[:12]
             body = report['body_text']
             body += '\n\nConsulta: '+consultation

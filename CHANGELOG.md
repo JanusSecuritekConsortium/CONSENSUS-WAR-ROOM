@@ -1,5 +1,13 @@
 # Changelog
 
+## 10.48.0 - Lumo's briefs in the news emails (2026-12-26)
+
+- **The news email goes out twice a day, in the morning and in the afternoon, with Lumo's own English brief.** It
+  shows Lumo's sources and warnings, and says that an AI wrote it and no person checked it. On a day without that
+  file, the email carries the public headlines as before.
+- **Only two exact file names can be emailed**, so nothing else in the Lumo folder reaches a colleague.
+- **An afternoon brief from Lumo goes to Telegram before the evening news**, as the morning one already does.
+
 ## 10.47.2 - credit Codex alongside Claude (2026-12-26)
 
 - **Codex (OpenAI) and Claude (Anthropic) are named in the development credits.**

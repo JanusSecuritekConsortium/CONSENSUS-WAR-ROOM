@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from html import escape
+import re
 
 SERIF, SANS = "Georgia,'Times New Roman',serif", 'Arial,Helvetica,sans-serif'
 INK, NAVY, GREY, LINE, ALERT = '#222831', '#1f2d3d', '#5f6b7a', '#d9dee5', '#9a3412'
@@ -26,6 +27,34 @@ def entry(title: str, details: str, *, alert: str = '', link: str = '') -> str:
     return (f'<div style="padding:11px 0;border-bottom:1px solid {LINE};overflow-wrap:anywhere">'
             f'<div style="font:bold 15px/1.45 {SANS};color:{INK}">{shown}</div>'
             f'<div style="font:13px/1.5 {SANS};color:{GREY}">{escape(details)}</div>{warning}</div>')
+
+
+def inline(text: str) -> str:
+    """One line of Markdown as safe HTML: bold, italics and https links; anything else is shown as written."""
+    shown = escape(text)
+    shown = re.sub(r'\[([^\[\]]+)\]\((https://[^\s()]+)\)', rf'<a href="\2" style="color:{NAVY}">\1</a>', shown)
+    shown = re.sub(r'\*\*(\S(?:.*?\S)?)\*\*', r'<strong>\1</strong>', shown)
+    return re.sub(r'(?<![*\w])\*(?![\s*])([^*]*[^\s*])\*(?![*\w])', rf'<em style="color:{GREY}">\1</em>', shown)
+
+
+def markdown(text: str) -> list[str]:
+    """A brief written in simple Markdown as blocks for `page`. Its own title is left out; the page has one."""
+    blocks = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or re.fullmatch(r'[-*_]{3,}', line) or line.startswith('# '):
+            continue
+        title = re.match(r'#{2,6}\s+(.+)', line)
+        if title:
+            blocks.append(heading(title[1].replace('*', '')))
+            continue
+        quote, item = line.startswith('>'), re.match(r'[-*]\s+(.+)', line)
+        line = line.lstrip('> ') if quote else '• ' + item[1] if item else line
+        if line:
+            space = 14 if re.match(r'\d+\.\s', line) else 4
+            blocks.append(f'<p style="margin:{space}px 0 6px;font:{13 if quote else 15}px/1.55 {SANS};'
+                          f'color:{GREY if quote else INK};overflow-wrap:anywhere">{inline(line)}</p>')
+    return blocks
 
 
 def page(title: str, subtitle: str, blocks: list[str], *, note: str, signature: str, organisation: str = '') -> str:

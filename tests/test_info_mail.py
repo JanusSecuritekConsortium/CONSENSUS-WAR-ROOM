@@ -419,6 +419,9 @@ class NewsTests(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         self.sent = []
+        lumo = patch.object(news, 'lumo', return_value='')
+        self.lumo = lumo.start()
+        self.addCleanup(lumo.stop)
 
     def run_at(self, now, on=True, refused=None):
         settings.save({**copy.deepcopy(settings.EXAMPLE), 'news': on})
@@ -435,6 +438,31 @@ class NewsTests(unittest.TestCase):
         self.assertEqual([self.run_at(self.EVENING), self.run_at(self.EVENING)], ['sent', 'already sent today'])
         self.assertEqual(self.run_at(self.EVENING + timedelta(days=1)), 'sent')
         self.assertEqual(len(self.sent), 2)
+
+    def test_morning_and_afternoon_are_sent_once_each(self):
+        morning = self.EVENING.replace(hour=7, minute=10)
+        results = [self.run_at(when) for when in (morning, morning, self.EVENING, self.EVENING)]
+        self.assertEqual(results, ['sent', 'already sent today'] * 2)
+        self.assertEqual([built['subject'] for built in self.sent], ['Morning news, 23/12/2026', 'Afternoon news, 23/12/2026'])
+        self.assertEqual([call.args[1] for call in self.lumo.call_args_list], ['morning', 'afternoon'])
+
+    def test_the_state_from_before_the_morning_email_still_counts(self):
+        news.state_path().write_text('{"sent_on": "2026-12-23"}', encoding='utf-8')
+        self.assertEqual(self.run_at(self.EVENING), 'already sent today')
+        self.assertEqual(self.run_at(self.EVENING.replace(hour=7, minute=10)), 'sent')
+        self.assertEqual(self.run_at(self.EVENING), 'already sent today')
+
+    def test_lumo_replaces_the_headlines(self):
+        self.lumo.return_value = ('# Title\n\n> Sources: <A>\n\n## 1. Key\n\n1. **Bold <x>**\n   Text 2 * 3.\n'
+                                  '   *Source: B*\n- [link](https://example.com/?a=1&b=2) [bad](javascript:alert(1))\n---')
+        self.assertEqual(self.run_at(self.EVENING), 'sent')
+        page, text = self.sent[0]['html'], self.sent[0]['text']
+        for part in ('<strong>Bold &lt;x&gt;</strong>', 'Text 2 * 3.', 'Source: B</em>', '1. Key</h2>', 'Sources: &lt;A&gt;',
+                     'href="https://example.com/?a=1&amp;b=2"', 'Written by Lumo, an AI assistant'):
+            self.assertIn(part, page)
+        self.assertNotIn('href="javascript', page)
+        self.assertNotIn('Paper', page + text)
+        self.assertIn('Not checked by a person', text)
 
     def test_a_failed_send_is_not_recorded(self):
         settings.save({**copy.deepcopy(settings.EXAMPLE), 'news': True})

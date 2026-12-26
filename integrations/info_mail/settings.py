@@ -18,7 +18,7 @@ EXAMPLE = {
     'sender': 'assistant@example.com',
     'smtp': {'host': 'mail.example.com', 'port': 465, 'tls': 'ssl'},
     'daily': False,  # the daily report is sent only when this is true
-    'news': False,  # so is the evening news
+    'news': False,  # so are the morning and afternoon news
     'recipients': ['owner@example.com'],
     # What one recipient's own copy leaves out: whole sections, and any email whose sender or subject has one of the words.
     # For example {'colleague@example.com': {'sections': ['HMRC and tax'], 'words': ['tax']}}

@@ -4,7 +4,7 @@
     python -m integrations.info_mail preview [--days N] [--html FILE] [--for ADDRESS]  one recipient's own copy
     python -m integrations.info_mail test ADDRESS [--days N]  send one marked test to one listed recipient
     python -m integrations.info_mail daily                    the scheduled report; does nothing until it is turned on
-    python -m integrations.info_mail news [--preview | --test ADDRESS]  the evening news; also off until turned on
+    python -m integrations.info_mail news [--preview | --test ADDRESS] [--part PART] [--html FILE]  the morning or afternoon news; also off until turned on
 """
 from __future__ import annotations
 
@@ -86,7 +86,10 @@ def main(argv=None) -> int:
     for command in (show, trial):
         command.add_argument('--days', type=int, choices=range(1, 61), metavar='N')
     commands.add_parser('daily')
-    evening = commands.add_parser('news').add_mutually_exclusive_group()
+    bulletin = commands.add_parser('news')
+    bulletin.add_argument('--part', choices=tuple(news.WINDOWS), help='for a preview or test; the job goes by the clock')
+    bulletin.add_argument('--html')
+    evening = bulletin.add_mutually_exclusive_group()
     evening.add_argument('--preview', action='store_true')
     evening.add_argument('--test', metavar='ADDRESS')
     args = parser.parse_args(argv)
@@ -95,7 +98,10 @@ def main(argv=None) -> int:
         return 0
     if args.command == 'news' and (args.preview or args.test):
         now, chosen = datetime.now(timezone.utc), settings.load()
-        built = news.build(news.headlines(now), chosen, now)
+        part = args.part or news.part_of(now) or 'afternoon'
+        built = news.compose(chosen, now, part)
+        if args.html:
+            Path(args.html).write_text(built['html'], encoding='utf-8')
         if args.test:
             refused = sender.deliver(built, chosen, [args.test], test=True)
             print('Refused by the server.' if refused else f'Test accepted by the server: [TEST] {built["subject"]}')
