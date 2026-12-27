@@ -1,5 +1,25 @@
 # Changelog
 
+## 10.49.1 - five faults from Codex's deep review (2026-12-27)
+
+Codex reviewed the whole program and Claude checked each finding against the code before fixing it.
+
+- **Private facts stay hidden when the memory is busy.** If Msty Go had just saved a private fact under an ordinary name
+  and the database was locked, Claude or Codex could be given it as an ordinary fact. What looks private is now
+  recognised at every look-up, and on the Obsidian pages, whether or not the repair could be saved.
+- **The ChatGPT voter really has no tools.** Its read-only sandbox still let the model open files on this PC through its
+  image viewer, without a trace in its output. Its tools are now switched off one by one, and an answer that used one
+  is discarded. It also no longer sends the project's or the owner's `AGENTS.md`, the list of installed skills or
+  folder names with each vote. It uses its own empty profile, so it needs one sign-in of its own
+  (`docs/ONLINE_MODELS.md`).
+- **Opposite conditions are no longer "Settled".** "Turn on audit logging" against "Turn off audit logging", "allow"
+  against "block", and a "not" that applies to different things are shown under "For you to decide". Verdicts are not
+  affected.
+- **Importing the old history never replaces a damaged one.** It stops and leaves the file as it is, waits for a vote
+  that is being saved, and no longer pushes out real votes when the history is full.
+- **"I'll send it tomorrow" no longer ends a reminder.** While the other person still owes the next step, the item stays
+  under "Waiting on others".
+
 ## 10.49.0 - fewer good answers lost, and clearer "Settled" lists (2026-12-27)
 
 Four small fixes from the review of 26 Dec, and fifteen approved faults (owner, 26 Dec: "Yes, take it over" and "Yes,

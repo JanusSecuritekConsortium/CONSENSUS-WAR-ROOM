@@ -77,26 +77,30 @@ def keep_latest(items: List[Dict[str, Any]], limit: int) -> List[Dict[str, Any]]
     return kept[-limit:]
 
 
+def _load_history(history_path: Path) -> List[Dict[str, Any]]:
+    """The saved votes, [] when there is no file yet. A damaged file is refused, so no caller ever writes over it."""
+    if not history_path.exists():
+        return []
+    try:
+        loaded = json.loads(history_path.read_text(encoding="utf-8"))
+    except ValueError as exc:  # not JSON, or not even readable text
+        log_error("history_load_error", exc, {"path": str(history_path)})
+        raise RuntimeError(f"Decision history is corrupt: {history_path}") from exc
+    # Valid JSON of the wrong shape is refused like corrupt JSON (Codex review 2026-12-12): before, the
+    # file was rewritten with only the new vote and up to 1,000 earlier votes were lost without a word.
+    if not isinstance(loaded, list):
+        error = ValueError(f"expected a list, found {type(loaded).__name__}")
+        log_error("history_load_error", error, {"path": str(history_path)})
+        raise RuntimeError(f"Decision history has an unexpected format: {history_path}") from error
+    return loaded
+
+
 def record_result(result: TribunalResult, history_path: Path = HISTORY_PATH) -> None:
     ARBITER_DIR.mkdir(parents=True, exist_ok=True)
     lock_path = history_path.with_name(f"{history_path.name}.lock")
     lock_fd = _acquire_lock(lock_path)
     try:
-        history: List[Dict[str, Any]] = []
-        if history_path.exists():
-            try:
-                loaded = json.loads(history_path.read_text(encoding="utf-8"))
-            except json.JSONDecodeError as exc:
-                log_error("history_load_error", exc, {"path": str(history_path)})
-                raise RuntimeError(f"Decision history is corrupt: {history_path}") from exc
-            # Valid JSON of the wrong shape is refused like corrupt JSON (Codex review 2026-12-12): before, the
-            # file was rewritten with only the new vote and up to 1,000 earlier votes were lost without a word.
-            if not isinstance(loaded, list):
-                error = ValueError(f"expected a list, found {type(loaded).__name__}")
-                log_error("history_load_error", error, {"path": str(history_path)})
-                raise RuntimeError(f"Decision history has an unexpected format: {history_path}") from error
-            history = loaded
-
+        history = _load_history(history_path)
         history.append(result_to_dict(result))
         _atomic_write_json(history_path, keep_latest(history, 1000))
         log_event("decision_history_write", {"path": str(history_path), "session_id": result.session_id})
@@ -163,7 +167,11 @@ def migrate_legacy_history(
     legacy_path: Path = LEGACY_HISTORY_PATH,
     target_path: Path = HISTORY_PATH,
 ) -> int:
-    """Copy legacy decision records into the Genesis audit log without editing legacy data."""
+    """Copy legacy decision records into the Genesis audit log without editing legacy data.
+
+    10.49.1 (Codex's deep review, 27 Dec 2026): a damaged audit log is refused, as when a vote is saved; before, it was
+    taken for an empty one and replaced. The same lock is held, so a vote saved meanwhile is not lost, and the old
+    records go before the current ones: with a full log, they had pushed out as many real votes."""
 
     if not legacy_path.exists():
         return 0
@@ -176,15 +184,21 @@ def migrate_legacy_history(
     if not isinstance(legacy_records, list):
         return 0
 
-    existing: List[Dict[str, Any]] = []
-    if target_path.exists():
-        try:
-            loaded = json.loads(target_path.read_text(encoding="utf-8"))
-            if isinstance(loaded, list):
-                existing = loaded
-        except json.JSONDecodeError:
-            existing = []
+    lock_path = target_path.with_name(f"{target_path.name}.lock")
+    lock_fd = _acquire_lock(lock_path)
+    try:
+        existing = _load_history(target_path)
+        added = _legacy_records(legacy_records, legacy_path, existing)
+        added = added[-(1000 - len(existing)):] if len(existing) < 1000 else []
+        if added:
+            _atomic_write_json(target_path, added + existing)
+        return len(added)
+    finally:
+        _release_lock(lock_fd, lock_path)
 
+
+def _legacy_records(legacy_records: List[Any], legacy_path: Path, existing: List[Any]) -> List[Dict[str, Any]]:
+    """The legacy records that `existing` does not hold yet, in the audit log's format."""
     seen = {
         (
             item.get("migration", {}).get("source"),
@@ -193,9 +207,10 @@ def migrate_legacy_history(
             item.get("query"),
         )
         for item in existing
+        if isinstance(item, dict) and isinstance(item.get("migration", {}), dict)
     }
 
-    migrated_count = 0
+    added: List[Dict[str, Any]] = []
 
     for record in legacy_records:
         if not isinstance(record, dict):
@@ -255,13 +270,9 @@ def migrate_legacy_history(
                 "migrated_at": datetime.now().isoformat(),
             },
         }
-        existing.append(migrated)
+        added.append(migrated)
         seen.add(marker)
-        migrated_count += 1
-
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    _atomic_write_json(target_path, existing[-1000:])
-    return migrated_count
+    return added
 
 
 def _atomic_write_json(path: Path, payload: Any) -> None:

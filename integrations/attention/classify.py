@@ -50,7 +50,7 @@ SYSTEM = '''You track what needs the attention of {owner}, who owns these email 
 Messages are oldest first. Lines starting [OWNER] were written by {owner}; [CONTACT] lines by the other person.
 Today is {today} ({weekday}). Answer with JSON only.
 
-- waiting_on: "owner" if the next move belongs to {owner} (a question or request is unanswered), "contact" if {owner} replied or delivered and now waits for the other person, otherwise "none".
+- waiting_on: "owner" if the next move belongs to {owner} (a question or request is unanswered), "contact" if {owner} now waits for the other person: {owner} replied or delivered, or the contact only acknowledged or promised something {owner} asked for and has not delivered it yet. Otherwise "none".
 - needs_reply: true only for a direct question, explicit request, invitation or confirmation request addressed to {owner} that is still unanswered. Thanks, acknowledgements, emoji, FYI notices, newsletters, receipts and automated mail are false.
 - reply_kind: "question" when an answer is wanted, "request" when an action or deliverable is wanted, else "none".
 - commitments: only promises made in [OWNER] lines ("I'll send it tomorrow"). text is a short imperative ("Send Paul the PDF"). due_date is YYYY-MM-DD only when the timing is clear; otherwise null and copy the vague timing into due_text. completed is true only if a later message shows it was done.

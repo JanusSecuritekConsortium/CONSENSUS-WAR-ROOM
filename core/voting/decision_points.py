@@ -37,6 +37,11 @@ seconds" and "1.5 seconds" agreed.
 only when the words around each amount agree (118, begun by Noos/Codex); ".5%" is 0.5% (113); "$5 million" and
 "$5 billion" differ (81); "Mb" (megabits) is not "MB" (82); "before" and "after" (89), "and" and "or" (95), and "if"
 and "unless" (114) differ; "disability" and "stopwatch" no longer count as a "not" (92).
+
+10.49.1 (Codex's deep review, 27 Dec 2026): opposite actions differ. "Turn on audit logging" and "Turn off audit
+logging", or "allow" and "block", have the same key words and no "not", and were listed as settled. What a "not"
+applies to counts too: "Do not store emails but log access" and "Store emails but do not log access" have one each.
+The list of opposites is short on purpose and cannot be complete; the settled line shows each voter's wording.
 """
 from __future__ import annotations
 
@@ -68,6 +73,24 @@ _TIMING = re.compile(r"(?<!\bthe )\b(?:" + "|".join(sorted(TIMING_WORDS, key=len
 # Joining words (proposal 95): "backup and encryption" and "backup or encryption" ask for different things.
 JOINING_WORDS = {"and": "and", "both": "and", "y": "and", "or": "or", "either": "or", "o": "or", "u": "or"}
 _WORD = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)?")
+# Opposite actions (10.49.1), English and Spanish: when one voter's condition has only the first side of a pair and
+# another's only the second, they differ. A wording with neither side, or both, says nothing about the pair.
+_SWITCH = r"\b(?:turn|switch|power|leave|keep)(?:s|ed|ing|es)?\b(?:\W+\w+){0,5}?\W+"
+_OPPOSITES = tuple((re.compile(first, re.I), re.compile(second, re.I)) for first, second in (
+    (_SWITCH + r"on\b|\b(?:enabl|activat|encend|enciend|habilit)\w*|\bactiv(?:a|ar|e|en)\b",
+     _SWITCH + r"off\b|\b(?:deactivat|desactiv|apag|deshabilit|inhabilit)\w*"),
+    (r"\b(?:allow|permit)\w*", r"\b(?:disallow|block|prohibit|forbid|ban|bans|banned|prevent|bloque|proh[ií]b)\w*"),
+    (r"\b(?:increas|rais|expand|aument|ampl[ií])\w*", r"\b(?:decreas|reduc|lower|shrink|disminu)\w*"),
+    (r"\b(?:includ|inclu[iy])\w*", r"\b(?:exclud|omit|exclu[iy])\w*"),
+    (r"\b(?:add|adds|added|adding|keep|keeps|keeping|retain\w*|preserv\w*|a[ñn]ad\w*|conserv\w*)\b",
+     r"\b(?:remov|delet|eras|discard|purg|elimin|borr)\w*"),
+    (r"\b(?:open|opens|opened|opening|abr(?:ir|e|a|en))\b", r"\b(?:close|closes|closed|closing|cerrar|cierr\w*)\b"),
+    (r"\b(?:public|publicly|p[uú]blic[oa]s?)\b", r"\b(?:private|privately|privad[oa]s?)\b"),
+    (r"\b(?:internal|internally|intern[oa]s?)\b", r"\b(?:external|externally|extern[oa]s?)\b"),
+    (r"\b(?:manual|manually|manualmente)\b", r"\b(?:automat|autom[aá]t)\w*"),
+    (r"\b(?:mandatory|obligatori[oa]s?)\b", r"\b(?:optional|optionally|opcional(?:es)?)\b"),
+    (r"\b(?:minimum|m[ií]nimo)\b", r"\b(?:maximum|m[aá]ximo)\b"),
+))
 # A minus sign directly before the digits belongs to the number (Codex review 2026-12-15): "-5 degrees" and
 # "5 degrees" were read alike and could be listed as settled. Only when nothing word-like stands before the sign,
 # so the range "5-10" stays two plain numbers. "\u2212" (the typographic minus) is read as "-" in _numbers.
@@ -329,6 +352,54 @@ def _negations(text: str) -> int:
             + len(_NEGATION_PHRASES.findall(text)))
 
 
+def _opposite_actions(first: str, second: str) -> bool:
+    """One condition asks for one side of a pair of opposites and the other for the other side (10.49.1)."""
+    for one, other in _OPPOSITES:
+        sides = [(bool(one.search(text)), bool(other.search(text))) for text in (first, second)]
+        if sides in ([(True, False), (False, True)], [(False, True), (True, False)]):
+            return True
+    return False
+
+
+_UNLESS = re.compile(r"\b(?:unless|salvo|excepto|except if|a menos que)\b", re.I)
+# Where the reach of a "not" ends: punctuation or a joining word.
+_CLAUSE = re.compile(r"[,;:.()]|\b(?:and|but|or|then|y|pero|o)\b", re.I)
+
+
+def _negated(text: str) -> tuple:
+    """(what each "not" applies to, every word within its reach, the words of the rest), as key words (10.49.1)."""
+    heads, reached, rest = set(), set(), set()
+    for clause in _CLAUSE.split(text.replace("’", "'")):
+        negated = head = False
+        for word in _WORD.findall(clause):
+            if word.lower() in NEGATIONS or word.lower().endswith("n't"):
+                negated, head = True, False
+                continue
+            keys = key_words(word)
+            if not negated:
+                rest |= keys
+            elif keys:
+                heads |= set() if head else keys
+                reached |= keys
+                head = True
+    return heads, reached, rest - reached
+
+
+def _negate_different_things(first: str, second: str) -> bool:
+    """What one condition says "not" to, the other one asks for. "Unless" turns the whole condition around, so
+    "Deploy unless the audit fails" and "Do not deploy if the audit fails" still agree: those are not compared here."""
+    if any(_UNLESS.search(text) for text in (first, second)):
+        return False
+    one, other = _negated(first), _negated(second)
+    return bool(one[0] & other[2] or other[0] & one[2])
+
+
+def _opposed(texts: List[str]) -> bool:
+    """Any two of these conditions ask for opposite things, though their key words agree."""
+    return any(_opposite_actions(first, second) or _negate_different_things(first, second)
+               for index, first in enumerate(texts) for second in texts[index + 1:])
+
+
 def _timing(text: str) -> tuple:
     """The words of time in a condition, in order: "prior to" reads as "before" (proposal 89)."""
     return tuple(TIMING_WORDS[" ".join(word.lower().split())] for word in _TIMING.findall(" ".join(text.split())))
@@ -409,7 +480,7 @@ def decision_points(result: TribunalResult) -> Dict[str, List[str]]:
         for full in dict.fromkeys(_full(item) for item in vote.conditions if _full(item) and not _empty(item)):
             conditions.append((key, _short(full), key_words(full), _numbers(full), _negations(full), _wording(full),
                                _comparisons(full), _units(full), _amounts(full), _wording(_with_digits(full)),
-                               _amount_bindings(full), _timing(full), _joins(full)))
+                               _amount_bindings(full), _timing(full), _joins(full), full))
     voters = {key for key, _ in approving}
     for group in _groups(conditions):
         named = {member[0] for member in group}
@@ -434,6 +505,8 @@ def decision_points(result: TribunalResult) -> Dict[str, List[str]]:
         # establish their bindings, keep each wording for the owner to decide.
         if any(len(member[3]) > 1 for member in group):
             same_terms = same_terms and len({member[10] for member in group}) == 1
+        # 10.49.1: opposite actions, and a "not" that applies to different things.
+        same_terms = same_terms and not _opposed([member[13] for member in group])
         if named == voters and same_terms:
             if len({member[5] for member in group}) == 1:
                 points["settled"].append(group[0][1] + ("" if len(voters) == 1 else " (every approving voter)"))

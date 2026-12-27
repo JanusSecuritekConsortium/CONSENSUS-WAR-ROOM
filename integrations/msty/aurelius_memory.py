@@ -139,6 +139,17 @@ def _repair(db: sqlite3.Connection, state: dict, stamp: str) -> int | None:
                 restored += 1
     # 10.6.0 (Codex review 30 Nov, approved 1 Dec 2026): a fact Msty Go saved itself under a plain key ("medication")
     # was never checked; anything that looks like health, money or beliefs is marked private here, as remember() does.
+    marked = _mark_private(facts)
+    state['changes_since_last_revision'] = [
+        (f'Put back {restored} fact(s) that a save by Msty Go dropped or cut' if restored
+         else 'Arranged again after a save by Msty Go') + (f'; marked {marked} private' if marked else '')]
+    _save_revision(db, state, 'repair', stamp)
+    return restored
+
+
+def _mark_private(facts: list) -> int:
+    """Give every current fact that looks like health, money or beliefs its private key, in this list only (nothing is
+    saved here). Returns how many were marked."""
     marked = 0
     for fact in facts:
         key = str(fact.get('key', ''))
@@ -155,11 +166,7 @@ def _repair(db: sqlite3.Connection, state: dict, stamp: str) -> int | None:
                 target = f'{category}.{plain}_from_msty'
             fact['key'] = target
             marked += 1
-    state['changes_since_last_revision'] = [
-        (f'Put back {restored} fact(s) that a save by Msty Go dropped or cut' if restored
-         else 'Arranged again after a save by Msty Go') + (f'; marked {marked} private' if marked else '')]
-    _save_revision(db, state, 'repair', stamp)
-    return restored
+    return marked
 
 
 def arrange(state: dict) -> None:
@@ -268,6 +275,9 @@ def recall(query: str = '', *, include_private: bool = True, only_private: bool 
                 state, revision = _load(db)
         except (ValueError, sqlite3.Error, OSError):
             pass  # a busy database: answer from what is there, and the next save or night run repairs it
+    # 10.49.1 (Codex's deep review, 27 Dec 2026): what is private never depends on that repair having worked. With the
+    # database busy, a fact Msty Go had saved under a plain key was given to Claude and Codex as an ordinary one.
+    _mark_private(state['facts'])
     words = re.findall(r'[^\W_]+', query.casefold())
     facts = [fact for fact in state['facts'] if fact.get('status', 'current') == 'current']
     visible = [fact for fact in facts if (bool(category_of(fact.get('key', ''))) == only_private if only_private
@@ -498,9 +508,16 @@ def _fact_rows(facts: list) -> list[str]:
     return rows or ['| (nothing yet) | | |']
 
 
+def _page_facts(state: dict) -> list:
+    """Copies of the current facts, each that looks private under its private key (10.49.1), whoever saved it."""
+    facts = [dict(fact) for fact in _current(state.get('facts', []))]
+    _mark_private(facts)
+    return facts
+
+
 def obsidian_page(state: dict, revision: int) -> str:
     """The Obsidian view of the shared memory (10.4.0): every current fact except private ones."""
-    facts = [f for f in state.get('facts', []) if f.get('status', 'current') == 'current']
+    facts = _page_facts(state)
     shown = [f for f in facts if not category_of(f.get('key', ''))]
     hidden = len(facts) - len(shown)
     lines = ['# Shared memory', '',
@@ -518,7 +535,7 @@ def obsidian_page(state: dict, revision: int) -> str:
 def private_obsidian_page(state: dict, revision: int) -> str:
     """The private page: private facts only. Claude and Codex must not open it without the owner's yes. Its file
     keeps its 10.4.0 name, which the agents' rules point to, though it also holds politics and beliefs since 10.5.0."""
-    facts = [f for f in state.get('facts', []) if f.get('status', 'current') == 'current']
+    facts = _page_facts(state)
     lines = ['# Health, money, politics and beliefs (private)', '',
              "**Private.** Claude and Codex must not open this page unless the owner says yes in that conversation. "
              'AURELIUS reads these facts on this PC. Any of the three may update them when the owner mentions a health, '

@@ -79,7 +79,14 @@ def apply(db, thread: dict, result: dict, now: datetime, settings: dict, availab
                 fields=dict(base, title=f'Waiting for {name}', urgent=0, first_seen_at=last['at'])))
     else:
         for item in open_items(db, key, 'waiting'):
-            store.close_from_source(db, item['id'], 'answered', now)
+            # 10.49.1 (Codex's deep review, 27 Dec 2026): "I'll send the report tomorrow" is not the report. While the
+            # contact still owes the next step, the wait stays open, with its first date and the newest summary.
+            if result['waiting_on'] == 'contact':
+                if level != 'low':
+                    store.upsert_from_source(db, key=item['key'], kind='waiting', state=WAITING_ON_OTHER, now=now,
+                                             fields=dict(base, title=item['title'], urgent=0))
+            else:
+                store.close_from_source(db, item['id'], 'answered', now)
             touched.append(item['id'])
         if result['waiting_on'] == 'owner' and result['needs_reply'] and level != 'low':
             reply_key = f'{key}:reply:{last["id"]}'

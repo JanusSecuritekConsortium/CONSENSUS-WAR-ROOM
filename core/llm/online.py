@@ -598,6 +598,35 @@ ANTIGRAVITY_PERMISSIONS = {
 }
 
 
+# The Codex voter (10.49.1, Codex's deep review of 27 Dec 2026). "--sandbox read-only" limits what a command may do; it
+# does not take the tools away. Checked with codex-cli 0.163.0 against a stand-in server: with only the sandbox, the model
+# could read a file anywhere on this PC through its image viewer, and no event in the output showed it. With these
+# settings every such call is refused ("code-mode host is disabled"), and the project's AGENTS.md, the list of installed
+# skills and the folder names are no longer sent along with each vote. --strict-config, and Codex refusing a feature
+# name it does not know, make the voter fail when a later version renames one of them, instead of running with tools.
+# tests/test_codex_voter_isolation.py repeats the check with the installed tool.
+CODEX_FEATURES_OFF = (
+    "code_mode_host", "shell_tool", "unified_exec", "view_image", "multi_agent", "apps", "plugins", "hooks", "goals",
+    "browser_use", "browser_use_external", "in_app_browser", "computer_use", "image_generation", "sleep_tool",
+    "skill_search", "tool_suggest")
+CODEX_SETTINGS = ("web_search=disabled", "agents.enabled=false", "project_doc_max_bytes=0",
+                  "skills.include_instructions=false", "include_environment_context=false")
+# The only things a tribunal answer consists of; anything else in the output is a tool at work.
+CODEX_ANSWER_ITEMS = frozenset({"agent_message", "reasoning", "error"})
+
+
+def _codex_home() -> Path:
+    """The Codex voter's own profile folder. Codex always sends the AGENTS.md of its profile and has no setting to leave
+    it out, so the voter never uses the owner's profile, whose instructions are personal. It needs its own sign-in."""
+    from core.paths import SYSTEM_ROOT
+
+    folder = SYSTEM_ROOT / ".local" / "voter-codex"
+    folder.mkdir(parents=True, exist_ok=True)
+    if any(folder.glob("AGENTS*.md")):
+        raise OnlineModelError(f"The Codex voter's profile must not hold an AGENTS.md file ({folder}).")
+    return folder
+
+
 def _cli_workdir() -> Path:
     """An empty folder: the tools run here so they never see or touch CONSENSUS files."""
     from core.paths import SYSTEM_ROOT
@@ -623,8 +652,11 @@ def cli_command(route: OnlineRoute, system_text: str, prompt_file: Path, system_
         return [exe, "--sandbox", "--disable-slash-commands", "--settings", str(system_file),
                 "--model", selected, "--input-format", "stream-json", "--output-format", "stream-json"]
     if name == "codex-cli":
+        closed = [part for feature in CODEX_FEATURES_OFF for part in ("--disable", feature)]
+        closed += [part for value in CODEX_SETTINGS for part in ("-c", value)]
         return [exe, "exec", "--skip-git-repo-check", "--sandbox", "read-only", "--ephemeral", "--ignore-user-config",
-                "--ignore-rules", "--color", "never", "--json", "-o", str(output_file), *model, "-"]
+                "--ignore-rules", "--strict-config", *closed, "--color", "never", "--json", "-o", str(output_file),
+                *model, "-"]
     return [exe, "--prompt-file", str(prompt_file), "--system-prompt-override", system_text,
             "--output-format", "plain", "--disable-web-search", "--no-subagents", "--max-turns", "1",
             "--permission-mode", "dontAsk", *model]
@@ -633,6 +665,8 @@ def cli_command(route: OnlineRoute, system_text: str, prompt_file: Path, system_
 def _cli_env(provider: Provider) -> Dict[str, str]:
     env = {key: value for key, value in os.environ.items() if key not in provider.strip_env}
     env["NO_COLOR"] = "1"
+    if provider.name == "codex-cli":
+        env["CODEX_HOME"] = str(_codex_home())
     return env
 
 
@@ -675,12 +709,20 @@ def _cli_result(route: OnlineRoute, stdout: str, output_file: Path) -> OnlineRes
         return OnlineResult(str(data.get("result") or ""), tokens_in, int(usage.get("output_tokens") or 0))
     if route.provider.name == "codex-cli":
         text = output_file.read_text(encoding="utf-8") if output_file.is_file() else ""
-        for line in reversed(stdout.splitlines()):
+        events = []
+        for line in stdout.splitlines():
             try:
                 event = json.loads(line)
             except json.JSONDecodeError:
                 continue
-            if not isinstance(event, dict) or event.get("type") != "turn.completed":
+            if isinstance(event, dict):
+                events.append(event)
+        for event in events:
+            item = event.get("item")
+            if isinstance(item, dict) and item.get("type") not in CODEX_ANSWER_ITEMS:
+                raise OnlineModelError("ChatGPT attempted to use a tool; its answer was discarded.")
+        for event in reversed(events):
+            if event.get("type") != "turn.completed":
                 continue
             usage = event.get("usage")
             if isinstance(usage, dict):
@@ -764,6 +806,8 @@ def _call_cli(route: OnlineRoute, system: str, prompt: str, timeout: float, cont
             message = lines[-1][:200] if lines else f"exit code {process.returncode}"
             if any(word in message.lower() for word in ("sign", "login", "auth")):
                 message = f"not signed in ({message})"
+                if route.provider.name == "codex-cli":
+                    message = "its own profile is not signed in yet (see docs/ONLINE_MODELS.md)"
             raise OnlineModelError(f"{route.provider.label} failed: {message}")
         return _cli_result(route, stdout, output_file)
 

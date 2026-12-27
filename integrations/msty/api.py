@@ -2066,7 +2066,10 @@ def create_api_app(config: RuntimeConfig, nodes: Dict[str, NodeIdentity]):
 
     @app.post("/migrate-history")
     def migrate_history() -> Dict[str, Any]:
-        migrated = migrate_legacy_history()
+        try:
+            migrated = migrate_legacy_history()
+        except RuntimeError as exc:  # a damaged history is left as it is (10.49.1)
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         return {"migrated": migrated, "history_path": str(HISTORY_PATH)}
 
     return app

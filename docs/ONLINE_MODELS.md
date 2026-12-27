@@ -13,13 +13,26 @@ deliberation makes 3 calls per voter, which count toward your plan's usage limit
 | Setting | Tool | Signed in with | Sign in once with |
 |---|---|---|---|
 | `claude-cli:sonnet` (or `opus`, `haiku`) | Claude Code (`claude`) | Claude Pro/Max | `claude` then `/login` |
-| `codex-cli:default` (or a model name) | Codex CLI (`codex`) | ChatGPT Plus/Pro | `codex login` |
+| `codex-cli:default` (or a model name) | Codex CLI (`codex`) | ChatGPT Plus/Pro | its own sign-in, see below |
 | `antigravity-cli:gemini-4-hydrogen-medium` | Google Antigravity CLI (`agy`) | Google account with available Antigravity quota | Run `agy` and sign in |
 | `grok-cli:default` | Grok CLI (`grok`) | SuperGrok / X Premium | `grok login` |
 
 The tools run in an empty folder (`.local\voter-cli`) with their own tools, web search and
 plugins switched off. Any API key for the same company is removed from their environment so
 that the subscription is used.
+
+**ChatGPT needs its own sign-in (since 10.49.1).** Codex always sends the `AGENTS.md` instructions
+of its profile, and has no setting to leave them out, so the voter uses a separate, empty profile
+(`.local\voter-codex`) and never your own. Sign it in once, from the CONSENSUS folder:
+
+```powershell
+$env:CODEX_HOME = "$PWD\.local\voter-codex"; codex login; Remove-Item Env:CODEX_HOME
+```
+
+Its tools (files, commands, images, web, helper agents) are switched off one by one, because its
+read-only sandbox alone still let the model open files. If a later Codex version renames one of
+those switches, the voter fails and its backup or local model answers instead.
+`tests/test_codex_voter_isolation.py` checks this with the installed tool.
 
 Antigravity uses the signed-in Google account, not a Gemini API key. It sends a
 single turn via stdin from a temporary empty workspace, with per-run restrictions

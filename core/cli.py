@@ -518,7 +518,10 @@ def main() -> None:
         return
 
     if args.migrate_history:
-        migrated = migrate_legacy_history()
+        try:
+            migrated = migrate_legacy_history()
+        except RuntimeError as exc:  # a damaged history is left as it is (10.49.1)
+            parser.exit(1, f"Nothing was migrated. {exc}\n")
         print(f"Migrated {migrated} legacy records into: {HISTORY_PATH}")
         if not args.query and not args.api:
             return
