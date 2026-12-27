@@ -20,7 +20,8 @@ from uuid import uuid4
 
 PACK_ID = 'aurelius-shared-persistent-memory'
 PACK_TITLE = 'Aurelius — Shared Memory (Telegram + Mobile)'
-SECRET = re.compile(r'-----BEGIN .*PRIVATE KEY|\b(?:password|passwd|api[_ -]?key|bot[_ -]?token|access[_ -]?token|secret)\s*[:=]\s*\S+|\b\d{8,12}:[A-Za-z0-9_-]{30,}\b', re.I)
+# (?<![^\W_]) starts a label after an underscore too: "SMTP_PASSWORD=x", "client_secret=x" (27 Dec 2026 review).
+SECRET = re.compile(r'-----BEGIN .*PRIVATE KEY|(?<![^\W_])(?:password|passwd|api[_ -]?key|bot[_ -]?token|access[_ -]?token|secret)\s*[:=]\s*\S+|\b\d{8,12}:[A-Za-z0-9_-]{30,}\b', re.I)
 
 
 # Private categories (10.4.0, owner 30 Nov 2026): health and financial facts are read only by Aurelius, which runs on

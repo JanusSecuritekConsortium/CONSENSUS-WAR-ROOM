@@ -193,7 +193,7 @@ def retrieve_relevant_context(
         item["source"] = f"{DECISION_SOURCE}{item.get('session_id')}"
         # The conditions are only in the passage: beside it as well they would be printed twice in every prompt.
         item["text"] = decision_passage({**item, "decision_points": points.get(str(item.get("session_id")))})
-    record = track_record(path=outcomes_path, history_path=history_path) if outcomes else {}
+    record = track_record(path=outcomes_path, history_path=history_path, session_path=session_path) if outcomes else {}
 
     return {
         "query": query,

@@ -99,7 +99,8 @@ class TribunalJobTest(unittest.TestCase):
         started = self.start("  Should   we move the backups? ")
         self.assertEqual(started["status"], "queued")
         self.assertEqual(self.launched, [started["ticket"]])
-        self.assertEqual(job.status(started["ticket"], jobs_dir=self.jobs)["query"], "Should we move the backups?")
+        self.assertEqual(job.status(started["ticket"], jobs_dir=self.jobs)["query"],
+                         "Should   we move the backups?")  # as written, ends trimmed (proposal 78)
 
     def test_only_one_deliberation_at_a_time(self):
         first = self.start()
@@ -257,7 +258,7 @@ class TribunalJobTest(unittest.TestCase):
         self.assertEqual(seen["paused"]["questions"][0]["asks"], ["What power does it draw?"])
         self.assertEqual((seen["busy"]["status"], seen["busy"]["questions"][0]["agent"]), ("busy", "AETERNUM"))
         self.assertFalse(seen["gpu_busy"])  # the models are idle while it waits
-        self.assertEqual(seen["reply"], "150 W in total")
+        self.assertEqual(seen["reply"], "150 W  in total")  # as written, ends trimmed (proposal 78)
         self.assertEqual(record["status"], "finished")
         self.assertEqual(record["owner_rounds"][0]["outcome"], "answered")
         self.assertNotIn("questions", record)

@@ -171,9 +171,9 @@ def test_a_second_malformed_online_answer_moves_on(monkeypatch, online_route):
 
 def test_the_correction_respects_the_online_token_budget(monkeypatch, online_route):
     online, runtime, route, session = online_route
-    monkeypatch.setenv("CONSENSUS_ONLINE_TOKEN_BUDGET", "100")
+    monkeypatch.setenv("CONSENSUS_ONLINE_TOKEN_BUDGET", "20000")
     calls = []
-    monkeypatch.setattr(online, "complete", lambda *a, **kw: calls.append(1) or online.OnlineResult("no format", 90, 20))
+    monkeypatch.setattr(online, "complete", lambda *a, **kw: calls.append(1) or online.OnlineResult("no format", 19990, 20))
     with pytest.raises(online.OnlineModelError, match="used up"):
         runtime._generate_online_response(route, session, "Synthetic prompt", _context(), "base")
     assert len(calls) == 1

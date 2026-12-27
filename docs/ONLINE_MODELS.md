@@ -99,10 +99,10 @@ falling back to its local model. Voters without an online model never use the ba
   packets are still sent online. Set `CONSENSUS_ONLINE_SHARE_PERSONAL=1` to share the brief and the
   earlier votes.
 - **Token budget.** `CONSENSUS_ONLINE_TOKEN_BUDGET` (default 250000) uses reported usage where
-  available, including usage reported by the Codex CLI. Codex and Grok subscription calls
-  reserve a conservative estimate before starting, based on the prompt's UTF-8 size and the
-  requested output allowance. The estimate is used when usage is unavailable. Later calls
-  fall back to local models when the budget is exhausted.
+  available, including usage reported by the Codex CLI. Before every online call a conservative
+  estimate is made from the prompt's UTF-8 size and the requested output allowance; a call that
+  might not fit is not made, and the local model answers instead (since 10.49.2 for API routes
+  too). Subscription calls also reserve that estimate, and it is used when usage is unavailable.
 - **Switch off:** `CONSENSUS_ONLINE_MODELS=0` sends every voter back to its local model.
 - **Keys** are sent only in the provider's request header and never appear in logs, errors,
   transcripts or the status command.

@@ -316,18 +316,20 @@ class MstyRuntime:
             if deliberation_id and used >= budget:
                 raise online.OnlineModelError(f"Online token budget for this deliberation is used up ({used}/{budget}).")
             call_prompt = prompt + correction + execution_line
-            if reserve_usage:
+            # Use one token per UTF-8 input byte plus the requested output allowance. A call that might not fit is not
+            # made, on every online route (proposal 79; before, only on the subscription ones), so the local model
+            # answers instead of the vote going over its budget.
+            estimated_input = len(system_prompt.encode("utf-8")) + len(call_prompt.encode("utf-8"))
+            if route.provider.name == "antigravity-cli":
+                estimated_input += online.ANTIGRAVITY_CONTEXT_RESERVE
+            estimated_output = max(max_tokens, online.MIN_OUTPUT_TOKENS)
+            estimated_total = estimated_input + estimated_output
+            if deliberation_id and used + estimated_total > budget:
+                raise online.OnlineModelError(
+                    f"Estimated {'subscription' if reserve_usage else 'online'} call exceeds the remaining online token budget.")
+            if reserve_usage and deliberation_id:
                 # Reserve before launch in case usage is missing or the invocation fails.
-                # Use one token per UTF-8 input byte plus the requested output allowance.
-                estimated_input = len(system_prompt.encode("utf-8")) + len(call_prompt.encode("utf-8"))
-                if route.provider.name == "antigravity-cli":
-                    estimated_input += online.ANTIGRAVITY_CONTEXT_RESERVE
-                estimated_output = max(max_tokens, online.MIN_OUTPUT_TOKENS)
-                estimated_total = estimated_input + estimated_output
-                if deliberation_id and used + estimated_total > budget:
-                    raise online.OnlineModelError("Estimated subscription call exceeds the remaining online token budget.")
-                if deliberation_id:
-                    self._online_tokens[deliberation_id] = used + estimated_total
+                self._online_tokens[deliberation_id] = used + estimated_total
             started = time.perf_counter()
             try:
                 result = online.complete(

@@ -11,6 +11,7 @@ import threading
 import time
 from typing import Any, Callable, Optional
 
+from core.llm.generation import SubmissionCancelled
 from core.logging import log_error
 
 ANSWER_WAIT_SECONDS = 24 * 60 * 60  # same as a background vote: then the vote ends with its result
@@ -54,8 +55,25 @@ class GuiOwnerAsker:
             holder["answer"] = " ".join(str(answer or "").split()) or None
             replied.set()
 
-        self.show(questions, reply)
-        self.alert(questions)
+        # A window that cannot show the questions must not cost the finished rounds: the vote ends with its current
+        # result, as SKIP does (27 Dec 2026 review). A failing alert only leaves the owner without the alert.
+        try:
+            self.show(questions, reply)
+        except SubmissionCancelled:
+            raise
+        except Exception as error:
+            log_error("gui_question_dialog_open_failed", error, {})
+            try:
+                self.dismiss()
+            except Exception as closing:
+                log_error("gui_question_dialog_close_failed", closing, {})
+            return None
+        try:
+            self.alert(questions)
+        except SubmissionCancelled:
+            raise
+        except Exception as error:
+            log_error("gui_question_alert_failed", error, {})
         deadline = self.clock() + self.wait_seconds
         try:
             while not replied.wait(CHECK_SECONDS):

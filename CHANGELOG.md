@@ -1,5 +1,36 @@
 # Changelog
 
+## 10.49.2 - empty reasons, settings-file passwords and five approved faults (2026-12-28)
+
+The fault found in the night vote of 27 Dec, five small fixes from that evening's review, and five approved faults
+(owner, 26 Dec: "Yes, include them").
+
+Voters:
+
+- **Two quote marks alone no longer count as a reason.** A voter that writes `""` as its reason for changing its vote is
+  asked for one, and no empty "Review requested" is shown.
+- **Questions sent from the phone, Claude, Codex or the web keep their line breaks** (78), so a list, a table or code
+  reaches the voters as written. The owner's answers from there do too. Questions from other systems stay on one line.
+- **An online voter's call that might go over the vote's token budget is not made** (79); its local model answers. Until
+  now only the subscription routes checked this first.
+- **With personal sharing off, the voters' track record is withheld too** when there are no earlier votes beside it.
+- **Swapped actions are no longer "Settled"**: "allow retrieval but block deletion" against "block retrieval but allow
+  deletion" goes to "For you to decide". Verdicts are not affected.
+
+Window and records:
+
+- **An error while the question window opens no longer loses a finished vote.** It ends with its current result, as with
+  SKIP.
+- **A vote without a decision trace can be inspected** (87): the trace viewer lists it from the saved history.
+- **The live Decision Explorer no longer counts the earlier answer of a voter that was not asked** (85).
+- **An outcome can be recorded for a vote that only session memory holds** (83), and it counts in the track record.
+
+AURELIUS and the vault search:
+
+- **Passwords in the style of a settings file** (`SMTP_PASSWORD=x`, `client_secret=x`) are left out of the vault search
+  and refused by the shared memory.
+- **A promise that arrives before the first scan is tracked** under "Waiting on others", dated from the request.
+
 ## 10.49.1 - five faults from Codex's deep review (2026-12-27)
 
 Codex reviewed the whole program and Claude checked each finding against the code before fixing it.

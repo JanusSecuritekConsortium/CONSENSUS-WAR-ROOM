@@ -78,7 +78,8 @@ def apply(db, thread: dict, result: dict, now: datetime, settings: dict, availab
             touched.append(store.upsert_from_source(db, key=wait_key, kind='waiting', state=WAITING_ON_OTHER, now=now,
                 fields=dict(base, title=f'Waiting for {name}', urgent=0, first_seen_at=last['at'])))
     else:
-        for item in open_items(db, key, 'waiting'):
+        waiting = open_items(db, key, 'waiting')
+        for item in waiting:
             # 10.49.1 (Codex's deep review, 27 Dec 2026): "I'll send the report tomorrow" is not the report. While the
             # contact still owes the next step, the wait stays open, with its first date and the newest summary.
             if result['waiting_on'] == 'contact':
@@ -88,6 +89,13 @@ def apply(db, thread: dict, result: dict, now: datetime, settings: dict, availab
             else:
                 store.close_from_source(db, item['id'], 'answered', now)
             touched.append(item['id'])
+        if not waiting and sent_positions and result['waiting_on'] == 'contact' and level != 'low':
+            # The request and the promise can both arrive before a scan sees the thread (27 Dec 2026 review): the
+            # wait then starts here, dated from the owner's message. One the owner closed under this key stays closed.
+            asked = messages[sent_positions[-1]]
+            touched.append(store.upsert_from_source(db, key=f'{key}:wait:{asked["id"]}', kind='waiting',
+                state=WAITING_ON_OTHER, now=now,
+                fields=dict(base, title=f'Waiting for {name}', urgent=0, first_seen_at=asked['at'])))
         if result['waiting_on'] == 'owner' and result['needs_reply'] and level != 'low':
             reply_key = f'{key}:reply:{last["id"]}'
             for item in open_items(db, key, 'reply'):

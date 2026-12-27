@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional
 import uuid
 
 from core.history import _acquire_lock, _release_lock, is_real_decision
-from core.paths import DECISION_STORE_DIR, HISTORY_PATH
+from core.paths import DECISION_STORE_DIR, HISTORY_PATH, SESSION_MEMORY_PATH
 
 # Beside the shared decision history (proposal 58, 10.24.0), so the desktop and phone votes share their outcomes.
 OUTCOMES_PATH = DECISION_STORE_DIR / "memory" / "outcomes.json"
@@ -88,11 +88,37 @@ def _decisions_strict(history_path: Path) -> List[Dict[str, Any]]:
     return [item for item in payload if isinstance(item, dict) and is_real_decision(item)]
 
 
+def _session_decisions(history_path: Path, session_path: Optional[Path]) -> List[Dict[str, Any]]:
+    """Real decisions of session memory in the history's layout (proposal 83, owner 26 Dec 2026: "Yes, include them").
+
+    A vote whose history save failed lives only there; the voters are shown it as an earlier vote, so its outcome can
+    be recorded and counts too. The default session file belongs to the default history only."""
+    if session_path is None:
+        if history_path != HISTORY_PATH:
+            return []
+        session_path = SESSION_MEMORY_PATH
+    from core.memory.session import load_session_memory
+    return [{**item, "query": item.get("query") or item.get("proposal"),
+             "votes": item.get("votes") or item.get("monolith_votes") or {}}
+            for item in load_session_memory(session_path).get("sessions", [])
+            if isinstance(item, dict) and item.get("session_id") and is_real_decision(item)]
+
+
+def _all_decisions(history_path: Path, session_path: Optional[Path]) -> List[Dict[str, Any]]:
+    """The history's real decisions, plus those that only session memory holds."""
+    history = _decisions(history_path)
+    known = {str(item.get("session_id")) for item in history}
+    return history + [item for item in _session_decisions(history_path, session_path)
+                      if str(item["session_id"]) not in known]
+
+
 def record_outcome(session_id: str, *, followed: bool, result: str, note: str = "",
-                   path: Path = OUTCOMES_PATH, history_path: Path = HISTORY_PATH, now: Optional[str] = None) -> Dict[str, Any]:
+                   path: Path = OUTCOMES_PATH, history_path: Path = HISTORY_PATH, now: Optional[str] = None,
+                   session_path: Optional[Path] = None) -> Dict[str, Any]:
     if result not in RESULTS:
         raise ValueError(f"Result must be one of: {', '.join(RESULTS)}")
-    if not any(str(item.get("session_id")) == session_id for item in _decisions_strict(history_path)):
+    if (not any(str(item["session_id"]) == session_id for item in _session_decisions(history_path, session_path))
+            and not any(str(item.get("session_id")) == session_id for item in _decisions_strict(history_path))):
         raise ValueError(f"No real decision with session id {session_id}")
     outcome = {"followed": bool(followed), "result": result, "note": " ".join(note.split())[:500], "recorded_at": now or _now()}
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -141,12 +167,12 @@ def describe(outcome: Optional[Dict[str, Any]]) -> str:
 
 
 def pending_outcomes(min_age_days: int = 7, *, path: Path = OUTCOMES_PATH, history_path: Path = HISTORY_PATH,
-                     now: Optional[datetime] = None) -> List[Dict[str, Any]]:
+                     now: Optional[datetime] = None, session_path: Optional[Path] = None) -> List[Dict[str, Any]]:
     """Real decided verdicts at least `min_age_days` old with no outcome yet, oldest first."""
     outcomes = load_outcomes(path)
     cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=min_age_days)
     pending = []
-    for item in _decisions(history_path):
+    for item in _all_decisions(history_path, session_path):
         if str(item.get("verdict") or "").upper() not in DECIDED or str(item.get("session_id")) in outcomes:
             continue
         try:
@@ -158,7 +184,8 @@ def pending_outcomes(min_age_days: int = 7, *, path: Path = OUTCOMES_PATH, histo
     return pending
 
 
-def track_record(*, path: Path = OUTCOMES_PATH, history_path: Path = HISTORY_PATH) -> Dict[str, Dict[str, int]]:
+def track_record(*, path: Path = OUTCOMES_PATH, history_path: Path = HISTORY_PATH,
+                 session_path: Optional[Path] = None) -> Dict[str, Dict[str, int]]:
     """Each member's right and wrong votes on followed decisions with a clear good or bad result.
 
     Proposal 84 (owner, 23 Dec 2026): "good" was read as "approving was right", so after a followed DENY that turned
@@ -167,7 +194,7 @@ def track_record(*, path: Path = OUTCOMES_PATH, history_path: Path = HISTORY_PAT
     that decided neither way (no consensus, escalated, caution) has no side to be right about and is not counted."""
     outcomes = load_outcomes(path)
     record: Dict[str, Dict[str, int]] = {}
-    for item in _decisions(history_path):
+    for item in _all_decisions(history_path, session_path):
         outcome = outcomes.get(str(item.get("session_id")))
         if not outcome or not outcome.get("followed") or outcome.get("result") not in ("good", "bad"):
             continue
@@ -186,7 +213,7 @@ def track_record(*, path: Path = OUTCOMES_PATH, history_path: Path = HISTORY_PAT
 
 
 def overview(limit: int = 10, *, path: Path = OUTCOMES_PATH, history_path: Path = HISTORY_PATH,
-             now: Optional[datetime] = None) -> Dict[str, Any]:
+             now: Optional[datetime] = None, session_path: Optional[Path] = None) -> Dict[str, Any]:
     """Recent real decisions with their outcomes, the ones still waiting for an outcome, and the track record."""
     outcomes = load_outcomes(path)
 
@@ -196,11 +223,12 @@ def overview(limit: int = 10, *, path: Path = OUTCOMES_PATH, history_path: Path 
                 "question": query[:200] + ("..." if len(query) > 200 else ""), "verdict": item.get("verdict"),
                 "outcome": describe(outcomes.get(str(item.get("session_id"))))}
 
-    decisions = sorted(_decisions(history_path), key=lambda item: str(item.get("timestamp") or ""), reverse=True)
-    record = track_record(path=path, history_path=history_path)
+    decisions = sorted(_all_decisions(history_path, session_path), key=lambda item: str(item.get("timestamp") or ""), reverse=True)
+    record = track_record(path=path, history_path=history_path, session_path=session_path)
     return {
         "recent": [brief(item) for item in decisions[:limit]],
-        "awaiting_outcome": [brief(item) for item in pending_outcomes(path=path, history_path=history_path, now=now)],
+        "awaiting_outcome": [brief(item) for item in pending_outcomes(path=path, history_path=history_path, now=now,
+                                                                    session_path=session_path)],
         "track_record": record,
         "summary": track_record_line(record) or "No followed decision has a clear good or bad outcome yet.",
         "recorded_outcomes": len(outcomes),

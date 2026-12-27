@@ -358,7 +358,24 @@ def _opposite_actions(first: str, second: str) -> bool:
         sides = [(bool(one.search(text)), bool(other.search(text))) for text in (first, second)]
         if sides in ([(True, False), (False, True)], [(False, True), (True, False)]):
             return True
+        # Both sides in both texts, but swapped: "allow retrieval but block deletion" against "block retrieval but
+        # allow deletion" (27 Dec 2026 review). What each side applies to is compared clause by clause.
+        (one_first, other_first), (one_second, other_second) = (
+            _applied_to(text, one, other) for text in (first, second))
+        if ((one_first - one_second) & (other_second - other_first)
+                or (one_second - one_first) & (other_first - other_second)):
+            return True
     return False
+
+
+def _applied_to(text: str, one: re.Pattern, other: re.Pattern) -> tuple[set, set]:
+    """The key words of the clauses that hold only the first side of a pair of opposites, and only the second."""
+    sides: tuple[set, set] = (set(), set())
+    for clause in _CLAUSE.split(text):
+        has_one, has_other = bool(one.search(clause)), bool(other.search(clause))
+        if has_one != has_other:
+            sides[0 if has_one else 1].update(key_words(clause))
+    return sides
 
 
 _UNLESS = re.compile(r"\b(?:unless|salvo|excepto|except if|a menos que)\b", re.I)

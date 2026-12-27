@@ -411,7 +411,7 @@ def strip_personal_context(context: Dict[str, Any]) -> bool:
         memory.pop("second_brain", None)
         memory["second_brain_withheld"] = "Personal context is not shared with online models."
         stripped = True
-    if memory.get("items"):
+    if memory.get("items") or memory.get("track_record"):  # the record alone counts too (27 Dec 2026 review)
         context["memory_context"] = without_earlier_votes(memory)
         stripped = True
     return stripped

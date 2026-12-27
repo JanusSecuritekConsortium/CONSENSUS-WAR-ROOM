@@ -310,6 +310,9 @@ class GuiState:
     explorer_selection: str = ""
     explorer_tab: str = "EVIDENCE"
     deliberation_records: List[Dict[str, Any]] = field(default_factory=list)
+    # Voters not asked after another failed, with how many answers had arrived; for the Decision Explorer only
+    # (proposal 85: no new card on LIVE DELIBERATION).
+    deliberation_skips: List[tuple[int, Dict[str, Any]]] = field(default_factory=list)
     deliberation_pending: Dict[str, str] = field(default_factory=dict)
     deliberation_round: str = ""  # 10.10.0: the tribunal board's round line
     # 10.26.0: when each answering voter's current model request started and how long it may take (activity clock).
@@ -821,6 +824,7 @@ def _run_window_vote(
     state.proposal_input_text = clean_proposal
     state.current_result = None
     state.deliberation_records = []
+    state.deliberation_skips = []
     state.deliberation_pending = {}
     state.deliberation_repairs = {}
     state.sync_history = []
@@ -989,6 +993,10 @@ def _run_window_vote(
             note = f"{agent_id} not asked: {event['failed_first']} failed first in {phase}, so the round stopped"
             state.monolith_activity_states[agent_id] = "IDLE"
             state.monolith_statuses[agent_id] = "NOT_ASKED"  # not the previous round's vote
+            state.deliberation_skips = [*state.deliberation_skips, (len(state.deliberation_records), {
+                "agent_id": agent_id, "round": int(event["round"]), "phase": phase, "vote": "ABSTAIN",
+                "backend": "not-asked", "model": state.nodes[agent_id].model, "valid": False,
+                "simulation": state.config.backend == "mock"})]
             append_reasoning_event(state.reasoning_stream, note)
             state.directorate.emit(agent_id, "ASSESSMENT_SKIPPED", "DEGRADED", note, session_id)
         elif event_type == "vote_received":
@@ -1349,12 +1357,42 @@ def _history_entry_for(session_id: Any, history_path: Optional[Path] = None) -> 
     return {}
 
 
+def _untraced_history(traces: List[Dict[str, Any]], limit: int = 25) -> List[Dict[str, Any]]:
+    """Saved votes whose decision trace is missing from the log, as short stand-ins for it, oldest first (proposal 87 a).
+
+    With a full page of traces only votes newer than its oldest one count: older ones may have a trace further back.
+    """
+    global _HISTORY_HEADS
+    try:
+        stat = HISTORY_PATH.stat()
+        key = (str(HISTORY_PATH), stat.st_mtime_ns, stat.st_size)
+        if _HISTORY_HEADS[0] != key:  # read again only when a vote was saved: the viewer redraws at every keystroke
+            saved = json.loads(HISTORY_PATH.read_text(encoding="utf-8"))
+            _HISTORY_HEADS = (key, [
+                {"proposal_id": item["session_id"], "session_id": item["session_id"], "timestamp": item.get("timestamp"),
+                 "final_verdict": item.get("verdict"), "from_history": True}
+                for item in (saved if isinstance(saved, list) else [])
+                if isinstance(item, dict) and isinstance(item.get("session_id"), str) and item["session_id"]
+                and "migration" not in item])
+    except (OSError, ValueError):
+        return []
+    traced = {str(trace.get("session_id") or trace.get("proposal_id")) for trace in traces}
+    since = str(traces[0].get("timestamp") or "") if len(traces) >= limit else ""
+    return [head for head in _HISTORY_HEADS[1]
+            if head["session_id"] not in traced and str(head["timestamp"] or "") >= since][-limit:]
+
+
+_HISTORY_HEADS: tuple[Any, List[Dict[str, Any]]] = (None, [])
+
+
 def archived_inspection(trace: Dict[str, Any], history_path: Optional[Path] = None) -> Dict[str, Any]:
     """Decision Explorer state for a saved decision trace (Codex review 2026-12-17).
 
     A trace holds no proposal or summary reason; the history entry with the same session id does, so it fills them
     in. The trace format is unchanged. A trace marked as a simulation marks every record as one.
     """
+    if trace.get("from_history"):  # no trace was saved: the history entry holds the same public fields (proposal 87)
+        trace = {**trace, **_history_entry_for(trace.get("session_id"), history_path)}
     summary = decision_summary(trace)
     proposal = inspection_text(trace.get("query") or trace.get("proposal_text"))
     reason = summary["reason"]
@@ -1878,7 +1916,10 @@ def build_decision_explorer_view(state: GuiState, *, on_seek=None, on_select=Non
     if saved is not None:
         records, proposal, result = saved["records"], saved["proposal"], saved["result"]
     else:
-        records = records_from(state.deliberation_records)
+        arrived = list(state.deliberation_records)
+        for position, skipped in reversed(state.deliberation_skips):  # last first, so earlier positions stay right
+            arrived.insert(position, skipped)
+        records = records_from(arrived)
         proposal = inspection_text(state.current_proposal)
         result = {}
         if state.current_result:
@@ -1926,12 +1967,15 @@ def build_decision_trace_viewer(
 ) -> ft.Control:
     theme = state.theme
     recent = traces if traces is not None else list_recent_traces(limit=25)
+    if traces is None:
+        recent = sorted([*recent, *_untraced_history(recent)], key=lambda item: str(item.get("timestamp") or ""))
     visible_traces = list(reversed(filter_decision_traces(recent, state.trace_filter)))[:12]
     needle = state.trace_filter.strip().lower()
     if traces is None and not visible_traces and re.fullmatch(r"[0-9a-f]{12}", needle):
         # Codex review 2026-12-18: an exact id of an older vote is looked up in the whole log; partial ids are not,
         # so typing never scans the log on every keystroke.
-        older = read_trace_by_proposal_id(needle)
+        older = read_trace_by_proposal_id(needle) or next(
+            (head for head in _untraced_history([], limit=1000) if head["session_id"] == needle), None)
         if older is not None:
             visible_traces = [older]
 
@@ -3118,6 +3162,7 @@ def _page_handlers(page: ft.Page, state: GuiState) -> SimpleNamespace:
         state.proposal_expanded = False
         state.deliberation_viewer_open = state.watch_deliberation
         state.deliberation_records = []
+        state.deliberation_skips = []
         state.deliberation_pending = {}
         state.deliberation_round = ""
         state.current_result = None

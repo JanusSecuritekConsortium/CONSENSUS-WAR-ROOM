@@ -38,6 +38,7 @@ def only_peer_response_problems(errors: List[str]) -> bool:
 VOTE_FIELDS = ("VOTE", "RESULT", "CONFIDENCE", "EVIDENCE_QUALITY", "CRITICAL_RISK", "LOW_STAKES", "RATIONALE", "REASONING", "RISKS",
                "CONDITIONS", "SUGGESTIONS", "ARGUMENT", "PEER_RESPONSES", "REVIEW_REQUIRED", "REVIEW_REASON", "VOTE_CHANGE_REASON",
                "UNRESOLVED_DISAGREEMENTS")
+_ONLY_QUOTES = " \t\r\n\"'`“”‘’«»"
 
 
 # A closed text, then perhaps a semicolon standing before the next comma or closing bracket.
@@ -210,7 +211,8 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
             else:
                 structured[active_field] = parsed
         elif active_field in {"REVIEW_REASON", "VOTE_CHANGE_REASON"}:
-            structured[active_field] = value
+            # `REVIEW_REASON: ""` is a voter with nothing to say, not a reason (night vote of 27 Dec 2026).
+            structured[active_field] = value if value.strip(_ONLY_QUOTES) else ""
 
     if not reasoning_lines:
         validation_errors.append("missing rationale")

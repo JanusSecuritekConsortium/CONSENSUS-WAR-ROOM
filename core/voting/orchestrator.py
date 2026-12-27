@@ -225,7 +225,8 @@ class VotingOrchestrator:
             if self.earlier_votes_withheld:
                 log_event("earlier_votes_withheld", {"session_id": session_id, "reason": "online_voter"})
         elif keep_private and ("second_brain" in base_context["memory_context"]
-                               or base_context["memory_context"].get("items")):
+                               or base_context["memory_context"].get("items")
+                               or base_context["memory_context"].get("track_record")):
             # A route enabled mid-run must not receive turns that used the private brief or the earlier votes.
             base_context["local_only"] = True
         packets = {
@@ -255,7 +256,7 @@ class VotingOrchestrator:
                     # Owner rule (17 Nov 2026): a rerun without new information repeats the round (test vote 6),
                     # so the voters' open questions go to the owner first; no answer ends the reruns.
                     questions = owner_questions(votes)
-                    answer = " ".join(str(ask_owner(questions) or "").split()) if questions else ""
+                    answer = str(ask_owner(questions) or "").strip() if questions else ""  # lines kept (proposal 78)
                     if questions and not answer:
                         log_event("owner_questions_unanswered", {"session_id": session_id, "questions": len(questions)})
                         return

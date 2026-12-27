@@ -212,13 +212,13 @@ def test_failed_online_call_falls_back_to_the_local_model(monkeypatch):
 def test_token_budget_sends_later_rounds_to_the_local_model(monkeypatch):
     monkeypatch.setenv(online.ENV_PREFIX + AETERNUM, "openai:gpt-5")
     monkeypatch.setenv("OPENAI_API_KEY", KEY)
-    monkeypatch.setenv("CONSENSUS_ONLINE_TOKEN_BUDGET", "1000")
+    monkeypatch.setenv("CONSENSUS_ONLINE_TOKEN_BUDGET", "100000")
     calls = []
     _local_provider(monkeypatch, calls)
 
     def fake_complete(route, system, prompt, **kwargs):
         context = json.JSONDecoder().raw_decode(prompt.split("Shared machine context:\n", 1)[1])[0]
-        return online.OnlineResult(_vote(route.agent_id, context), 900, 200)
+        return online.OnlineResult(_vote(route.agent_id, context), 98000, 900)
     monkeypatch.setattr(online, "complete", fake_complete)
 
     transcript = _deliberate(MstyRuntime(RuntimeConfig(base_model="base")))

@@ -84,8 +84,9 @@ def _open(path: Path, root: Path) -> tuple[str, str] | None:
 def _private(text: str) -> bool:
     from integrations.msty.aurelius_memory import SECRET, detect_category
     # "**Password**: x" hides the label's end from the pattern, so a copy without formatting is tested too.
-    # In a table the label ends at "|" instead of ":" (proposal 112).
-    unformatted = text.translate(_FORMATTING).replace("|", ":")
+    # In a table the label ends at "|" instead of ":" (proposal 112). "_" becomes a space first: removing it joined
+    # the words of "DB_PASSWORD" (27 Dec 2026 review).
+    unformatted = text.replace("_", " ").translate(_FORMATTING).replace("|", ":")
     return bool(SECRET.search(text) or SECRET.search(unformatted) or _PASSWORD_LABEL.search(_plain(unformatted))
                 or detect_category("", text))
 

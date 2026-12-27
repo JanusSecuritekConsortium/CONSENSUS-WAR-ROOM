@@ -355,6 +355,10 @@ def memory_report(*, settings: Optional[Dict[str, Any]] = None) -> Dict[str, Any
     }
 
 
+def _as_written(text: Any) -> str:
+    return str(text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+
+
 def start(query: str, *, jobs_dir: Path = JOBS_DIR, launch: Callable[[str], None] = _launch,
           check_memory: Optional[Callable[[], Optional[str]]] = None,
           free_local_ai: Callable[[], list] = lambda: _free_local_ai(), guest: bool = False,
@@ -372,7 +376,9 @@ def start(query: str, *, jobs_dir: Path = JOBS_DIR, launch: Callable[[str], None
     guest=True is a question from another system (integrations.guest): it never unloads the owner's
     Local AI models, never learns about the owner's own deliberations, and runs as a guest deliberation.
     """
-    query = " ".join(str(query or "").split())
+    # The owner's question keeps its lines, as in the desktop window, so a list, table or code reaches the voters as
+    # written; another system's is still one line, so it cannot lay out text like a prompt section (proposal 78).
+    query = " ".join(str(query or "").split()) if guest else _as_written(query)
     if not query:
         raise ValueError("A question is required")
     if len(query) > MAX_QUERY_CHARS:
@@ -530,7 +536,7 @@ def answer(ticket: str, text: str = "", *, stop: bool = False, question_set: Opt
             raise ValueError("This vote is being cancelled")
         if question_set is not None and question_set != record.get("question_set"):
             raise ValueError("These questions were already answered; press Refresh to see the new ones.")
-        text = " ".join(str(text or "").split())
+        text = _as_written(text)
         if not stop and not text:
             raise ValueError("An answer is required (or stop the questions)")
         if len(text) > MAX_ANSWER_CHARS:

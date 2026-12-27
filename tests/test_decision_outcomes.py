@@ -100,8 +100,8 @@ class DecisionOutcomesTest(unittest.TestCase):
         from unittest import mock
         with mock.patch.object(outcomes, "OUTCOMES_PATH", self.store), mock.patch.object(outcomes, "HISTORY_PATH", self.history), \
                 mock.patch.object(outcomes.record_outcome, "__defaults__", None), \
-                mock.patch.object(outcomes.record_outcome, "__kwdefaults__", {"note": "", **self.paths, "now": None}), \
-                mock.patch.object(outcomes.overview, "__kwdefaults__", {**self.paths, "now": None}):
+                mock.patch.object(outcomes.record_outcome, "__kwdefaults__", {"note": "", **self.paths, "now": None, "session_path": None}), \
+                mock.patch.object(outcomes.overview, "__kwdefaults__", {**self.paths, "now": None, "session_path": None}):
             saved = server.call_tool("tribunal_record_outcome", {"session_id": "gpu", "followed": True, "result": "bad"})
             self.assertEqual(saved["described"], "followed, turned out bad")
             view = server.call_tool("tribunal_track_record", {"limit": 2})
