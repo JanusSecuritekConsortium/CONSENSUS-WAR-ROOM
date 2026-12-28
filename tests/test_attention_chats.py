@@ -141,7 +141,7 @@ class WhatsAppTests(unittest.TestCase):
         self.live('status@broadcast', 'a status', mid='S1')
         from neonize.proto.waE2E.WAWebProtobufsE2E_pb2 import Message
         self.live('12025550101@s.whatsapp.net', Message(), mid='R1')  # a reaction or protocol message
-        chats, status = whatsapp.fetch(whatsapp.utcnow(), 60, 60)
+        chats, status = whatsapp.fetch(NOW, 60, 60)  # the test's own clock: with the real one it failed 60 days on
         self.assertEqual(status, {'status': 'ok', 'chats': 1})
         [chat] = chats
         self.assertEqual((chat['address'], chat['name']), ('+12025550101', 'Laura'))
