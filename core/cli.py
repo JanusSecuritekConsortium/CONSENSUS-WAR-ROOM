@@ -13,6 +13,7 @@ from config.runtime import RuntimeConfig, apply_cli_overrides, load_runtime_conf
 from core.active_compile import compile_active_sources, print_compile_report
 from core.health import print_health_report, run_health_check
 from core.history import migrate_legacy_history
+from core.llm.generation import GenerationControl
 from core.logging import log_event
 from core.paths import CONFIG_PATH, HISTORY_PATH
 from core.tribunal import Tribunal
@@ -554,7 +555,9 @@ def main() -> None:
         render_boot(theme, seed=args.seed, provider_status=provider_status)
     render_node_roster(theme, nodes)
 
-    runtime = MstyRuntime(config)
+    # One limit for a voter's whole answer, as phone, MCP and web votes have since 10.39.0 (proposal 124, owner 28 Dec
+    # 2026: "Yes, add it"). It also streams the answer, so a night test vote runs the way a phone vote does.
+    runtime = MstyRuntime(config, generation_control=GenerationControl(timeout=float(config.generation_timeout_seconds)))
     rules = ConsensusRules(
         minimum_confidence=config.minimum_confidence,
         quorum=config.quorum,

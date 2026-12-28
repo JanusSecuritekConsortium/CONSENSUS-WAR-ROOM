@@ -1,5 +1,11 @@
 # Changelog
 
+## 10.49.3 - one answer limit for command-line votes too (2026-12-28)
+
+- **A command-line vote now limits a voter's whole answer time** (proposal 124; owner, 28 Dec: "Yes, add it"), as phone,
+  MCP and web votes have since 10.39.0. Until now its limit counted only silence. The answer is also streamed, so the
+  night test votes run the way a phone vote does.
+
 ## 10.49.2 - empty reasons, settings-file passwords and five approved faults (2026-12-28)
 
 The fault found in the night vote of 27 Dec, five small fixes from that evening's review, and five approved faults
