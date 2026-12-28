@@ -20,6 +20,9 @@ Start the API:
 python consensus_war_room_genesis.py --api --backend msty-local --theme eva
 ```
 
+With operator profiles and the PC check on, the window asks for a PIN once before the API starts
+([OPERATOR_LOCK.md](OPERATOR_LOCK.md)).
+
 Launch the local Flet War Room GUI:
 
 ```powershell

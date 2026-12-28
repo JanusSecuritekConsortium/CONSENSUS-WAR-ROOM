@@ -13,6 +13,7 @@ from config.runtime import RuntimeConfig, apply_cli_overrides, load_runtime_conf
 from core.active_compile import compile_active_sources, print_compile_report
 from core.health import print_health_report, run_health_check
 from core.history import migrate_legacy_history
+from core.identity.gate import unlock_command_line
 from core.llm.generation import GenerationControl
 from core.logging import log_event
 from core.paths import CONFIG_PATH, HISTORY_PATH
@@ -243,6 +244,8 @@ def main() -> None:
     parser.add_argument("--sequential", action="store_true", help="Share prior votes as context")
     parser.add_argument("--proposal-only", action="store_true",
                         help="Voters read only the proposal: no earlier votes, references, news or look-ups")
+    parser.add_argument("--vote-key-file", type=Path, default=None,
+                        help="Vote unattended with the key in this file instead of a PIN (docs/OPERATOR_LOCK.md)")
     parser.add_argument("--no-boot", action="store_true", help="Skip boot screen")
     parser.add_argument("--list-themes", action="store_true", help="Show available themes")
     parser.add_argument("--preview-theme", default=None, choices=sorted(set(THEMES.keys()) | set(THEME_ALIASES.keys())), help="Show a theme boot/loading preview and exit")
@@ -256,6 +259,16 @@ def main() -> None:
     parser.add_argument("--api-port", type=int, default=None)
     args = parser.parse_args()
     log_event("system_command", {"command": "main", "args": vars(args)})
+
+    unlocked = False
+
+    def require_operator(for_vote: bool = False) -> None:
+        """Ask who is there before a vote, the window, the API, saved decisions or a settings change. Diagnostics
+        and theme previews never ask."""
+        nonlocal unlocked
+        if not unlocked and not unlock_command_line(args.vote_key_file, for_vote=for_vote):
+            raise SystemExit(1)
+        unlocked = True
 
     if args.list_themes:
         list_themes()
@@ -293,11 +306,13 @@ def main() -> None:
             raise SystemExit(1)
         return
     if args.write_default_config:
+        require_operator()
         write_default_config(config_path)
         print(f"Default config available at: {config_path}")
         return
 
     if args.set_all_models:
+        require_operator()
         config_for_update = load_runtime_config(config_path)
         model_name = args.set_all_models.strip()
         if not model_name:
@@ -320,6 +335,7 @@ def main() -> None:
         return
 
     if args.set_model:
+        require_operator()
         agent_id = _normalize_model_agent(args.set_model[0])
         model_name = args.set_model[1].strip()
         if not model_name:
@@ -336,6 +352,7 @@ def main() -> None:
     except (OSError, ValueError, TypeError, AttributeError, KeyError):
         if not args.gui:
             raise
+        require_operator()
         from ui.flet_app import run_flet_gui
         recovery_config = apply_cli_overrides(RuntimeConfig(), args)
         recovery_config.theme = resolve_selected_gui_theme(args.theme, args.seed)
@@ -355,11 +372,13 @@ def main() -> None:
         print("CONTEXT INDEX EXISTS:", status["context_index_exists"])
         return
     if args.session_summary:
+        require_operator()
         from core.memory.session import session_summary
 
         print(session_summary())
         return
     if args.export_session:
+        require_operator()
         import shutil
         from datetime import datetime
         from core.paths import EXPORT_DIR, SESSION_MEMORY_PATH
@@ -373,6 +392,7 @@ def main() -> None:
         print(f"Session memory exported to: {target}")
         return
     if args.search_decisions is not None:
+        require_operator()
         from core.memory.retrieval import search_decisions
 
         results = search_decisions(args.search_decisions)
@@ -381,6 +401,7 @@ def main() -> None:
             print(f"- {item.get('session_id', '--')} | {item.get('verdict', '--')} | {item.get('proposal', '')[:120]}")
         return
     if args.record_outcome is not None:
+        require_operator()
         from core.memory.outcomes import describe, record_outcome
 
         if args.followed is None or args.result is None:
@@ -392,6 +413,7 @@ def main() -> None:
         print(f"OUTCOME RECORDED: {args.record_outcome} | {describe(outcome)}")
         return
     if args.pending_outcomes:
+        require_operator()
         from core.memory.outcomes import pending_outcomes
 
         pending = pending_outcomes()
@@ -400,6 +422,7 @@ def main() -> None:
             print(f"- {item.get('session_id', '--')} | {str(item.get('timestamp', ''))[:10]} | {item.get('verdict', '--')} | {str(item.get('query', '')).replace(chr(10), ' ')[:100]}")
         return
     if args.track_record:
+        require_operator()
         from core.memory.outcomes import track_record, track_record_line
 
         print(track_record_line(track_record()) or "No followed decisions with a good or bad outcome yet.")
@@ -519,6 +542,7 @@ def main() -> None:
         return
 
     if args.migrate_history:
+        require_operator()
         try:
             migrated = migrate_legacy_history()
         except RuntimeError as exc:  # a damaged history is left as it is (10.49.1)
@@ -528,10 +552,12 @@ def main() -> None:
             return
 
     if args.api:
+        require_operator()
         run_api(config, nodes)
         return
 
     if args.gui:
+        require_operator()
         from ui.flet_app import run_flet_gui
 
         run_flet_gui(
@@ -543,6 +569,7 @@ def main() -> None:
         )
         return
 
+    require_operator(for_vote=True)
     query = " ".join(args.query).strip()
     if not query:
         query = input("Proposal: ").strip()

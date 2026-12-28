@@ -72,7 +72,8 @@ def run_menu(
             say("  Check when CONSENSUS starts on this PC: "
                 + ("ON" if identity.pc_check_on() else "OFF (the profiles are used by the phone page only)"))
         say("")
-        say("1 Add profile   2 Change a PIN   3 Windows Hello on/off   4 Remove profile   5 PC check on/off   0 Finish")
+        say("1 Add profile   2 Change a PIN   3 Windows Hello on/off   4 Remove profile   5 PC check on/off   "
+            "6 New vote key   0 Finish")
         try:
             choice = ask("Choose: ").strip()
             if choice in {"0", ""}:
@@ -116,8 +117,13 @@ def run_menu(
                 identity.set_pc_check(enabled)
                 say("The PC asks who is starting CONSENSUS again." if enabled else
                     "The PC now opens CONSENSUS straight away; the phone page still asks for a profile and PIN.")
+            elif choice == "6":
+                key_file = identity.create_vote_key()
+                say(f"Vote key saved in {key_file}. An earlier key no longer works.")
+                say("Add this to the night vote's command:")
+                say(f'  --vote-key-file "{key_file}"')
             else:
-                say("Choose 0 to 5.")
+                say("Choose 0 to 6.")
         except IdentityError as exc:
             say(str(exc))
         except (EOFError, KeyboardInterrupt):
