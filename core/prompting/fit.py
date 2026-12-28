@@ -4,7 +4,7 @@ Msty's llama.cpp server gives every model CONTEXT_TOKENS (the preset's `c = 8192
 with "exceeds the available context size" before any answer, and every other model has the same limit, so the
 vote would fail. On a busy news day BELLATOR's prompt reached 9,572 tokens. Rather than fail, background extras
 are trimmed in this order until the prompt fits: archive reference passages, news citations, news items,
-AETERNUM data items, older retrieved decisions, deliberation rounds older than the latest, the data feeds'
+AETERNUM data items, older retrieved decisions, passages other voters cited, deliberation rounds older than the latest, the data feeds'
 health reports, the personal brief (shortened to its floor), the passages looked up for earlier extra rounds,
 the question lists of the owner's earlier answers, the owner's earlier answers (shortened; the latest answer is
 kept whole and every answer stays whole in the saved record), the latest earlier round, shortened to each voter's
@@ -45,6 +45,7 @@ DROPPABLE = (
     (("bellator_context_packet", "rss_intelligence", "items"), -1, 0),
     (("aeternum_data_packet", "items"), -1, 0),
     (("memory_context", "items"), -1, 0),
+    (("peer_cited_passages",), -1, 0),  # 10.49.4: a dropped one stays citable (orchestrator.carry_earlier_sources)
     # Later rounds answer the latest round: dropping it fails the vote ("peer round unavailable").
     (("deliberation", "previous_rounds"), 0, 1),
 )

@@ -74,6 +74,8 @@ def _printed_once(context: Dict[str, Any]) -> Dict[str, Any]:
         view["memory_context"] = {**memory, "second_brain": {**brief, "content": IN_EVIDENCE_PASSAGES}}
     if isinstance(view.get("owner_answers"), list):
         view["owner_answers"] = [once(item) for item in view["owner_answers"]]
+    if isinstance(view.get("peer_cited_passages"), list):  # 10.49.4: passages the other voters cited
+        view["peer_cited_passages"] = [once(item) for item in view["peer_cited_passages"]]
     if isinstance(view.get("lookup_answers"), list):
         view["lookup_answers"] = [
             {**entry, "passages": [once(item) for item in entry["passages"]]}

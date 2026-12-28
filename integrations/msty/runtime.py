@@ -339,13 +339,14 @@ class MstyRuntime:
                     control=self.generation_control,
                 )
             except online.OnlineModelError as exc:
+                # The provider gave no usage for a cut-off answer, so each one, the second too, counts as the whole
+                # estimate checked above (28 Dec 2026 review). Before, the output counted as the voter's own limit,
+                # below what was really asked for, and a second cut-off was free. Other failures stay uncounted.
+                if _cut_off(exc) and deliberation_id and not reserve_usage:
+                    self._online_tokens[deliberation_id] = used + estimated_total
                 if correction or not context.get("require_real_model") or not _cut_off(exc):
                     raise
-                # A cut-off answer gets the one second chance too (owner, 28 Nov 2026). The provider gave no usage,
-                # so the cut-off call counts as its input plus the whole output allowance.
-                if deliberation_id and not reserve_usage:
-                    self._online_tokens[deliberation_id] = (
-                        used + len(system_prompt.encode("utf-8")) + len(call_prompt.encode("utf-8")) + max_tokens)
+                # A cut-off answer gets the one second chance too (owner, 28 Nov 2026).
                 attempts.append({"model": route.label, "backend": route.backend, "status": "failed",
                                  "error_type": type(exc).__name__, "error": str(exc),
                                  "response_time": time.perf_counter() - started})

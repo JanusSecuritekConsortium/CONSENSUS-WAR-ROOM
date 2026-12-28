@@ -136,6 +136,28 @@ def peer_cited_sources(transcript: list, agent_id: str, given: Dict[str, Dict[st
     return cited
 
 
+SHORTENED = " [shortened to fit]"  # how core.prompting.fit ends a text it cut
+
+
+def peer_passages_to_show(cited: Dict[str, list], query: str, context: Dict[str, Any]) -> list[Dict[str, Any]]:
+    """The passages the other voters cited, for this voter's prompt (28 Dec 2026 review). They were citable, but the
+    voter never got to read them, so it had nothing to quote and was refused for the missing quote.
+
+    A passage the voter has too is listed as well: its own copy may be trimmed away, and evidence_passages prints an
+    equal text once. A cut copy of a text the voter has in full is left out."""
+    own: Dict[str, list[str]] = {}
+    for record in supplied_passages(query, context):
+        own.setdefault(record["source"], []).append(record["text"])
+    shown: list[Dict[str, Any]] = []
+    for records in cited.values():
+        for record in records:
+            text = str(record.get("text") or "")
+            cut = any(text != full and text.removesuffix(SHORTENED) in full for full in own.get(record.get("source"), []))
+            if text.strip() and not cut and record not in shown:
+                shown.append(deepcopy(record))
+    return shown
+
+
 def owner_questions(votes: Dict[str, Vote]) -> list[Dict[str, Any]]:
     """What each undecided voter says would settle its vote: its change condition and conditions.
 
@@ -341,6 +363,13 @@ class VotingOrchestrator:
                     "deliberation": {"round": number, "phase": phase, "total_rounds": max(len(phases), number), "rerun": rerun,
                                      "previous_rounds": deepcopy(previous_rounds)},
                 })
+                # Completed rounds only: no voter may see what another one cited in the round still going on.
+                peer_passages = peer_passages_to_show(
+                    peer_cited_sources([turn for turn in self.transcript if turn["round"] < number], agent_id, given),
+                    query, runtime_context)
+                if peer_passages:
+                    runtime_context["peer_cited_passages"] = peer_passages
+
                 def render(context: Dict[str, Any], node: NodeIdentity = node) -> str:
                     # Passages and source ids follow the context, so trimmed extras can never be cited.
                     context["evidence_passages"] = supplied_passages(query, context)
@@ -357,8 +386,13 @@ class VotingOrchestrator:
                                                         "trimmed": len(trimmed), "parts": sorted(set(trimmed)),
                                                         "prompt_chars": len(prompt)})
                 supplied_now = supplied_by_source(runtime_context)
+                without_peers = set(evidence_source_ids({
+                    key: value for key, value in runtime_context.items()
+                    if key not in ("peer_cited_passages", "evidence_passages")}))
+                readable = {record["source"] for record in runtime_context.get("peer_cited_passages") or []} - without_peers
                 kept = carry_earlier_sources(runtime_context, given.get(agent_id, {}))
-                from_peers = carry_earlier_sources(runtime_context, peer_cited_sources(self.transcript, agent_id, given))
+                from_peers = sorted(readable.union(
+                    carry_earlier_sources(runtime_context, peer_cited_sources(self.transcript, agent_id, given))))
                 for source, records in supplied_now.items():
                     seen = given.setdefault(agent_id, {}).setdefault(source, [])
                     seen.extend(record for record in records if record not in seen)
@@ -367,7 +401,7 @@ class VotingOrchestrator:
                                                        "sources": kept})
                 if from_peers:
                     log_event("peer_sources_kept", {"session_id": session_id, "agent_id": agent_id, "round": number,
-                                                    "sources": from_peers})
+                                                    "sources": from_peers, "readable": sorted(readable)})
                 self._emit(on_event, {"type": "agent_started", "round": number, "phase": phase, "agent_id": agent_id, "context": deepcopy(runtime_context)})
                 started = time.perf_counter()
                 raw = ""

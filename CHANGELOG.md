@@ -1,5 +1,26 @@
 # Changelog
 
+## 10.49.4 - limits in maths code, minus signs and passages voters can read (2026-12-29)
+
+The fault found in the night vote of 28 Dec, and four small fixes and one fault from that evening's review.
+
+Voters:
+
+- **A passage another voter cited can now be read, not only cited.** Until now it counted as supplied, but its text was
+  not in the prompt, so a voter that repeated the citation had nothing to quote and was sent back. From the second round
+  on, the prompt holds these passages, each once. When the prompt is too long they are left out before any earlier round
+  is. Nobody sees what another voter cited in a round that is still going on.
+- **A minus sign at the start of a condition is kept.** "-5 C maximum" was saved as "5 C maximum". A dash used as a
+  bullet still goes.
+- **"RISKS: none" is no longer saved as a risk called "none"**, as for conditions and suggestions.
+- **Each cut-off answer of an online voter counts in full against the vote's token budget**, the second one too.
+
+Window and lists:
+
+- **A limit written as a maths code is understood.** "$\le$ 5" is shown as "≤ 5" in the "Settled / For you to decide"
+  lists, agrees with "at most 5", and no longer counts as settled against "$\ge$ 5". Amounts of money stay as written.
+- **The owner's answer typed in the window keeps its line breaks**, as answers from the phone and the web already did.
+
 ## 10.49.3 - one answer limit for command-line votes too (2026-12-28)
 
 - **A command-line vote now limits a voter's whole answer time** (proposal 124; owner, 28 Dec: "Yes, add it"), as phone,

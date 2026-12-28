@@ -75,7 +75,10 @@ def test_56_a_voter_may_cite_an_earlier_vote_its_trimmed_prompt_left_out(monkeyp
     assert sorted({number for number, _, _ in runtime.prompts}) == [1, 2, 3]
     kept = [payload for name, payload in events if name == "earlier_sources_kept"]
     assert kept and all(item["sources"] == [EARLIER] for item in kept)
-    assert {item["agent_id"] for item in kept} == {RATIONALIS, AETERNUM, BELLATOR}
+    # Since 10.49.4 the others get to read the passage again from round 2 on, because RATIONALIS cited it.
+    assert {item["agent_id"] for item in kept} == {RATIONALIS}
+    from_peers = [payload for name, payload in events if name == "peer_sources_kept"]
+    assert {(item["agent_id"], *item["readable"]) for item in from_peers} == {(AETERNUM, EARLIER), (BELLATOR, EARLIER)}
     late = [prompt for number, agent, prompt in runtime.prompts if number >= 2 and agent == RATIONALIS]
     assert late and all(PASSAGE not in prompt for prompt in late)  # still left out of the prompt itself
 

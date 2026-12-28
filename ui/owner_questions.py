@@ -52,7 +52,9 @@ class GuiOwnerAsker:
         holder: dict[str, Optional[str]] = {"answer": None}
 
         def reply(answer: Optional[str]) -> None:
-            holder["answer"] = " ".join(str(answer or "").split()) or None
+            # The lines are kept, as for an answer from the phone, Claude or the web (proposal 78): a list or code
+            # reached the voters as one line (28 Dec 2026 review).
+            holder["answer"] = str(answer or "").replace("\r\n", "\n").replace("\r", "\n").strip() or None
             replied.set()
 
         # A window that cannot show the questions must not cost the finished rounds: the vote ends with its current

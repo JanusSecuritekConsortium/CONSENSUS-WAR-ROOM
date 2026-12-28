@@ -42,6 +42,9 @@ and "unless" (114) differ; "disability" and "stopwatch" no longer count as a "no
 logging", or "allow" and "block", have the same key words and no "not", and were listed as settled. What a "not"
 applies to counts too: "Do not store emails but log access" and "Store emails but do not log access" have one each.
 The list of opposites is short on purpose and cannot be complete; the settled line shows each voter's wording.
+
+10.49.4 (night vote of 28 Dec 2026): a limit written as a maths code ("$\\le$ 5") is read and shown as its sign ("≤ 5").
+Before, the code was no comparison, so "$\\le$ 5" and "$\\ge$ 5" could be listed as settled.
 """
 from __future__ import annotations
 
@@ -452,9 +455,27 @@ def _amount_bindings(text: str) -> tuple[str, ...]:
     return tuple(_wording(part) for part in NUMBER.split(_COMPARISON.sub(compare, text)))
 
 
+# Maths codes some models write for a sign (10.49.4), with or without the dollar signs around them.
+_MATHS_CODES = {"leqslant": "≤", "leq": "≤", "le": "≤", "geqslant": "≥", "geq": "≥", "ge": "≥", "lt": "<", "gt": ">",
+                "approx": "≈", "times": "×"}
+_MATHS_CODE = re.compile(r"\\(" + "|".join(_MATHS_CODES) + r")(?![A-Za-z])")
+_CODE_ALONE = re.compile(r"\$\s*(" + _MATHS_CODE.pattern + r")\s*\$")  # "$\le$ 5"
+# "$\le 5$" or "$x \le 5$". A dollar sign before a digit is money, so it never opens or closes such a piece.
+_CODE_IN_PIECE = re.compile(r"\$(?!\s*\d)([^$]*?" + _MATHS_CODE.pattern + r"[^$]*)\$(?!\s?\d)")
+
+
+def _plain_signs(text: str) -> str:
+    """The usual maths codes as signs. Text without such a code, and any other dollar sign, stays as written."""
+    if not _MATHS_CODE.search(text):
+        return text
+    text = _CODE_ALONE.sub(r" \1 ", text)
+    text = _CODE_IN_PIECE.sub(r"\1", text)
+    return _MATHS_CODE.sub(lambda match: f" {_MATHS_CODES[match.group(1)]} ", text).replace("\\%", "%")
+
+
 def _full(text: str) -> str:
     """The whole public text on one line: compared in full, so a difference past the shown part still counts."""
-    return " ".join(public_text(text).split())
+    return " ".join(_plain_signs(public_text(text)).split())
 
 
 def _short(text: str) -> str:

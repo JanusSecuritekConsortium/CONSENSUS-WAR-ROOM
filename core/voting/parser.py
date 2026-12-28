@@ -186,7 +186,8 @@ def parse_vote(raw: str, node: NodeIdentity, elapsed: float, backend_name: str, 
         elif active_field in {"RATIONALE", "REASONING"}:
             reasoning_lines.append(value)
         elif active_field == "RISKS":
-            risks.extend(list_items(value))
+            # "RISKS: none" is no risk (10.49.4), as for the two lists below; it was shown as "Risk: none".
+            risks.extend(item for item in list_items(value) if not is_empty_item(item))
         elif active_field == "CONDITIONS":
             # "CONDITIONS: none" is no condition (10.20.0; on 5 Dec it was listed as one for the owner to decide)
             conditions.extend(item for item in list_items(value) if not is_empty_item(item))
@@ -327,6 +328,21 @@ def is_empty_item(item: str) -> bool:
     return " ".join(str(item).lower().strip(" .;:-\t").split()) in EMPTY_ITEMS
 
 
+# Dashes that open a list item. Directly before an amount ("-5 C", "-.5%", "-$5") a dash is a minus sign.
+_BULLET = re.compile(r"-+(?!(?:[€$£¥]\s?)?[.,]?\d)")
+
+
+def _item_text(item: str) -> str:
+    """One list item without its bullet and separators. A minus sign stays (10.49.4): "-5 C maximum" was saved as
+    "5 C maximum"."""
+    item = item.rstrip(" -;\t").lstrip(" ;\t")
+    while True:
+        bullet = _BULLET.match(item)
+        if not bullet:
+            return item
+        item = item[bullet.end():].lstrip(" ;\t")
+
+
 def list_items(value: str) -> List[str]:
     """The items of a RISKS, CONDITIONS or SUGGESTIONS value.
 
@@ -340,7 +356,7 @@ def list_items(value: str) -> List[str]:
         return split_list(value)
     if not isinstance(parsed, list) or any(isinstance(item, bool) or not isinstance(item, (str, int, float)) for item in parsed):
         return split_list(value)
-    items = (" ".join(str(item).split()).strip(" -;\t") for item in parsed)
+    items = (_item_text(" ".join(str(item).split())) for item in parsed)
     return [item for item in items if item]
 
 
@@ -350,11 +366,7 @@ def split_list(value: str) -> List[str]:
     "Yes, do 104"). A line without one is an older-style list separated by commas."""
     # A comma between two digits ("1,000", "2,5%") belongs to the number, not the list.
     separator = r";" if ";" in value else r"(?<!\d),|,(?!\d)"
-    return [
-        item.strip(" -;\t")
-        for item in re.split(separator, value)
-        if item.strip(" -;\t")
-    ]
+    return [item for item in map(_item_text, re.split(separator, value)) if item]
 
 
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)?")

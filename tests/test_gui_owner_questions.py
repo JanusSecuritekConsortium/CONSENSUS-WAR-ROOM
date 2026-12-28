@@ -24,8 +24,17 @@ def test_the_owner_answer_reaches_the_rerun_and_an_alert_is_shown():
         threading.Timer(0.05, reply, args=["  The budget is 500 euros,\n by March. "]).start()
 
     asker = GuiOwnerAsker(show, alert=alerts.append)
-    assert asker(QUESTIONS) == "The budget is 500 euros, by March."
+    assert asker(QUESTIONS) == "The budget is 500 euros,\n by March."
     assert alerts == [QUESTIONS]
+
+
+@pytest.mark.parametrize("typed, reaches", [
+    ("if ready:\n    start()\nelse:\n    wait()", "if ready:\n    start()\nelse:\n    wait()"),
+    ("Yes:\r\n- blue\r- by May ", "Yes:\n- blue\n- by May"),
+    (" \r\n\t ", None),
+])
+def test_the_typed_lines_reach_the_voters(typed, reaches):  # 28 Dec 2026 review: they arrived as one line
+    assert GuiOwnerAsker(lambda questions, reply: reply(typed))(QUESTIONS) == reaches
 
 
 def test_skip_ends_the_reruns():
