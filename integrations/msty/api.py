@@ -18,6 +18,7 @@ from config.runtime import RuntimeConfig
 from config.version import SYSTEM_VERSION
 from core.analytics.decision_metrics import build_decision_summary, summary_to_csv
 from core.history import migrate_legacy_history, result_to_dict
+from core.identity import current_operator_name
 from core.llm.backends import OllamaBackend, ProviderRequestError, chat_sampling
 from core.logging import log_event
 from core.models import NodeIdentity, TribunalResult
@@ -1832,7 +1833,7 @@ def create_api_app(config: RuntimeConfig, nodes: Dict[str, NodeIdentity]):
         # background vote runs by the API's rules instead of the default settings file (10.1.0).
         settings = {**asdict(config), "backend": backend_name or config.backend}
         options = {"theme": theme_key, "sequential": sequential, "minimum_confidence": minimum_confidence,
-                   "source": "the web API", "settings": settings, **({"proposal_only": True} if proposal_only else {})}
+                   "source": "the web API", "settings": settings, "operator": current_operator_name(), **({"proposal_only": True} if proposal_only else {})}
         try:
             started = await run_in_threadpool(tribunal_job.start, query, options=options)
         except ValueError as exc:

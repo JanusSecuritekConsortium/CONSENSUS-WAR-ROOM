@@ -9,6 +9,7 @@ from core.identity.store import (
     PinCheck,
     add_operator,
     change_pin,
+    create_vote_key,
     find_operator,
     list_operators,
     lock_enabled,
@@ -17,6 +18,7 @@ from core.identity.store import (
     set_pc_check,
     set_windows_hello,
     verify_pin,
+    verify_vote_key,
 )
 
 _session_lock = threading.Lock()
@@ -46,6 +48,7 @@ __all__ = [
     "PinCheck",
     "add_operator",
     "change_pin",
+    "create_vote_key",
     "current_operator",
     "current_operator_name",
     "find_operator",
@@ -57,4 +60,5 @@ __all__ = [
     "set_windows_hello",
     "sign_in",
     "verify_pin",
+    "verify_vote_key",
 ]

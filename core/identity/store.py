@@ -39,6 +39,7 @@ ROLES = ("owner", "operator")
 PIN_MIN_LENGTH = 4
 PIN_MAX_LENGTH = 64
 NAME_MAX_LENGTH = 32
+VOTE_KEY_NAME = "Unattended vote"  # recorded as submitted_by on a vote started with the vote key
 FREE_ATTEMPTS = 3  # wrong PINs before a wait is imposed
 MAX_WAIT_SECONDS = 300
 _SCRYPT = {"n": 2**14, "r": 8, "p": 1, "dklen": 32}
@@ -260,6 +261,45 @@ def set_pc_check(enabled: bool, path: Path | None = None) -> None:
         _write(data, target)
 
 
+def vote_key_path(path: Path | None = None) -> Path:
+    """The file holding the vote key, beside the profiles."""
+    return (path or USERS_PATH).with_name("vote_key.txt")
+
+
+def create_vote_key(path: Path | None = None) -> Path:
+    """Make a new vote key for votes nobody is there to unlock, and return the file it was saved in. The profiles
+    keep only its digest. A key made earlier stops working."""
+    target = path or USERS_PATH
+    key_file = vote_key_path(target)
+    key = secrets.token_urlsafe(32)
+    salt = secrets.token_bytes(16)
+    with _changing(target):
+        data = _read(target)
+        if not data["users"]:
+            raise IdentityError("Add a profile first; without profiles no key is needed.")
+        try:
+            key_file.unlink(missing_ok=True)
+            with os.fdopen(os.open(key_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w", encoding="utf-8") as file:
+                file.write(key + "\n")
+        except OSError as exc:
+            raise IdentityError(f"The vote key could not be saved: {key_file}") from exc
+        data["vote_key"] = {"salt": salt.hex(), "digest": _digest(key, salt)}
+        _write(data, target)
+    return key_file
+
+
+def verify_vote_key(key: str, path: Path | None = None) -> bool:
+    with _lock:
+        saved = _read(path or USERS_PATH).get("vote_key")
+    if not key or not isinstance(saved, dict):
+        return False
+    try:
+        expected = _digest(key, bytes.fromhex(str(saved.get("salt", ""))))
+    except ValueError:
+        return False
+    return hmac.compare_digest(expected.encode(), str(saved.get("digest", "")).encode())
+
+
 def remove_operator(name: str, path: Path | None = None) -> None:
     target = path or USERS_PATH
     with _changing(target):
@@ -271,6 +311,8 @@ def remove_operator(name: str, path: Path | None = None) -> None:
         if others and user.get("role") == "owner" and not any(item.get("role") == "owner" for item in others):
             raise IdentityError("The last owner cannot be removed while other profiles exist.")
         data["users"] = others
+        if not others:
+            data.pop("vote_key", None)  # a key from an earlier set of profiles must not work for the next
         _write(data, target)
 
 

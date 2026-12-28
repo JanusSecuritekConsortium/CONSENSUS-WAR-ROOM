@@ -1,5 +1,17 @@
 # Changelog
 
+## 10.50.0 - the command line and the local API ask who is there (2026-12-28)
+
+Owner, 28 Dec: the identity check also covers the command line and the local API, under the same PC check switch.
+
+- **With profiles and the PC check on, `consensus_war_room_genesis.py` asks for the PIN** before a vote, the window
+  (`--gui`), the local API (`--api`), reading saved decisions or changing settings. Diagnostics, theme previews and
+  demos do not ask. With the PC check off, or without profiles, nothing changes.
+- **The API asks once, in its own window, when it starts.** Msty connects as before. Its votes record who unlocked it.
+- **Unattended votes need a vote key.** Without one, a command-line vote with nobody to type a PIN is refused at once.
+  Make the key in the profile menu (6) and add `--vote-key-file` to the night vote's command
+  (`docs/OPERATOR_LOCK.md`). The key opens only a command-line vote, recorded as "Unattended vote".
+
 ## 10.49.3 - one answer limit for command-line votes too (2026-12-28)
 
 - **A command-line vote now limits a voter's whole answer time** (proposal 124; owner, 28 Dec: "Yes, add it"), as phone,

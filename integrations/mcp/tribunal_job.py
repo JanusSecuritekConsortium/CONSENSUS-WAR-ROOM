@@ -368,7 +368,8 @@ def start(query: str, *, jobs_dir: Path = JOBS_DIR, launch: Callable[[str], None
 
     options carries a web API caller's choices for this vote: theme, sequential, minimum_confidence, source,
     and settings, the web API's own effective settings (its settings file, command-line options and the
-    request's backend), so the vote runs by the API's rules, not the default file's (10.1.0).
+    request's backend), so the vote runs by the API's rules, not the default file's (10.1.0). operator names who
+    unlocked the API; the worker records it on the decision (10.50.0).
 
     submitted_by names the signed-in operator (the phone page passes it); the worker
     records it on the decision.
@@ -434,7 +435,7 @@ def _admit(query, jobs_dir, launch, check_memory, free_local_ai, guest, guest_li
     record = {"ticket": ticket, "query": query, "status": "queued", "requested_at": _now().isoformat(timespec="seconds")}
     if options:
         record["options"] = {key: options[key] for key in ("theme", "sequential", "minimum_confidence", "source",
-                                                           "settings", "proposal_only")
+                                                           "settings", "proposal_only", "operator")
                              if options.get(key) is not None}
     if guest:
         record.update(guest=True, guest_local_only=local_only)
@@ -824,10 +825,12 @@ def run(ticket: str, *, jobs_dir: Path = JOBS_DIR, deliberate: Optional[Callable
                 except Exception as error:  # deliberate anyway, but leave a trace of why memory was not freed
                     record["free_models_error"] = type(error).__name__
         from core.history import result_to_dict
-        if record.get("submitted_by"):
+        # A web API vote names who unlocked the API in its options: submitted_by marks a ticket as the phone page's.
+        asked_by = record.get("submitted_by") or (record.get("options") or {}).get("operator")
+        if asked_by:
             # This worker runs one deliberation; its decision record carries who asked for it.
             from core import identity
-            identity.sign_in(identity.Operator(name=str(record["submitted_by"])))
+            identity.sign_in(identity.Operator(name=str(asked_by)[:64]))
         ask_owner = None if guest else _asker(path, record)
         on_event = _progress(path, record)
         if deliberate:

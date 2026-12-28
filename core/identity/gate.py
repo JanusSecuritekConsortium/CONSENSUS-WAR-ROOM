@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import getpass
+import sys
+from pathlib import Path
 from typing import Callable, List, Optional, Tuple
 
 from core import identity
 from core.identity import windows_hello
-from core.identity.store import IdentityError, Operator
+from core.identity.store import IdentityError, Operator, VOTE_KEY_NAME
 
 MAX_PIN_ATTEMPTS = 5
 
@@ -90,3 +92,47 @@ def unlock_console(
         say(f"IDENTITY CHECK: {exc}")
     say("ACCESS DENIED")
     return False, None
+
+
+def _say_aside(line: str) -> None:
+    print(line, file=sys.stderr, flush=True)
+
+
+def _ask_aside(prompt: str) -> str:
+    print(prompt, end="", file=sys.stderr, flush=True)
+    return input()
+
+
+def unlock_command_line(vote_key_file: Optional[Path] = None, *, for_vote: bool = False) -> bool:
+    """The same check for the command line and the local API, under the same PC check switch.
+
+    A vote nobody is there to unlock (the night vote) brings the vote key in a file instead of a PIN; the key opens
+    nothing but a vote. Without a key or a keyboard the answer is no at once, so a scheduled run never hangs on a
+    question. The questions go to the error stream, so a command's own output stays clean when it is piped."""
+    try:
+        check_on = identity.lock_enabled() and identity.pc_check_on()
+    except IdentityError:
+        check_on = True  # unlock_console names the fault and keeps the door shut
+    if not check_on:
+        identity.sign_in(None)
+        return True
+    if vote_key_file is not None:
+        try:
+            key = Path(vote_key_file).read_text(encoding="utf-8").strip()
+            valid = for_vote and identity.verify_vote_key(key)
+        except (OSError, ValueError) as exc:  # IdentityError is a ValueError
+            _say_aside(f"IDENTITY CHECK: the vote key could not be checked ({type(exc).__name__}).")
+            valid = False
+        if valid:
+            identity.sign_in(Operator(name=VOTE_KEY_NAME))
+            return True
+        _say_aside("IDENTITY CHECK: this vote key is not valid here. It only opens a command-line vote.")
+        _say_aside("ACCESS DENIED")
+        return False
+    if sys.stdin is None or not sys.stdin.isatty():
+        _say_aside("IDENTITY CHECK: a PIN is needed and nobody can type it here. An unattended vote needs "
+                   "--vote-key-file (docs/OPERATOR_LOCK.md).")
+        _say_aside("ACCESS DENIED")
+        return False
+    allowed, _operator = unlock_console(ask=_ask_aside, say=_say_aside)
+    return allowed
