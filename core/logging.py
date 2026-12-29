@@ -55,9 +55,10 @@ def log_event(
     event_type: str,
     payload: Optional[Dict[str, Any]] = None,
     level: str = "INFO",
+    *,
+    strict: bool = False,
 ) -> None:
-    SYSTEM_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    _rotate_if_large(SYSTEM_LOG_PATH)
+    """Add one line to the system log. Best effort, unless `strict`: then a line that could not be written raises."""
     record = {
         "timestamp": datetime.now().isoformat(),
         "level": level,
@@ -65,11 +66,15 @@ def log_event(
         "payload": payload or {},
     }
     try:
+        SYSTEM_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+        _rotate_if_large(SYSTEM_LOG_PATH)
         with SYSTEM_LOG_PATH.open("a", encoding="utf-8") as handle:
             handle.write(json.dumps(record, ensure_ascii=True, default=str) + "\n")
     except OSError:
         # The system log is best-effort: a lost line (log held by another program, disk full) must never stop a vote.
-        return
+        # A decision record is not: its caller must know, to mark the verdict "Not saved to decision log" (29 Dec review).
+        if strict:
+            raise
 
 
 def log_error(event_type: str, error: Exception, payload: Optional[Dict[str, Any]] = None) -> None:
@@ -80,6 +85,7 @@ def log_error(event_type: str, error: Exception, payload: Optional[Dict[str, Any
 
 
 def log_decision_trace(result: Any) -> None:
+    """Save the whole decision to the system log. Raises when it cannot be written: call it through `save_verdict_safely`."""
     from core.identity import current_operator_name
     from core.voting.decision_points import decision_points
     from core.voting.follow_up import unresolved_next_steps
@@ -122,6 +128,7 @@ def log_decision_trace(result: Any) -> None:
             "reasoning_stream": list(getattr(result, "reasoning_stream", [])),
             "convergence_percent": getattr(result, "convergence_percent", 0.0),
         },
+        strict=True,
     )
 
 

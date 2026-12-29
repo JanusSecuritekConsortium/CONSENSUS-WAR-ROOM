@@ -188,7 +188,7 @@ def test_unresolved_public_reports_have_next_steps_without_scheduling(tmp_path, 
     from core.logging import log_decision_trace
     from core.export.verdict import export_latest_verdict
     traces = []
-    monkeypatch.setattr("core.logging.log_event", lambda event, payload: traces.append(payload))
+    monkeypatch.setattr("core.logging.log_event", lambda event, payload, strict: traces.append(payload))
     log_decision_trace(result)
     exported = export_latest_verdict(traces[0], output_dir=tmp_path)
     assert exported["payload"]["next_steps"] == result_to_dict(result)["next_steps"]

@@ -181,16 +181,20 @@ _NUMBER_AND_UNIT = re.compile(
 
 
 _BARE_POINT = re.compile(r"(?<![\w.,])([-\u2212]?)\.(?=\d)")
+# A minus sign before a currency sign (29 Dec review): "-$5" is read as "$-5", so it never agrees with "$5". The range
+# "$5-$10" keeps two positive amounts, as "5-10" does.
+_SIGN_BEFORE_CURRENCY = re.compile(r"(?<![\w.,])([-\u2212])([€$£¥])\s?(?=\d)")
 
 
 def _with_digits(text: str) -> str:
     """Number words as digits and "percent" as %, so "thirty days" and "30 days" read alike; ".5" as "0.5", so it is
-    never read as 5 (proposal 113)."""
+    never read as 5 (proposal 113); and "-$5" as "$-5", so its minus sign counts. For comparing only, never shown."""
     text = _BARE_POINT.sub(r"\g<1>0.", text)
     text = _COMPOUND_NUMBER.sub(
         lambda match: str(_TENS[match.group(1).lower()] + _UNITS[match.group(2).lower()]), text)
     text = _NUMBER_WORD.sub(lambda match: NUMBER_WORDS[match.group(1).lower()], text)
-    return _PERCENT_WORD.sub(lambda match: match.group(1) + "%", text)
+    text = _PERCENT_WORD.sub(lambda match: match.group(1) + "%", text)
+    return _SIGN_BEFORE_CURRENCY.sub(r"\2\1", text)
 
 
 # Proposal 77 of the 15 Dec review: a comma or point followed by exactly three digits may group thousands ("1,500"

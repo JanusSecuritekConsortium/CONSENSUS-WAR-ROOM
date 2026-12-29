@@ -4,6 +4,7 @@ import hashlib
 import json
 import re
 import sqlite3
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, Iterable, List
@@ -166,23 +167,26 @@ class RssIntelligenceStore:
         deduplicated = 0
         with self.connect() as connection:
             for entry in entries:
+                # A feed's id (GUID) only promises to be unique in its own feed: two feeds both using "123" were merged
+                # into one item with the first publisher's name and the second one's text (29 Dec review).
                 normalized = normalize_rss_item(source_id, {**entry, "fetched_at": fetched_at or entry.get("fetched_at")}, taxonomy_tags)
                 existing = connection.execute(
                     """
-                    SELECT id, guid, canonical_url FROM rss_items
-                    WHERE (? <> '' AND guid=?)
+                    SELECT id, source_id, guid, canonical_url FROM rss_items
+                    WHERE (? <> '' AND guid=? AND source_id=?)
                        OR (? <> '' AND canonical_url=?)
                        OR content_hash=?
                     LIMIT 1
                     """,
                     (
-                        normalized["guid"], normalized["guid"],
+                        normalized["guid"], normalized["guid"], source_id,
                         normalized["canonical_url"], normalized["canonical_url"],
                         normalized["content_hash"],
                     ),
                 ).fetchone()
                 if existing:
-                    same_item = ((normalized["guid"] and existing["guid"] == normalized["guid"])
+                    same_item = ((normalized["guid"] and existing["guid"] == normalized["guid"]
+                                  and existing["source_id"] == source_id)
                                  or (normalized["canonical_url"] and existing["canonical_url"] == normalized["canonical_url"]))
                     if same_item:
                         # A feed that republishes an item under the same id or address has corrected it: keep the new
@@ -225,17 +229,19 @@ class RssIntelligenceStore:
         return {"inserted": inserted, "deduplicated": deduplicated}
 
     def search(self, query: str = "", taxonomy_tags: List[str] | None = None, limit: int = 12) -> List[Dict[str, Any]]:
+        """The stored news that matches any subject word of the question, freshest first. News from a feed that is
+        switched off or quarantined stays stored but is not returned (29 Dec review)."""
         requested_tags = {tag.upper() for tag in taxonomy_tags or []}
-        tokens = re.findall(r"[A-Za-z0-9_]{2,}", query)
+        tokens = search_words(query)
         with self.connect() as connection:
             if tokens:
-                match = " OR ".join(f'"{token}"' for token in tokens[:12])
+                match = " OR ".join(f'"{token}"' for token in tokens)
                 rows = connection.execute(
                     """
                     SELECT rss_items.*, rss_sources.name AS source_name FROM rss_items_fts
                     JOIN rss_items ON rss_items.id=rss_items_fts.rowid
                     JOIN rss_sources ON rss_sources.source_id=rss_items.source_id
-                    WHERE rss_items_fts MATCH ?
+                    WHERE rss_items_fts MATCH ? AND rss_sources.enabled=1 AND rss_sources.quarantined=0
                     ORDER BY bm25(rss_items_fts)
                     LIMIT 120
                     """,
@@ -246,11 +252,12 @@ class RssIntelligenceStore:
                     """
                     SELECT rss_items.*, rss_sources.name AS source_name FROM rss_items
                     JOIN rss_sources ON rss_sources.source_id=rss_items.source_id
+                    WHERE rss_sources.enabled=1 AND rss_sources.quarantined=0
                     ORDER BY fetched_at DESC LIMIT 120
                     """
                 ).fetchall()
         ranked: List[Dict[str, Any]] = []
-        seen: set[str] = set()
+        seen: set[Any] = set()
         from core.data_sources.source_config import news_max_age_days
         max_age = news_max_age_days()
         for row in rows:
@@ -258,7 +265,7 @@ class RssIntelligenceStore:
             tags = [str(tag).upper() for tag in json.loads(item["taxonomy_tags"])]
             if requested_tags and not requested_tags.intersection(tags):
                 continue
-            identity = item["canonical_url"] or item["guid"] or item["content_hash"]
+            identity = item["canonical_url"] or (item["guid"] and (item["source_id"], item["guid"])) or item["content_hash"]
             if identity in seen:
                 continue
             seen.add(identity)
@@ -301,6 +308,25 @@ class RssIntelligenceStore:
             "source_health": sources,
             "fts5_enabled": True,
         }
+
+
+# The most words of a question one news search looks for.
+MAX_SEARCH_WORDS = 40
+
+
+def search_words(query: str) -> List[str]:
+    """The words of a question to look for in the news: the whole question, accents kept, without common words or
+    repeats. Until 10.49.5 only its first 12 words counted, common ones too, and "sanción" was looked for as "sanci"
+    (29 Dec review). A question of only common words is searched by its first 12 words, as before."""
+    # Imported here: core.voting loads the orchestrator, which loads the news modules (10.15.1).
+    from core.voting.relevance import COMMON, COMMON_SHORT
+    words = re.findall(r"\w{2,}", unicodedata.normalize("NFC", str(query or "")))
+    kept: Dict[str, str] = {}
+    for word in words:
+        plain = unicodedata.normalize("NFKD", word).encode("ascii", "ignore").decode()
+        if plain.lower() not in COMMON and plain.upper() not in COMMON_SHORT:
+            kept.setdefault(word.lower(), word)
+    return list(kept.values())[:MAX_SEARCH_WORDS] or words[:12]
 
 
 def canonicalize_url(url: str) -> str:

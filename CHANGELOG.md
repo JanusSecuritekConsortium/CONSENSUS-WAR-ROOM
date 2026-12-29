@@ -1,5 +1,28 @@
 # Changelog
 
+## 10.49.5 - news from the right publisher, and longer questions searched whole (2026-12-30)
+
+Two small fixes and three faults from the evening review of 29 Dec, and an approved proposal.
+
+News the voters read:
+
+- **One publisher's article can no longer overwrite another's.** Two feeds that number their articles the same way
+  ("123") were merged into one item, with the first publisher's name and the second one's text. A correction in the same
+  feed still replaces the old text, and the same address in two feeds is still one item.
+- **News from a feed that is switched off or quarantined is no longer given to a voter.** It stays stored, so a feed that
+  is switched on again has its news back.
+- **The whole question is searched, not only its first 12 words**, without common words and with accents kept. "sanción"
+  was looked for as "sanci" and found nothing.
+- **Cached RSS news needs an exact quote and passes the 14-day age check**, as GDELT news already did (proposal 125;
+  owner, 29 Dec: "Only close the gap").
+
+Verdicts and lists:
+
+- **A decision record that could not be written is reported.** The verdict is kept and says "Not saved to decision log".
+  Until now it was shown as saved.
+- **A minus sign before a currency sign counts.** "Above -$5" and "above $5" are no longer "Settled"; they go to "For you
+  to decide". The verdict itself is not affected.
+
 ## 10.49.4 - limits in maths code, minus signs and passages voters can read (2026-12-29)
 
 The fault found in the night vote of 28 Dec, and four small fixes and one fault from that evening's review.

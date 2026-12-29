@@ -149,7 +149,8 @@ def passage_start(source: Any, context: dict, chars: int = 60) -> str:
 # Data-source items that are news (proposal 51, owner 13 Dec 2026: "Don't ask me unless it's very major"). Cached
 # GDELT articles reached BELLATOR as citable sources whose words sit in `title` and `summary`, which the quote check
 # never read, and with no age limit, so a months-old cached article could back an approval unquoted.
-NEWS_DATA_SOURCES = {"gdelt"}
+# Cached RSS items are news too (proposal 125, owner 29 Dec 2026: "Only close the gap").
+NEWS_DATA_SOURCES = {"gdelt", "rss"}
 _GDELT_DATE = re.compile(r"^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$")
 
 
