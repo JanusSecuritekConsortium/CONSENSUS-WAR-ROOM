@@ -45,6 +45,10 @@ The list of opposites is short on purpose and cannot be complete; the settled li
 
 10.49.4 (night vote of 28 Dec 2026): a limit written as a maths code ("$\\le$ 5") is read and shown as its sign ("≤ 5").
 Before, the code was no comparison, so "$\\le$ 5" and "$\\ge$ 5" could be listed as settled.
+
+10.49.6 (night vote of 30 Dec 2026): a condition goes with the one it shares most key words with, whatever the voters'
+order, and words that only ask for something ("confirm", "ensure") are no subject. Before, "confirm" and "update" were
+enough to pair a condition about staff time with one about security updates.
 """
 from __future__ import annotations
 
@@ -487,25 +491,44 @@ def _short(text: str) -> str:
     return text if len(text) <= MAX_POINT_CHARS else text[:MAX_POINT_CHARS - 3].rstrip() + "..."
 
 
+# Words that ask for something without naming a subject (10.49.6), as key words, English and Spanish.
+_ASKING_WORDS = frozenset(key_words(
+    "confirm confirmed confirmation ensure ensuring verify verified verification check checked require required "
+    "requirement demonstrate establish guarantee "
+    "confirmar confirme asegurar asegure verificar verifique comprobar compruebe garantizar garantice"))
+
+
 def _about_the_same(first: set, second: set) -> bool:
-    """Two conditions are about the same thing when they share two key words (one, when either has only one)."""
-    if not first or not second:
+    """Two conditions are about the same thing when they share two key words (one, when either has only one), and as
+    many without the asking words, so "confirm" is never one of the two that decide it."""
+    if not first or not second or len(first & second) < min(2, len(first), len(second)):
         return False
-    return len(first & second) >= min(2, len(first), len(second))
+    subjects = first - _ASKING_WORDS, second - _ASKING_WORDS
+    if not all(subjects):  # one of them only asks ("Confirm and verify"): compared as written
+        return True
+    return len(subjects[0] & subjects[1]) >= min(2, len(subjects[0]), len(subjects[1]))
 
 
 def _groups(conditions: List[tuple]) -> List[List[tuple]]:
-    """Conditions (voter, text, key words, numbers) grouped by subject; a voter's own conditions are never merged."""
-    groups: List[List[tuple]] = []
-    for condition in conditions:
-        home = next((group for group in groups
-                     if all(member[0] != condition[0] for member in group)
-                     and any(_about_the_same(member[2], condition[2]) for member in group)), None)
-        if home is None:
-            groups.append([condition])
-        else:
-            home.append(condition)
-    return groups
+    """Conditions (voter, text, key words, numbers) grouped by subject; a voter's own conditions are never merged.
+    The pairs that share most are joined first, so the voters' order does not decide who agrees with whom (10.49.6)."""
+    pairs = []
+    for at, first in enumerate(conditions):
+        for other in range(at + 1, len(conditions)):
+            second = conditions[other]
+            if first[0] != second[0] and _about_the_same(first[2], second[2]):
+                one, two = first[2] - _ASKING_WORDS, second[2] - _ASKING_WORDS
+                shared = len(one & two)
+                pairs.append((-shared, -Fraction(shared, len(one | two) or 1), sorted((first[1], second[1])), at, other))
+    group_of = {at: [at] for at in range(len(conditions))}
+    for *_, at, other in sorted(pairs):
+        one, two = group_of[at], group_of[other]
+        if one is two or {conditions[i][0] for i in one} & {conditions[i][0] for i in two}:
+            continue
+        joined = sorted(one + two)
+        for member in joined:
+            group_of[member] = joined
+    return [[conditions[i] for i in group] for at, group in group_of.items() if group[0] == at]
 
 
 def decision_points(result: TribunalResult) -> Dict[str, List[str]]:

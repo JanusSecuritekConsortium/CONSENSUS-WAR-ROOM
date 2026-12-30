@@ -11,7 +11,8 @@ def test_store_deduplicates_guid_canonical_url_and_content_hash() -> None:
         base = {"guid": "g-1", "title": "Policy update", "url": "https://example.test/a?utm_source=x", "excerpt": "Brief"}
         assert store.upsert_items("bbc", [base], ["GEOPOLITICS"])["inserted"] == 1
         assert store.upsert_items("bbc", [{**base, "url": "https://example.test/changed"}], ["GEOPOLITICS"])["deduplicated"] == 1
-        assert store.upsert_items("bbc", [{**base, "guid": "g-2", "url": "https://example.test/a"}], ["GEOPOLITICS"])["deduplicated"] == 1
+        # The changed address is kept since 10.49.6, so the item is matched by that one now.
+        assert store.upsert_items("bbc", [{**base, "guid": "g-2", "url": "https://example.test/changed"}], ["GEOPOLITICS"])["deduplicated"] == 1
         assert store.status()["item_count"] == 1
 
 

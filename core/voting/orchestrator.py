@@ -94,14 +94,20 @@ def carry_earlier_sources(context: Dict[str, Any], earlier: Dict[str, list]) -> 
     context in place; returns the sources no longer in the prompt that stay citable."""
     current = set(context.get("evidence_source_ids") or evidence_source_ids(context))
     passages = context.setdefault("evidence_passages", [])
+    members = {source: collection_members(source, context) for source in earlier if source in current}
     kept, without_text, added = [], [], False
     for source, records in earlier.items():
         for record in records:
             if record not in passages:
                 passages.append(deepcopy(record))
                 added = True
-        if source not in current:
-            kept.append(source)
+        # A name still in the prompt whose earlier passages were trimmed out of it ("S2 Underground GhostNotes" with an
+        # empty list) is tied to them again, or citing it needed no quote (night vote of 30 Dec 2026).
+        lost_passages = source in current and any(
+            record.get("source") not in {source, *members[source]} for record in records)
+        if source not in current or lost_passages:
+            if source not in current:
+                kept.append(source)
             if not records:
                 without_text.append({"source": source})
             elif all(record.get("source") != source for record in records):
@@ -113,7 +119,7 @@ def carry_earlier_sources(context: Dict[str, Any], earlier: Dict[str, list]) -> 
     if without_text:
         known = context.setdefault("earlier_round_sources", [])
         known.extend(item for item in without_text if item not in known)
-    if kept or added:
+    if kept or added or without_text:
         context["evidence_source_ids"] = evidence_source_ids(context)
     return sorted(kept)
 
@@ -384,6 +390,7 @@ class VotingOrchestrator:
                 if trimmed:
                     log_event("prompt_trimmed_to_fit", {"session_id": session_id, "agent_id": agent_id, "round": number,
                                                         "trimmed": len(trimmed), "parts": sorted(set(trimmed)),
+                                                        "counts": {part: trimmed.count(part) for part in sorted(set(trimmed))},
                                                         "prompt_chars": len(prompt)})
                 supplied_now = supplied_by_source(runtime_context)
                 without_peers = set(evidence_source_ids({

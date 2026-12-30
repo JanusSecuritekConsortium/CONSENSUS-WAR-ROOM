@@ -166,6 +166,8 @@ class RssIntelligenceStore:
         inserted = 0
         deduplicated = 0
         with self.connect() as connection:
+            in_use = {row["source_id"] for row in connection.execute(
+                "SELECT source_id FROM rss_sources WHERE enabled=1 AND quarantined=0")}
             for entry in entries:
                 # A feed's id (GUID) only promises to be unique in its own feed: two feeds both using "123" were merged
                 # into one item with the first publisher's name and the second one's text (29 Dec review).
@@ -175,16 +177,29 @@ class RssIntelligenceStore:
                     SELECT id, source_id, guid, canonical_url FROM rss_items
                     WHERE (? <> '' AND guid=? AND source_id=?)
                        OR (? <> '' AND canonical_url=?)
-                       OR content_hash=?
+                       OR content_hash=? OR item_id=?
+                    ORDER BY CASE WHEN ? <> '' AND guid=? AND source_id=? THEN 0
+                                  WHEN ? <> '' AND canonical_url=? THEN 1
+                                  WHEN content_hash=? THEN 2 ELSE 3 END, source_id=? DESC, id
                     LIMIT 1
                     """,
+                    # item_id: an item that has since changed its address or feed keeps the item_id of its first
+                    # version, so that version coming back is the same item, not a new one (30 Dec review).
                     (
                         normalized["guid"], normalized["guid"], source_id,
                         normalized["canonical_url"], normalized["canonical_url"],
-                        normalized["content_hash"],
+                        normalized["content_hash"], normalized["item_id"],
+                        normalized["guid"], normalized["guid"], source_id,
+                        normalized["canonical_url"], normalized["canonical_url"],
+                        normalized["content_hash"], source_id,
                     ),
                 ).fetchone()
                 if existing:
+                    if existing["source_id"] not in in_use and source_id in in_use:
+                        # The feed that brought this article is switched off or quarantined and this one still
+                        # publishes it: it is this feed's now, or the search would keep hiding it (30 Dec review).
+                        connection.execute("UPDATE rss_items SET source_id=?, guid=? WHERE id=?",
+                                           (source_id, normalized["guid"], existing["id"]))
                     same_item = ((normalized["guid"] and existing["guid"] == normalized["guid"]
                                   and existing["source_id"] == source_id)
                                  or (normalized["canonical_url"] and existing["canonical_url"] == normalized["canonical_url"]))
@@ -192,17 +207,20 @@ class RssIntelligenceStore:
                         # A feed that republishes an item under the same id or address has corrected it: keep the new
                         # title, text and date (proposal 57, owner 13 Dec 2026: "Don't ask me unless it's very
                         # major"). Only the fetch time and tags were refreshed, so BELLATOR could cite the old, wrong
-                        # version. A missing new date keeps the old one.
+                        # version. A missing new date keeps the old one, and so does a missing new address; a new
+                        # address is kept with its text, so a citation leads to the corrected page (30 Dec review).
                         connection.execute(
                             """
                             UPDATE rss_items SET fetched_at=?, taxonomy_tags=?, title=?, excerpt=?,
                                 published_at=COALESCE(?, published_at), content_hash=?,
+                                canonical_url=COALESCE(NULLIF(?, ''), canonical_url),
                                 sentiment_label=COALESCE(?, sentiment_label),
                                 sentiment_confidence=COALESCE(?, sentiment_confidence)
                             WHERE id=?
                             """,
                             (normalized["fetched_at"], normalized["taxonomy_tags"], normalized["title"],
                              normalized["excerpt"], normalized["published_at"], normalized["content_hash"],
+                             normalized["canonical_url"],
                              normalized["sentiment_label"], normalized["sentiment_confidence"], existing["id"]),
                         )
                     else:

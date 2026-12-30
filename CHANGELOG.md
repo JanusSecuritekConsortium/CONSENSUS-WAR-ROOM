@@ -1,5 +1,30 @@
 # Changelog
 
+## 10.49.6 - news that fits, conditions grouped right, and names that need a quote (2026-12-31)
+
+One small fix and six faults, from the night vote and the evening review of 30 Dec.
+
+What the voters read:
+
+- **BELLATOR's prompt no longer repeats itself, so more news fits in it.** Each news and archive text is printed once, the
+  question twice instead of up to six times, and the instructions once. When a prompt is still too long, the feeds'
+  health reports go first, before any reference, news item or earlier vote. The number of news items follows what is left.
+- **A collection's name needs a quote also when its passages were cut from the prompt.** "S2 Underground GhostNotes" with
+  an empty list was accepted without one in later rounds.
+- **The saved items of a data source that is switched off are no longer given to a voter.**
+
+Lists and news:
+
+- **Conditions are grouped by what they share most, whatever the voters' order.** Two conditions about security updates
+  were listed apart because one about staff time also said "confirm" and "updates". Words such as "confirm" and "ensure"
+  no longer count as a subject. Verdicts are not affected.
+- **An article that a switched-off feed brought first comes back** when another feed still publishes it.
+- **A corrected article keeps its new address**, so a citation leads to the corrected page.
+
+Web API:
+
+- **A stuck live listener no longer holds up the answer.** It is disconnected after 5 seconds.
+
 ## 10.49.5 - news from the right publisher, and longer questions searched whole (2026-12-30)
 
 Two small fixes and three faults from the evening review of 29 Dec, and an approved proposal.

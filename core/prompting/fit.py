@@ -3,9 +3,9 @@
 Msty's llama.cpp server gives every model CONTEXT_TOKENS (the preset's `c = 8192`). A longer request is refused
 with "exceeds the available context size" before any answer, and every other model has the same limit, so the
 vote would fail. On a busy news day BELLATOR's prompt reached 9,572 tokens. Rather than fail, background extras
-are trimmed in this order until the prompt fits: archive reference passages, news citations, news items,
-AETERNUM data items, older retrieved decisions, passages other voters cited, deliberation rounds older than the latest, the data feeds'
-health reports, the personal brief (shortened to its floor), the passages looked up for earlier extra rounds,
+are trimmed in this order until the prompt fits: the data feeds' health reports, archive reference passages, news
+citations, news items, AETERNUM data items, older retrieved decisions, passages other voters cited, deliberation rounds
+older than the latest, the personal brief (shortened to its floor), the passages looked up for earlier extra rounds,
 the question lists of the owner's earlier answers, the owner's earlier answers (shortened; the latest answer is
 kept whole and every answer stays whole in the saved record), the latest earlier round, shortened to each voter's
 vote, claim, objection and conditions, and last the latest extra round's looked-up passages, shortened.
@@ -23,6 +23,9 @@ were kept for every later round, and nothing could trim them. BELLATOR's prompt 
 after every other trim (budget about 24,960); its source ids are long web addresses, which take more of the
 window per character than prose, so the prompt left no room for the answer and three attempts in a row
 stopped at "length".
+
+The feeds' health reports go first since 10.49.6 (night vote of 30 Dec 2026): they are not evidence, but they were kept
+until every reference, news item and earlier vote was gone.
 """
 from __future__ import annotations
 
@@ -208,6 +211,13 @@ def _resummarize_memory(context: Dict[str, Any]) -> None:
     memory["prior_decisions_used"] = len(memory["items"])
 
 
+def _count_news_left(context: Dict[str, Any]) -> None:
+    """The news packet's count follows the items still in it (30 Dec review): it said 12 after some were dropped."""
+    news = _at(context, ("bellator_context_packet", "rss_intelligence"))
+    if isinstance(news, dict) and "item_count" in news and isinstance(news.get("items"), list):
+        news["item_count"] = len(news["items"])
+
+
 def fit_prompt(render: Callable[[Dict[str, Any]], str], context: Dict[str, Any], max_output_tokens: int,
                system_prompt_chars: int = 0) -> Tuple[str, List[str]]:
     """Render the prompt, trimming `context` in place until it fits. Returns the prompt and what was trimmed."""
@@ -215,6 +225,11 @@ def fit_prompt(render: Callable[[Dict[str, Any]], str], context: Dict[str, Any],
     prompt = render(context)
     trimmed: List[str] = []
     while len(prompt) > budget:
+        dropped = _drop_diagnostics(context)
+        if dropped:
+            trimmed.append(dropped)
+            prompt = render(context)
+            continue
         for path, end, keep in DROPPABLE:
             items = _at(context, path)
             if isinstance(items, list) and len(items) > keep:
@@ -222,12 +237,10 @@ def fit_prompt(render: Callable[[Dict[str, Any]], str], context: Dict[str, Any],
                 trimmed.append(".".join(path))
                 if path == ("memory_context", "items"):
                     _resummarize_memory(context)
+                _count_news_left(context)
                 break
         else:
-            dropped = _drop_diagnostics(context)
-            if dropped:
-                trimmed.append(dropped)
-            elif _shorten_brief(context):
+            if _shorten_brief(context):
                 trimmed.append(".".join(BRIEF))
             elif _drop_earlier_lookup(context):
                 trimmed.append(EARLIER_LOOKUP)

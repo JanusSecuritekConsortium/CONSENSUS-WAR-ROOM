@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import os
@@ -43,6 +44,10 @@ DEFAULT_READINESS_RETRY_ATTEMPTS = 3
 DEFAULT_READINESS_RETRY_DELAY_SECONDS = 2.0
 
 
+# The longest one live listener may take to receive an event (30 Dec review).
+EVENT_SEND_SECONDS = 5.0
+
+
 class TribunalEventHub:
     """Small in-process broadcaster for bounded public tribunal lifecycle events."""
 
@@ -62,14 +67,15 @@ class TribunalEventHub:
         self._connections = [item for item in self._connections if item is not websocket]
 
     async def broadcast(self, event: Dict[str, Any]) -> None:
-        failed: list[Any] = []
-        for websocket in list(self._connections):
+        """Send the event to every listener at once. One that fails or takes too long is disconnected, so it cannot
+        hold up the answer that waits for this (30 Dec review)."""
+        async def send(websocket: Any) -> None:
             try:
-                await websocket.send_json(event)
+                await asyncio.wait_for(websocket.send_json(event), timeout=EVENT_SEND_SECONDS)
             except Exception:
-                failed.append(websocket)
-        for websocket in failed:
-            self.disconnect(websocket)
+                self.disconnect(websocket)
+
+        await asyncio.gather(*(send(websocket) for websocket in list(self._connections)))
 
 
 def _api_event(event_type: str, **payload: Any) -> Dict[str, Any]:

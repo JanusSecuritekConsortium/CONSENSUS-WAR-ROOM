@@ -56,7 +56,8 @@ class DataSourceRegistry:
         for source_id in source_ids:
             adapter = self.adapters[source_id]
             ttl = int(adapter.config.get("ttl_seconds", self.config.get("cache", {}).get("default_ttl_seconds", 900)))
-            cached = self.cache.read(source_id, query, ttl)
+            # The saved copy of a source that is switched off stays on disk but is not given to a voter (30 Dec review).
+            cached = self.cache.read(source_id, query, ttl) if adapter.enabled else None
             result: Dict[str, Any] | None = None
             if live and adapter.enabled:
                 try:

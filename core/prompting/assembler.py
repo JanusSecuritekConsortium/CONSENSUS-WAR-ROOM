@@ -41,6 +41,44 @@ def _peer_checklist(node: NodeIdentity, deliberation: Dict[str, Any]) -> str:
 IN_EVIDENCE_PASSAGES = "(text in evidence_passages)"
 
 
+# Left out of the printed context (30 Dec review): the question stands under "Proposal" and in evidence_passages, the
+# voter's instructions open the prompt, and each citation repeats a news item's title, publisher and address.
+REPEATED = (
+    ("system_prompt",),
+    ("memory_context", "query"),
+    ("memory_context", "external_reference_context", "query"),
+    ("bellator_context_packet", "query_hint"),
+    ("bellator_context_packet", "rss_intelligence", "query"),
+    ("bellator_context_packet", "rss_intelligence", "citations"),
+)
+
+
+def _without(value: Any, path: tuple) -> Any:
+    """`value` without the entry at `path`; the original is not changed."""
+    if not isinstance(value, dict) or path[0] not in value:
+        return value
+    if len(path) == 1:
+        return {key: item for key, item in value.items() if key != path[0]}
+    return {**value, path[0]: _without(value[path[0]], path[1:])}
+
+
+def _excerpts_once(value: Any, passages: Dict[Any, list]) -> Any:
+    """An excerpt that stands whole inside its own source's evidence passage is printed there only. One that differs
+    from its passage is still printed."""
+    if isinstance(value, list):
+        return [_excerpts_once(item, passages) for item in value]
+    if not isinstance(value, dict):
+        return value
+    shown = {key: item if key in ("evidence_passages", "deliberation") else _excerpts_once(item, passages)
+             for key, item in value.items()}
+    excerpt = shown.get("excerpt")
+    if isinstance(excerpt, str) and len(excerpt) > len(IN_EVIDENCE_PASSAGES):
+        source = value.get("source_url") or value.get("url") or value.get("source_id") or value.get("source")
+        if isinstance(source, str) and any(excerpt in text for text in passages.get(source, [])):
+            shown["excerpt"] = IN_EVIDENCE_PASSAGES
+    return shown
+
+
 def _printed_once(context: Dict[str, Any]) -> Dict[str, Any]:
     """The machine context as the voter reads it: an owner's answer or a looked-up passage that is also in
     evidence_passages, word for word, is printed there only (10.7.1). Each one was printed twice, and in the test
@@ -64,7 +102,13 @@ def _printed_once(context: Dict[str, Any]) -> Dict[str, Any]:
             shown = {key: value for key, value in shown.items() if key not in {"proposal", "summary"}}
         return shown
 
-    view = dict(context)
+    texts: Dict[Any, list] = {}
+    for item in passages:
+        if isinstance(item, dict) and isinstance(item.get("source"), str) and isinstance(item.get("text"), str):
+            texts.setdefault(item["source"], []).append(item["text"])
+    view = _excerpts_once(context, texts)
+    for path in REPEATED:
+        view = _without(view, path)
     memory = view.get("memory_context")
     if isinstance(memory, dict) and isinstance(memory.get("items"), list):  # earlier votes' passages (10.20.0)
         memory = view["memory_context"] = {**memory, "items": [vote_once(item) for item in memory["items"]]}
