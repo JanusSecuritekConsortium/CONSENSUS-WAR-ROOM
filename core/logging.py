@@ -122,6 +122,7 @@ def log_decision_trace(result: Any) -> None:
             "next_steps": unresolved_next_steps(result),
             "decision_points": decision_points(result),
             "context_left_out": dict(getattr(result, "context_left_out", {}) or {}),
+            "context_read": dict(getattr(result, "context_read", {}) or {}),
             "deliberation_transcript": result.deliberation_transcript,
             "deliberation_complete": result.deliberation_complete,
             "simulation": result.simulation,

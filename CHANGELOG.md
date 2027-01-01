@@ -1,5 +1,15 @@
 # Changelog
 
+## 10.50.0 - the report says when news did not fit (2027-01-01)
+
+Proposal 128 (owner, 1 Jan: "Yes, build 128").
+
+- **You are told when a voter could not read all the news found for it**, for example "BELLATOR read 8 of 12 news items;
+  the rest did not fit." Until now this was only in the system log.
+- The line is in the saved report, the cable and the results on the phone, in Claude and Codex and on the web. It gives
+  the most items the voter read in one round. When everything fitted, there is no line.
+- Nothing changes in what the voters read or how votes are decided.
+
 ## 10.49.8 - room for the news (2027-01-01)
 
 - **Your startup brief makes room before any news is dropped.** When a prompt is too long, the brief is now shortened once,

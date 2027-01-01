@@ -175,6 +175,8 @@ class TribunalResult:
     lookup_answers: List[Dict[str, Any]] = field(default_factory=list)  # 10.6.0: what CONSENSUS found when nobody could be asked
     # 10.17.0: how many background references and news items were left out as not about the proposal
     context_left_out: Dict[str, int] = field(default_factory=dict)
+    # 10.50.0: per voter, how many of the news items found for it fitted in its prompt (proposal 128)
+    context_read: Dict[str, Dict[str, int]] = field(default_factory=dict)
 
 
 class LLMBackend(Protocol):

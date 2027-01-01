@@ -43,6 +43,7 @@ def _verdict_payload(trace: Dict[str, Any], source_trace_path: Path = SYSTEM_LOG
         "next_steps": trace.get("next_steps", []),
         "decision_points": trace.get("decision_points", {}),
         "context_left_out": trace.get("context_left_out", {}),
+        "context_read": trace.get("context_read", {}),
         "deliberation_transcript": trace.get("deliberation_transcript", []),
         "deliberation_complete": trace.get("deliberation_complete", False),
         "simulation": trace.get("simulation", False),
@@ -107,11 +108,11 @@ def _next_steps_markdown(steps: Any) -> str:
             + "\n\nProposed steps only; no action has been scheduled.\n")
 
 
-def _left_out_markdown(counts: Any) -> str:
-    """A line on what was kept from the voters as not about the proposal (10.17.0); empty when nothing was."""
-    from core.voting.relevance import left_out_sentence
-    sentence = left_out_sentence(counts)
-    return f"- {sentence}\n" if sentence else ""
+def _left_out_markdown(counts: Any, read: Any = None) -> str:
+    """A line on what was kept from the voters as not about the proposal (10.17.0) and one on the news that did not fit
+    in a voter's prompt (10.50.0); empty when nothing was."""
+    from core.voting.relevance import left_out_sentence, news_read_sentence
+    return "".join(f"- {sentence}\n" for sentence in (left_out_sentence(counts), news_read_sentence(read)) if sentence)
 
 
 def _question_markdown(question: Any) -> str:
@@ -147,7 +148,7 @@ def _markdown(payload: Dict[str, Any]) -> str:
         f"- Terminal branch: `{payload.get('terminal_branch')}`\n"
         f"- Review triggers: `{payload.get('review_triggers')}`\n"
         f"- Source trace: `{payload.get('source_trace_path')}`\n"
-        + _left_out_markdown(payload.get("context_left_out"))
+        + _left_out_markdown(payload.get("context_left_out"), payload.get("context_read"))
         + _question_markdown(payload.get("query"))
         + "\n## Votes\n\n"
         + "\n".join(vote_lines)

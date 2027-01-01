@@ -472,8 +472,10 @@ def summary(result: Dict[str, Any]) -> Dict[str, Any]:
     """The verdict as a caller needs it: no raw model output or transcripts."""
     # Imported here: core.voting loads the orchestrator (see 10.15.1); relevance itself is plain text work.
     from core.voting.decision_points import shown
-    from core.voting.relevance import left_out_sentence
-    left_out = left_out_sentence(result.get("context_left_out"))  # 10.19.0, as in the saved report and the cable
+    from core.voting.relevance import left_out_sentence, news_read_sentence
+    # 10.19.0, as in the saved report and the cable; since 10.50.0 also the news that did not fit in a voter's prompt
+    left_out = " ".join(filter(None, (left_out_sentence(result.get("context_left_out")),
+                                      news_read_sentence(result.get("context_read")))))
     return {
         "session_id": result.get("session_id"),
         "verdict": result.get("verdict"),

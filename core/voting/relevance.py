@@ -164,6 +164,20 @@ def left_out_sentence(counts: Dict[str, Any] | None) -> str:
     return "Left out as not about the proposal: " + " and ".join(parts) + "." if parts else ""
 
 
+def news_read_sentence(read: Any) -> str:
+    """Which voters could not read all the news found for them, because it did not fit in their prompt (proposal 128,
+    owner 1 Jan 2027: "Yes, build 128"). Empty when all of it fitted, and for a vote saved before 10.50.0."""
+    parts = []
+    for agent, counts in (read.items() if isinstance(read, dict) else ()):
+        try:
+            found, seen = int(counts["news_found"]), int(counts["news_read"])
+        except (TypeError, ValueError, KeyError):
+            continue
+        if 0 <= seen < found:
+            parts.append(f"{agent} read {seen} of {found} news item{'' if found == 1 else 's'}; the rest did not fit.")
+    return " ".join(parts)
+
+
 # What the system log keeps of each passage left out (10.9.1, Gemini's idea 4, owner: "add Gemini's idea 4, log
 # the left-out passages", 2 Dec 2026): enough to judge later whether the two-word rule is too strict.
 LEFT_OUT_TITLE_CHARS = 120

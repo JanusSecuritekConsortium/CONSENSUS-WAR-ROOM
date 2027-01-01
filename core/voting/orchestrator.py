@@ -207,6 +207,7 @@ class VotingOrchestrator:
         self.complete = False
         self.owner_answers: list[Dict[str, Any]] = []
         self.lookup_answers: list[Dict[str, Any]] = []
+        self.news_read: Dict[str, Dict[str, int]] = {}  # 10.50.0: each voter's news found and read
         self.left_out: Dict[str, int] = {}  # 10.17.0: unrelated references and news kept from the voters
         self.earlier_votes_withheld = False  # 10.40.0: an online voter took part, so nobody was given earlier votes
         self.simulation = getattr(getattr(runtime, "config", None), "backend", None) == "mock"
@@ -266,6 +267,7 @@ class VotingOrchestrator:
         previous_rounds: list[Dict[str, Any]] = []
         self.owner_answers = []
         self.lookup_answers = []
+        self.news_read = {}
         given: Dict[str, Dict[str, list]] = {}  # each voter's sources from earlier rounds (proposal 56)
 
         def schedule():
@@ -377,6 +379,8 @@ class VotingOrchestrator:
                 if peer_passages:
                     runtime_context["peer_cited_passages"] = peer_passages
 
+                news_found = self._news_count(runtime_context)
+
                 def render(context: Dict[str, Any], node: NodeIdentity = node) -> str:
                     # Passages and source ids follow the context, so trimmed extras can never be cited.
                     context["evidence_passages"] = supplied_passages(query, context)
@@ -393,6 +397,11 @@ class VotingOrchestrator:
                                                         "trimmed": len(trimmed), "parts": sorted(set(trimmed)),
                                                         "counts": {part: trimmed.count(part) for part in sorted(set(trimmed))},
                                                         "prompt_chars": len(prompt)})
+                if news_found:
+                    # The best round counts: items go from the end of the list, so another round held no others.
+                    best = self.news_read.get(agent_id, {}).get("news_read", 0)
+                    self.news_read[agent_id] = {"news_found": news_found,
+                                                "news_read": max(best, self._news_count(runtime_context))}
                 supplied_now = supplied_by_source(runtime_context)
                 without_peers = set(evidence_source_ids({
                     key: value for key, value in runtime_context.items()
@@ -522,6 +531,7 @@ class VotingOrchestrator:
         result.owner_answers = deepcopy(self.owner_answers)
         result.lookup_answers = deepcopy(self.lookup_answers)
         result.context_left_out = dict(self.left_out)
+        result.context_read = deepcopy(getattr(self, "news_read", {}))
         if any(turn.get("model_fallback") for turn in self.transcript):
             result.review_triggers.append("real_model_fallback")
         final_models = [vote.model for vote in result.votes.values()]
@@ -530,6 +540,13 @@ class VotingOrchestrator:
         if self.simulation:
             result.review_triggers.append("simulation_only")
             result.reason = "SIMULATION ONLY: " + result.reason
+
+    @staticmethod
+    def _news_count(context: Dict[str, Any]) -> int:
+        """How many news items a voter's context holds now; only BELLATOR is given news."""
+        news = (context.get("bellator_context_packet") or {}).get("rss_intelligence")
+        items = news.get("items") if isinstance(news, dict) else None
+        return len(items) if isinstance(items, list) else 0
 
     @staticmethod
     def _left_out(memory_context: Any, packets: Dict[str, Any]) -> Dict[str, int]:
