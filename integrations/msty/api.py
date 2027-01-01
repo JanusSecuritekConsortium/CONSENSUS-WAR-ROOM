@@ -584,6 +584,11 @@ def resolve_required_model_aliases(
     return missing, resolved, alias_matches
 
 
+def is_assistant_model(model: str) -> bool:
+    """True for the personal assistant's models (AURELIUS, Ajax), judged from the name."""
+    return any(name in model.lower() for name in ("aurelius", "ajax"))
+
+
 def real_model_candidates(
     agent_id: str, preferred: str, models: Iterable[str], config: RuntimeConfig,
 ) -> list[str]:
@@ -591,6 +596,8 @@ def real_model_candidates(
     available = list(dict.fromkeys(
         model for model in normalize_model_names(models)
         if model.strip().lower() not in {"mock", "mock-fallback"}
+        # AURELIUS's own models never stand in for a voter (owner, 2027-01-01).
+        and (not is_assistant_model(model) or is_assistant_model(preferred or ""))
     ))
     candidates: list[str] = []
     configured = [preferred]

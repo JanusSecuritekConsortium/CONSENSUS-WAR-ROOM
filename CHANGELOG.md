@@ -1,5 +1,11 @@
 # Changelog
 
+## 10.50.1 - AURELIUS's model stays out of the vote (2027-01-01)
+
+- **The assistant's models never stand in for a voter.** When RATIONALIS's own model failed, AURELIUS's model could take its
+  place, because both descend from Qwen. Models named after AURELIUS or Ajax are now left out of every voter's backups. A
+  voter with no other installed backup reports the failure openly, as before.
+
 ## 10.50.0 - the report says when news did not fit (2027-01-01)
 
 Proposal 128 (owner, 1 Jan: "Yes, build 128").
