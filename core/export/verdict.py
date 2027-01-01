@@ -77,6 +77,9 @@ def deliberation_markdown(payload: Dict[str, Any]) -> str:
             ])
             for evidence in argument.get("evidence", []):
                 lines.append(f"Evidence ({evidence.get('source')}): {evidence.get('detail')}\n")
+                quote = " ".join(str(evidence.get("quote") or "").split())
+                if quote:
+                    lines.append(f'Quote: "{quote}"\n')
         for response in entry.get("peer_responses", []):
             lines.append(f"Peer {response.get('peer')}, round {response.get('round')}, {response.get('stance')}: {response.get('claim')} — {response.get('reason')}\n")
         lines.extend([

@@ -62,11 +62,14 @@ def discover_feed_url(feed: dict[str, Any], session: Any | None = None) -> str:
         return ""
     html = str(getattr(response, "text", ""))
     hrefs = re.findall(r"""href\s*=\s*["']([^"']+)["']""", html, flags=re.I)
-    candidates = [
-        urljoin(str(getattr(response, "url", directory_url)), href)
-        for href in hrefs
-        if not href.startswith("#")
-    ]
+    candidates = []
+    for href in hrefs:
+        if href.startswith("#"):
+            continue
+        try:
+            candidates.append(urljoin(str(getattr(response, "url", directory_url)), href))
+        except ValueError:  # one broken link on the page does not hide the feed's
+            continue
     if match:
         candidates = [url for url in candidates if match in url.lower()]
     return candidates[0] if candidates else ""
@@ -165,7 +168,7 @@ def probe_feed(
         )
 
     try:
-        root = ET.fromstring(text)
+        root = _parse_xml(response, text, content_type)
     except ET.ParseError as exc:
         return FeedProbeResult(
             source_id,
@@ -208,6 +211,18 @@ def probe_feed(
     )
 
 
+def _parse_xml(response: Any, text: str, content_type: str) -> ET.Element:
+    """The feed's XML. When the header names no character set, the file's own declaration counts: `requests` guesses
+    ISO-8859-1 for "text/xml", so The Record's "customers’" was stored as "customersâ€™" (night run of 1 Jan 2027)."""
+    content = getattr(response, "content", None)
+    if content and "charset=" not in content_type:
+        try:
+            return ET.fromstring(content)
+        except (ET.ParseError, LookupError, ValueError):  # unknown or wrong declaration: read it as before
+            pass
+    return ET.fromstring(text)
+
+
 def _parse_entries(root: ET.Element) -> list[dict[str, Any]]:
     if _local_name(root.tag) == "feed":
         return [_parse_atom_entry(entry) for entry in root if _local_name(entry.tag) == "entry"]
@@ -219,7 +234,9 @@ def _parse_rss_item(item: ET.Element) -> dict[str, Any]:
         "guid": _child_text(item, "guid"),
         "title": _child_text(item, "title"),
         "url": _child_text(item, "link"),
-        "published_at": _normalize_feed_date(_child_text(item, "pubDate") or _child_text(item, "date")),
+        # The European Council dates its RSS items only in Atom's "updated" (night run of 1 Jan 2027).
+        "published_at": _normalize_feed_date(_child_text(item, "pubDate") or _child_text(item, "date")
+                                             or _child_text(item, "published") or _child_text(item, "updated")),
         "excerpt": _clean_excerpt(_child_text(item, "description") or _child_text(item, "summary")),
     }
 

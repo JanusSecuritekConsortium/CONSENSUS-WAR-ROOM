@@ -1,5 +1,28 @@
 # Changelog
 
+## 10.50.4 - dated and readable news, and no invented agreement (2027-01-02)
+
+Five small fixes from the evening review of 1 Jan and two faults from that night's vote.
+
+News the voters read:
+
+- **News from The Record is no longer garbled.** Its feed does not name its character set in the header, so "customers’" was
+  stored as "customersâ€™" and an exact quote could be refused. The file's own declaration now counts.
+- **European Council press releases have their date.** The feed gives it in a field that was not read, so none of them could
+  support an approval.
+- **Undated news comes after dated news.** It was sorted by its download time, so it could push yesterday's news out.
+- **One broken article address no longer stops the refresh of the later feeds.** The article is kept without an address. A
+  broken link on a page that lists feeds no longer stops it either.
+
+Lists and reports:
+
+- **More numbers written as words are read as numbers**, in English and Spanish. "Eighteen days" and "nineteen days" were
+  "Settled", and "fourteen days" and "14 days" were "Voters differ".
+- **One broad condition no longer makes two unrelated ones "Settled".** With "encrypted storage", "encrypted storage, daily
+  backups" and "daily backups", both were shown as required by every voter. They now go to "For you to decide". Verdicts are
+  not affected.
+- **The readable verdict report shows the exact quote under each source.** Until now only the JSON file had it.
+
 ## 10.50.3 - WhatsApp connects again (2027-01-01)
 
 - **The WhatsApp listener uses neonize 0.15.0.** With 0.5.2 it kept running but no longer connected, so the local copy stopped

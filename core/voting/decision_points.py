@@ -112,11 +112,19 @@ NUMBER_WORDS = {
     "fifty": "50", "hundred": "100", "dos": "2", "tres": "3", "cuatro": "4", "cinco": "5", "seis": "6", "siete": "7",
     "ocho": "8", "nueve": "9", "diez": "10", "once": "11", "doce": "12", "quince": "15", "veinte": "20",
     "treinta": "30", "cincuenta": "50", "cien": "100",
+    # 1 Jan 2027 review: without these, "eighteen days" and "nineteen days" held no number and were "Settled".
+    "thirteen": "13", "fourteen": "14", "sixteen": "16", "seventeen": "17", "eighteen": "18", "nineteen": "19",
+    "sixty": "60", "seventy": "70", "eighty": "80", "ninety": "90",
+    "trece": "13", "catorce": "14", "dieciséis": "16", "dieciseis": "16", "diecisiete": "17", "dieciocho": "18",
+    "diecinueve": "19", "veintiuno": "21", "veintiuna": "21", "veintiún": "21", "veintiun": "21", "veintidós": "22",
+    "veintidos": "22", "veintitrés": "23", "veintitres": "23", "veinticuatro": "24", "veinticinco": "25",
+    "veintiséis": "26", "veintiseis": "26", "veintisiete": "27", "veintiocho": "28", "veintinueve": "29",
+    "cuarenta": "40", "sesenta": "60", "setenta": "70", "ochenta": "80", "noventa": "90",
 }
 _NUMBER_WORD = re.compile(r"\b(" + "|".join(NUMBER_WORDS) + r")\b", re.I)
 # "Twenty-five" and "twenty five" are one number, 25 (Codex review 2026-12-12): before, "\b" matched before the
 # hyphen and "twenty-five days" was read as 20, the same as "twenty days", so the two could be listed as settled.
-_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50}
+_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90}
 _UNITS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9}
 _COMPOUND_NUMBER = re.compile(r"\b(" + "|".join(_TENS) + r")[- ](" + "|".join(_UNITS) + r")\b", re.I)
 # The comparison a condition sets (10.20.4). Words map to the sign they mean; the list is kept short, English and
@@ -575,6 +583,10 @@ def decision_points(result: TribunalResult) -> Dict[str, List[str]]:
             same_terms = same_terms and len({member[10] for member in group}) == 1
         # 10.49.1: opposite actions, and a "not" that applies to different things.
         same_terms = same_terms and not _opposed([member[13] for member in group])
+        # 1 Jan 2027 review: one broad condition ("encrypted storage, daily backups") joined two that share nothing
+        # ("encrypted storage", "daily backups"), and both were shown as required by every voter.
+        same_terms = same_terms and all(_about_the_same(first[2], second[2])
+                                        for at, first in enumerate(group) for second in group[at + 1:])
         if named == voters and same_terms:
             if len({member[5] for member in group}) == 1:
                 points["settled"].append(group[0][1] + ("" if len(voters) == 1 else " (every approving voter)"))

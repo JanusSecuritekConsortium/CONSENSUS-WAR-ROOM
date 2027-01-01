@@ -316,7 +316,8 @@ class RssIntelligenceStore:
                     ),
                 }
             )
-        ranked.sort(key=lambda item: item["freshness_seconds"])
+        # Undated news last (1 Jan 2027 review): its download time is not its age, and it cannot support an approval.
+        ranked.sort(key=lambda item: (parse_timestamp(item["published_at"]) is None, item["freshness_seconds"]))
         return ranked[: max(0, min(limit, MAX_SEARCH_ITEMS))]
 
     def status(self) -> Dict[str, Any]:
@@ -354,7 +355,10 @@ def search_words(query: str) -> List[str]:
 def canonicalize_url(url: str) -> str:
     if not url:
         return ""
-    split = urlsplit(url.strip())
+    try:
+        split = urlsplit(url.strip())
+    except ValueError:  # "https://[broken/article": kept without an address, so the later feeds are still read
+        return ""
     query = urlencode(
         sorted((key, value) for key, value in parse_qsl(split.query, keep_blank_values=True) if not key.lower().startswith(TRACKING_QUERY_PREFIXES))
     )
