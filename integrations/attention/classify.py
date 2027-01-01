@@ -56,7 +56,17 @@ Today is {today} ({weekday}). Answer with JSON only.
 - commitments: only promises made in [OWNER] lines ("I'll send it tomorrow"). text is a short imperative ("Send Paul the PDF"). due_date is YYYY-MM-DD only when the timing is clear; otherwise null and copy the vague timing into due_text. completed is true only if a later message shows it was done.
 - appointment: a proposed meeting, call, dinner or event with its date (YYYY-MM-DD) and time (HH:MM) when stated, else null. status proposed, confirmed or declined.
 - summary: one short sentence about what matters, naming the person. action: the next step for {owner}, or null.
-- confidence: 0 to 1 for the whole classification. Never invent dates, people or promises.'''
+- confidence: 0 to 1 for the whole classification. Never invent dates, people or promises.
+
+Decide by the LAST message:
+1. Last line is [CONTACT] and asks {owner} something, asks {owner} to do, send, choose or confirm something, or invites {owner}: waiting_on "owner", needs_reply true. This holds in any language, and when the request is polite or has no question mark.
+2. Last line is [OWNER] and asks for something, or [CONTACT] promises to deliver something later: waiting_on "contact", needs_reply false.
+3. Advertising, newsletters, automated notices, FYI, thanks and plain agreement: waiting_on "none", needs_reply false.
+Examples:
+[CONTACT] Could you send me the signed form? -> "owner", true
+[CONTACT] Let us know if you can come. -> "owner", true
+[OWNER] Could you send me the price? -> "contact", false
+[CONTACT] Thanks, received! -> "none", false'''
 
 
 def build_prompt(thread: dict, settings: dict, now: datetime) -> list[dict]:

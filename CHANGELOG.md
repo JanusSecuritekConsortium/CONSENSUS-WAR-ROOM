@@ -1,5 +1,11 @@
 # Changelog
 
+## 10.50.2 - clearer rules for the mail sorter (2027-01-01)
+
+- **The mail sorter tells the model plainly who has the next move.** Ajax, AURELIUS's new model, understood that an email
+  needed a reply but noted it as waiting on the sender, so it was never listed. The instructions now decide by the last
+  message, with examples. On 20 invented emails Ajax went from 0 to 8 of 8 replies owed, with no false alarms.
+
 ## 10.50.1 - AURELIUS's model stays out of the vote (2027-01-01)
 
 - **The assistant's models never stand in for a voter.** When RATIONALIS's own model failed, AURELIUS's model could take its

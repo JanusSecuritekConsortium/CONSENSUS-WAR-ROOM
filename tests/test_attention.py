@@ -523,3 +523,12 @@ class AttentionTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_mail_instructions_decide_by_the_last_message():
+    """Ajax marked owed replies as waiting on the contact until the rules said who moves next (10.50.2)."""
+    from integrations.attention import classify as sorter
+    text = sorter.SYSTEM.format(owner='Alex Example', today='2027-01-01', weekday='Friday')
+    assert 'Decide by the LAST message' in text
+    assert '[CONTACT] Could you send me the signed form? -> "owner", true' in text
+    assert '[OWNER] Could you send me the price? -> "contact", false' in text
