@@ -26,6 +26,10 @@ stopped at "length".
 
 The feeds' health reports go first since 10.49.6 (night vote of 30 Dec 2026): they are not evidence, but they were kept
 until every reference, news item and earlier vote was gone.
+
+The personal brief is shortened once, to about half, before the first news item is dropped (10.49.8, proposal 130, owner
+1 Jan 2027: "Yes, do 130"). It took about a third of BELLATOR's prompt and was shortened only after all news was gone, so
+BELLATOR read 1 of 12 news items in the night vote of 31 Dec and none in that of 1 Jan. Any further shortening stays late.
 """
 from __future__ import annotations
 
@@ -41,11 +45,12 @@ MARGIN_TOKENS = 300     # chat template and the execution-model line
 CORRECTION_PROBLEMS_CHARS = 600
 CORRECTION_RESERVE_CHARS = 900  # the message's fixed words (about 260 characters) and the capped problems
 
+NEWS_ITEMS = ("bellator_context_packet", "rss_intelligence", "items")
 # (path to a list, which end to drop, how many to always keep): least important first.
 DROPPABLE = (
     (("memory_context", "external_reference_context", "matches"), -1, 0),
     (("bellator_context_packet", "rss_intelligence", "citations"), -1, 0),
-    (("bellator_context_packet", "rss_intelligence", "items"), -1, 0),
+    (NEWS_ITEMS, -1, 0),
     (("aeternum_data_packet", "items"), -1, 0),
     (("memory_context", "items"), -1, 0),
     (("peer_cited_passages",), -1, 0),  # 10.49.4: a dropped one stays citable (orchestrator.carry_earlier_sources)
@@ -224,6 +229,7 @@ def fit_prompt(render: Callable[[Dict[str, Any]], str], context: Dict[str, Any],
     budget = char_budget(max_output_tokens, system_prompt_chars)
     prompt = render(context)
     trimmed: List[str] = []
+    brief_made_room = False  # the brief is shortened once before news goes, not again for each item
     while len(prompt) > budget:
         dropped = _drop_diagnostics(context)
         if dropped:
@@ -233,6 +239,11 @@ def fit_prompt(render: Callable[[Dict[str, Any]], str], context: Dict[str, Any],
         for path, end, keep in DROPPABLE:
             items = _at(context, path)
             if isinstance(items, list) and len(items) > keep:
+                if path == NEWS_ITEMS and not brief_made_room:
+                    brief_made_room = True
+                    if _shorten_brief(context):
+                        trimmed.append(".".join(BRIEF))
+                        break
                 items.pop(end)
                 trimmed.append(".".join(path))
                 if path == ("memory_context", "items"):

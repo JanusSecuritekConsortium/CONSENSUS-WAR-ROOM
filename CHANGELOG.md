@@ -1,5 +1,13 @@
 # Changelog
 
+## 10.49.8 - room for the news (2027-01-01)
+
+- **Your startup brief makes room before any news is dropped.** When a prompt is too long, the brief is now shortened once,
+  to about half, before BELLATOR loses a news item. Until now all the news went first, so BELLATOR read 1 of 12 news items in
+  the night vote of 31 Dec and none in that of 1 Jan. Archive references still go before the brief. Voters without news keep
+  the old order, and a prompt that fits keeps the whole brief (proposal 130).
+  Measured on two questions with the current news: 2 of 12 items kept instead of none, and 6 instead of 4.
+
 ## 10.49.7 - news for desktop votes, and current news first (2027-01-01)
 
 Two small fixes and four faults, from the night vote and the evening review of 31 Dec.
