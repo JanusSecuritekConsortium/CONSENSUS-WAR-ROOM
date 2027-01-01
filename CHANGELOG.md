@@ -1,5 +1,10 @@
 # Changelog
 
+## 10.50.3 - WhatsApp connects again (2027-01-01)
+
+- **The WhatsApp listener uses neonize 0.15.0.** With 0.5.2 it kept running but no longer connected, so the local copy stopped
+  on 22 December. After the update and a restart it connected with the existing link; no new QR code was needed.
+
 ## 10.50.2 - clearer rules for the mail sorter (2027-01-01)
 
 - **The mail sorter tells the model plainly who has the next move.** Ajax, AURELIUS's new model, understood that an email

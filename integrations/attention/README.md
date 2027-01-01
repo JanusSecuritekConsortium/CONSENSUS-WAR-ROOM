@@ -193,7 +193,8 @@ for 30 minutes, and still uses the stored copy.
 
 Extra packages: `pip install -r integrations/attention/requirements-chats.txt` in `.venv`.
 WhatsApp rejects neonize 0.3.18 as outdated (error 405), and newer releases need Python 3.11
-or newer, so pairing and the listener have their own environment. Create `.venv-whatsapp`
+or newer, so pairing and the listener have their own environment. If the listener runs but never connects
+(0.5.2 did from 26 Dec 2026), update neonize there first; the link survives the update. Create `.venv-whatsapp`
 with Python 3.12 and install `requirements-whatsapp.txt` there. The scan only reads the
 stored copy and stays in `.venv`.
 
