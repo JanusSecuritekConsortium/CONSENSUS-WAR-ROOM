@@ -369,10 +369,11 @@ class VotingOrchestrator:
                     "deliberation": {"round": number, "phase": phase, "total_rounds": max(len(phases), number), "rerun": rerun,
                                      "previous_rounds": deepcopy(previous_rounds)},
                 })
-                # Completed rounds only: no voter may see what another one cited in the round still going on.
-                peer_passages = peer_passages_to_show(
-                    peer_cited_sources([turn for turn in self.transcript if turn["round"] < number], agent_id, given),
-                    query, runtime_context)
+                # Completed rounds only: no voter may see, or cite, what another one cited in the round still going on
+                # (until 10.49.7 it could cite it, though its prompt never held it).
+                finished_turns = [turn for turn in self.transcript if turn["round"] < number]
+                from_finished = peer_cited_sources(finished_turns, agent_id, given)
+                peer_passages = peer_passages_to_show(from_finished, query, runtime_context)
                 if peer_passages:
                     runtime_context["peer_cited_passages"] = peer_passages
 
@@ -398,8 +399,7 @@ class VotingOrchestrator:
                     if key not in ("peer_cited_passages", "evidence_passages")}))
                 readable = {record["source"] for record in runtime_context.get("peer_cited_passages") or []} - without_peers
                 kept = carry_earlier_sources(runtime_context, given.get(agent_id, {}))
-                from_peers = sorted(readable.union(
-                    carry_earlier_sources(runtime_context, peer_cited_sources(self.transcript, agent_id, given))))
+                from_peers = sorted(readable.union(carry_earlier_sources(runtime_context, from_finished)))
                 for source, records in supplied_now.items():
                     seen = given.setdefault(agent_id, {}).setdefault(source, [])
                     seen.extend(record for record in records if record not in seen)

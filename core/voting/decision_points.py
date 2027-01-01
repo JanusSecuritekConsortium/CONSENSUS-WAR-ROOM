@@ -500,13 +500,16 @@ _ASKING_WORDS = frozenset(key_words(
 
 def _about_the_same(first: set, second: set) -> bool:
     """Two conditions are about the same thing when they share two key words (one, when either has only one), and as
-    many without the asking words, so "confirm" is never one of the two that decide it."""
+    many without the asking words, so "confirm" is never one of the two that decide it. What they share must also be at
+    least half of the shorter one's subject words: "a 14-day window for manual rollback if updates break critical tools"
+    and "a maintenance window for router updates" share two words and are two requests (31 Dec night vote)."""
     if not first or not second or len(first & second) < min(2, len(first), len(second)):
         return False
     subjects = first - _ASKING_WORDS, second - _ASKING_WORDS
     if not all(subjects):  # one of them only asks ("Confirm and verify"): compared as written
         return True
-    return len(subjects[0] & subjects[1]) >= min(2, len(subjects[0]), len(subjects[1]))
+    shared, shorter = len(subjects[0] & subjects[1]), min(len(subjects[0]), len(subjects[1]))
+    return shared >= min(2, shorter) and 2 * shared >= shorter
 
 
 def _groups(conditions: List[tuple]) -> List[List[tuple]]:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict
@@ -31,6 +32,8 @@ def _verdict_payload(trace: Dict[str, Any], source_trace_path: Path = SYSTEM_LOG
         "version": SYSTEM_VERSION,
         "proposal_id": proposal_id,
         "timestamp": trace.get("timestamp") or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "query": trace.get("query") or "",
+        "reason": trace.get("reason") or "",
         "taxonomy": trace.get("taxonomy") or trace.get("proposal_taxonomy") or trace.get("proposal_classification", {}).get("taxonomy"),
         "votes": _votes_from_trace(trace),
         "confidence": trace.get("confidence"),
@@ -111,6 +114,22 @@ def _left_out_markdown(counts: Any) -> str:
     return f"- {sentence}\n" if sentence else ""
 
 
+def _question_markdown(question: Any) -> str:
+    """The question as it was asked, in a text block whose fence no row of backticks in it can close; empty for a
+    trace saved before 10.49.7, which has none."""
+    text = str(question or "").strip()
+    if not text:
+        return ""
+    fence = "`" * max(3, 1 + max((len(row) for row in re.findall("`+", text)), default=0))
+    return f"\n## Question\n\n{fence}text\n{text}\n{fence}\n"
+
+
+def _reason_markdown(reason: Any) -> str:
+    """ARBITER's reason on one line; empty when there is none."""
+    text = " ".join(str(reason or "").split())
+    return f"- Reason: {text}\n" if text else ""
+
+
 def _markdown(payload: Dict[str, Any]) -> str:
     votes = payload.get("votes", {})
     if isinstance(votes, dict):
@@ -124,10 +143,12 @@ def _markdown(payload: Dict[str, Any]) -> str:
         f"- Taxonomy: `{payload.get('taxonomy')}`\n"
         f"- Confidence: `{payload.get('confidence')}`\n"
         f"- Final verdict: `{payload.get('final_verdict')}`\n"
+        + _reason_markdown(payload.get("reason")) +
         f"- Terminal branch: `{payload.get('terminal_branch')}`\n"
         f"- Review triggers: `{payload.get('review_triggers')}`\n"
         f"- Source trace: `{payload.get('source_trace_path')}`\n"
         + _left_out_markdown(payload.get("context_left_out"))
+        + _question_markdown(payload.get("query"))
         + "\n## Votes\n\n"
         + "\n".join(vote_lines)
         + "\n"

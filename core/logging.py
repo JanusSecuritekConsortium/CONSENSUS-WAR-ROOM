@@ -111,6 +111,8 @@ def log_decision_trace(result: Any) -> None:
             "proposal_id": result.session_id,
             "session_id": result.session_id,
             "submitted_by": current_operator_name(),  # None while the PIN lock is off
+            "query": getattr(result, "query", ""),
+            "reason": getattr(result, "reason", ""),
             "taxonomy": result.proposal_classification,
             "votes": votes,
             "final_verdict": result.verdict.value,

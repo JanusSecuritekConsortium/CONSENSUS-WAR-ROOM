@@ -18,6 +18,8 @@ NEWS_CANDIDATES = 120  # searched, then only the items about the question are ke
 
 
 class RssIntelligenceBackbone:
+    enabled = True  # the switch of the whole source, beside each feed's own; a missing one counts as on
+
     def __init__(
         self,
         config: dict[str, Any] | None = None,
@@ -32,6 +34,7 @@ class RssIntelligenceBackbone:
         self.session = session
         self.now_fn = now_fn
         self.probe_fn = probe_fn
+        self.enabled = bool(self.config.get("enabled", True))
         self.feeds = list(self.config.get("feeds", []))
         self.poll_interval_seconds = int(self.config.get("poll_interval_seconds", 1200))
         self.backoff_base_seconds = int(self.config.get("backoff_base_seconds", 300))
@@ -50,6 +53,9 @@ class RssIntelligenceBackbone:
             "sources": [],
             "polled_at": now.isoformat(),
         }
+        if not self.enabled:  # the source is switched off: nothing is downloaded, the stored articles stay
+            summary.update(status="DISABLED", skipped=len(self.feeds))
+            return summary
         for feed in self.feeds:
             source_id = str(feed.get("source_id") or feed.get("name"))
             source = self.store.source(source_id) or {}
@@ -130,7 +136,8 @@ class RssIntelligenceBackbone:
         from core.voting.relevance import materially_related
         # Only news about the question (10.15.0, owner, 4 Dec 2026): the search matches any word of it, so the
         # freshest items sharing "app" or "send" used to fill the packet. The freshest material items are kept.
-        candidates = self.store.search(query, taxonomy_tags=taxonomy_tags, limit=NEWS_CANDIDATES)
+        candidates = (self.store.search(query, taxonomy_tags=taxonomy_tags, limit=NEWS_CANDIDATES)
+                      if self.enabled else [])
         # News keeps the old rule; the stricter long-brief rule is for archive briefs only (10.38.2).
         material = [item for item in candidates if materially_related(item, query, long_rule=False)]
         items = material[:min(limit, 12)]
@@ -138,7 +145,7 @@ class RssIntelligenceBackbone:
         mode = "CACHE_FALLBACK" if fallback else ("LIVE" if live else "CACHE_ONLY")
         return {
             "mode": mode,
-            "status": "DATA_AVAILABLE" if items else "DATA_UNAVAILABLE",
+            "status": ("DATA_AVAILABLE" if items else "DATA_UNAVAILABLE") if self.enabled else "DISABLED",
             "query": query,
             "taxonomy_filter": taxonomy_tags or [],
             "item_count": len(items),

@@ -35,7 +35,7 @@ def main() -> int:
                 flush=True,
             )
         if not args.watch:
-            return 0 if summary["status"] == "READY" else 1
+            return 0 if summary["status"] in ("READY", "DISABLED") else 1  # switched off is not a failure
         time.sleep(backbone.poll_interval_seconds)
 
 

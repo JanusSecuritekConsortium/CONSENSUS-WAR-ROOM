@@ -10,10 +10,12 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from core.paths import ARBITER_DIR
+from core.paths import SHARED_ARBITER_DIR
 
 
-RSS_INTELLIGENCE_DB_PATH = ARBITER_DIR / "cache" / "data_sources" / "intelligence.db"
+# One news database for every way of starting a vote. Until 10.49.7 the desktop program looked in dist\_ARBITER, which
+# the feed refresh never fills, so its votes had no news.
+RSS_INTELLIGENCE_DB_PATH = SHARED_ARBITER_DIR / "cache" / "data_sources" / "intelligence.db"
 RSS_HEALTH_STATES = {
     "READY",
     "STALE",
@@ -248,7 +250,10 @@ class RssIntelligenceStore:
 
     def search(self, query: str = "", taxonomy_tags: List[str] | None = None, limit: int = 12) -> List[Dict[str, Any]]:
         """The stored news that matches any subject word of the question, freshest first. News from a feed that is
-        switched off or quarantined stays stored but is not returned (29 Dec review)."""
+        switched off or quarantined stays stored but is not returned (29 Dec review). The 120 best matches are read,
+        those young enough to support an approval first, so old news cannot crowd them out (31 Dec review)."""
+        from core.data_sources.source_config import news_max_age_days
+        max_age = news_max_age_days()
         requested_tags = {tag.upper() for tag in taxonomy_tags or []}
         tokens = search_words(query)
         with self.connect() as connection:
@@ -260,10 +265,11 @@ class RssIntelligenceStore:
                     JOIN rss_items ON rss_items.id=rss_items_fts.rowid
                     JOIN rss_sources ON rss_sources.source_id=rss_items.source_id
                     WHERE rss_items_fts MATCH ? AND rss_sources.enabled=1 AND rss_sources.quarantined=0
-                    ORDER BY bm25(rss_items_fts)
+                    ORDER BY COALESCE(julianday(rss_items.published_at) >= julianday('now') - ?, 0) DESC,
+                             bm25(rss_items_fts)
                     LIMIT 120
                     """,
-                    (match,),
+                    (match, max_age),
                 ).fetchall()
             else:
                 rows = connection.execute(
@@ -276,8 +282,6 @@ class RssIntelligenceStore:
                 ).fetchall()
         ranked: List[Dict[str, Any]] = []
         seen: set[Any] = set()
-        from core.data_sources.source_config import news_max_age_days
-        max_age = news_max_age_days()
         for row in rows:
             item = dict(row)
             tags = [str(tag).upper() for tag in json.loads(item["taxonomy_tags"])]

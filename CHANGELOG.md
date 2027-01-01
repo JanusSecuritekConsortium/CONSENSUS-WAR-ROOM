@@ -1,5 +1,27 @@
 # Changelog
 
+## 10.49.7 - news for desktop votes, and current news first (2027-01-01)
+
+Two small fixes and four faults, from the night vote and the evening review of 31 Dec.
+
+What the voters read:
+
+- **A vote in the desktop program gets news again.** It looked for the news beside its own program file, where the feed
+  refresh never puts any. It now reads the same news as phone, web and command-line votes.
+- **Current news is read before old news.** The 120 best matches of any age were kept first, so articles too old to
+  support an approval could crowd out this week's.
+- **A voter can no longer cite a source that only another voter had, in the same round.** From the next round on it can,
+  as before.
+- **Switching off the RSS news source works for BELLATOR too.** Nothing is downloaded or given to a voter; the stored
+  articles stay.
+
+Lists and records:
+
+- **Two different requests are no longer shown as "Voters differ".** A window for undoing updates and a maintenance window
+  for a router were paired because they shared two words. They must now share at least half of the shorter one's subject
+  words. Verdicts are not affected.
+- **The exported verdict says what was asked and why ARBITER decided so.**
+
 ## 10.49.6 - news that fits, conditions grouped right, and names that need a quote (2026-12-31)
 
 One small fix and six faults, from the night vote and the evening review of 30 Dec.
