@@ -127,11 +127,18 @@ def _key_word_pairs(text: Any) -> Set[tuple]:
     return pairs
 
 
+def _share_a_pair(query: str, text: str) -> bool:
+    """True when two key words stand side by side, in the same order, in both texts."""
+    return bool(_key_word_pairs(query) & _key_word_pairs(text))
+
+
 def materially_related(passage: Dict[str, Any], query: str, *, long_rule: bool = True) -> bool:
     """True when the reference (its title, text or excerpt) is about the proposal, not merely sharing a word.
 
-    `long_rule=False` skips the stricter rule for long briefs: it was chosen for archive briefs only, and news items
-    keep the old rule (CHANGELOG 10.38.0; Codex review 20 Dec 2026)."""
+    `long_rule=False` is for news: it skips the stricter rule for long briefs, which was chosen for archive briefs only
+    (CHANGELOG 10.38.0; Codex review 20 Dec 2026). News that shares too few words still counts when two of them stand
+    side by side in both, as in "European Council" (proposal 134, owner 2 Jan 2027: "Yes, build 134"). A long question
+    asks for up to four shared words, and in the vote of 2 Jan all 120 news items were left out."""
     proposal = key_words(query)
     if not proposal:
         return True  # nothing to compare with: keep it
@@ -139,13 +146,13 @@ def materially_related(passage: Dict[str, Any], query: str, *, long_rule: bool =
     passage_words = key_words(text)
     shared = proposal & passage_words
     needed = material_threshold(query)
+    if not long_rule:
+        return len(shared) >= needed or _share_a_pair(query, text)
     if len(shared) < needed:
         return False
-    if not long_rule:
-        return True
     if len(passage_words) < LONG_BRIEF_KEY_WORDS or len(shared) >= min(len(proposal), max(needed, LONG_BRIEF_MIN)):
         return True
-    return any(first in shared and second in shared for first, second in _key_word_pairs(query) & _key_word_pairs(text))
+    return _share_a_pair(query, text)
 
 
 def left_out_sentence(counts: Dict[str, Any] | None) -> str:

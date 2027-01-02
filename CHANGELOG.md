@@ -1,5 +1,12 @@
 # Changelog
 
+## 10.50.6 - a long question keeps its news (2027-01-02)
+
+- **News that shares two neighbouring words with the question now counts as about it**, such as "European Council" (proposal
+  134). The longer a question, the more of its words an article had to share, up to four. In the vote of 2 Jan words such as
+  "club", "newsletter" and "checked" raised that number, and all 120 articles were left out.
+- Only news changes. Archive briefs and earlier votes keep their stricter rule, and BELLATOR still gets at most 12 articles.
+
 ## 10.50.5 - the mail sorter reads Ajax's loose answers (2027-01-02)
 
 - **A conversation no longer fails at every scan because of missing quotation marks.** Ajax sometimes leaves them off the
