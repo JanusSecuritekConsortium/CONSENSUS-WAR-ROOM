@@ -425,7 +425,7 @@ def decide(email: dict, targets: list[dict], account: dict, rules: dict, setting
     messages = [{'role': 'system', 'content': PROMPT.format(folders=json.dumps(sorted(names.values()), ensure_ascii=False),
                                                             examples=examples)},
                 {'role': 'user', 'content': content}]
-    answer = json.loads(classify.chat(messages, settings, schema=DECIDE, **({'post': post} if post else {})))
+    answer = classify.parse_json(classify.chat(messages, settings, schema=DECIDE, **({'post': post} if post else {})))
     by_name = {name.casefold(): raw for raw, name in names.items()}
     folder = by_name.get(str(answer.get('folder') or '').casefold())
     new = str(answer.get('new_folder') or '').strip()[:60] or None

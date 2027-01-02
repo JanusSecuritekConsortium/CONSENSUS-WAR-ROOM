@@ -106,8 +106,30 @@ def warm(settings: dict, *, post=requests.post) -> None:
 
 
 def classify(thread: dict, settings: dict, now: datetime, *, post=requests.post) -> dict:
-    content = chat(build_prompt(thread, settings, now), settings, schema=SCHEMA, post=post)
-    return validate(content)
+    messages = build_prompt(thread, settings, now)
+    content = chat(messages, settings, schema=SCHEMA, post=post)
+    try:
+        return validate(content)
+    except ModelOutputError as error:
+        # 10.50.5: asked once more, with the fault named. The temperature is 0, so the same question gives the same answer.
+        note = (f'That answer could not be used ({error}). Answer again with one complete JSON object only: every field '
+                f'name in double quotes, and all of {", ".join(SCHEMA["required"])}.')
+        content = chat(messages + [{'role': 'assistant', 'content': content}, {'role': 'user', 'content': note}],
+                       settings, schema=SCHEMA, post=post)
+        return validate(content)
+
+
+BARE_NAME = re.compile(r'"(?:[^"\\]|\\.)*"|([{,]\s*)([A-Za-z_]\w*)(?=\s*:)')
+
+
+def parse_json(text: str):
+    """JSON from the model. Ajax sometimes leaves the quotes off field names ({waiting_on:"none"}), every time for the
+    same conversation (2 Jan 2027); they are put back, and text inside quotes is never touched."""
+    text = re.sub(r'^```(?:json)?\s*|\s*```$', '', text.strip())
+    try:
+        return json.loads(text)
+    except ValueError:
+        return json.loads(BARE_NAME.sub(lambda m: f'{m[1]}"{m[2]}"' if m[2] else m[0], text))
 
 
 def _bool(value, name):
@@ -153,9 +175,8 @@ def _time(value):
 def validate(content) -> dict:
     """Deterministic gate between model text and stored state."""
     if isinstance(content, str):
-        text = re.sub(r'^```(?:json)?\s*|\s*```$', '', content.strip())
         try:
-            data = json.loads(text)
+            data = parse_json(content)
         except ValueError:
             raise ModelOutputError('not JSON') from None
     else:

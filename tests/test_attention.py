@@ -532,3 +532,50 @@ def test_mail_instructions_decide_by_the_last_message():
     assert 'Decide by the LAST message' in text
     assert '[CONTACT] Could you send me the signed form? -> "owner", true' in text
     assert '[OWNER] Could you send me the price? -> "contact", false' in text
+
+
+class _Answers:
+    """Stands in for requests.post: gives the answers in turn and keeps what was asked."""
+    def __init__(self, *answers):
+        self.answers, self.asked = list(answers), []
+
+    def __call__(self, url, json=None, timeout=None):
+        self.asked.append(json['messages'])
+        answer = self.answers.pop(0)
+        return type('Response', (), {'raise_for_status': lambda self: None,
+                                     'json': lambda self: {'message': {'content': answer}}})()
+
+
+LOOSE = ('{waiting_on:"none",needs_reply:false,reply_kind:"none",commitments:[],appointment:null,'
+         'summary:"Ana wrote: {ok, summary: fine}, \\"see you\\".",action:null,confidence:0.98}')
+
+
+def _classify(post):
+    from datetime import timezone as tz
+    thread = {'channel': 'email', 'subject': 'Hello', 'counterpart_name': 'Ana Example',
+              'messages': [{'direction': 'received', 'at': '2027-01-01T09:00:00+00:00', 'text': 'Hello'}]}
+    settings = {'tz': tz.utc, 'owner_name': 'Alex Example', 'context_messages': 5, 'model': 'test',
+                'msty_base_url': 'http://127.0.0.1:1', 'model_timeout_seconds': 5}
+    return classify.classify(thread, settings, datetime(2027, 1, 1, 12, tzinfo=tz.utc), post=post)
+
+
+def test_field_names_without_quotes_are_read_and_text_is_left_alone():
+    post = _Answers(LOOSE)
+    answer = _classify(post)
+    assert answer['waiting_on'] == 'none' and answer['confidence'] == 0.98
+    assert answer['summary'] == 'Ana wrote: {ok, summary: fine}, "see you".'
+    assert len(post.asked) == 1
+
+
+def test_an_unusable_answer_is_asked_for_once_more_with_the_fault_named():
+    post = _Answers('sorry', LOOSE)
+    assert _classify(post)['needs_reply'] is False
+    assert 'not JSON' in post.asked[1][-1]['content'] and len(post.asked) == 2
+    post = _Answers('sorry', 'sorry again', LOOSE)
+    try:
+        _classify(post)
+    except classify.ModelOutputError:
+        pass
+    else:
+        raise AssertionError('a second unusable answer must be refused')
+    assert len(post.asked) == 2

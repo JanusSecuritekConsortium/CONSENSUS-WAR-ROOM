@@ -1,5 +1,12 @@
 # Changelog
 
+## 10.50.5 - the mail sorter reads Ajax's loose answers (2027-01-02)
+
+- **A conversation no longer fails at every scan because of missing quotation marks.** Ajax sometimes leaves them off the
+  field names of its answer, and gives the same answer each time. The sorter puts them back, also when filing emails into folders.
+- **An answer that still cannot be used is asked for once more**, with the fault named, before the conversation is left for
+  the next scan.
+
 ## 10.50.4 - dated and readable news, and no invented agreement (2027-01-02)
 
 Five small fixes from the evening review of 1 Jan and two faults from that night's vote.
